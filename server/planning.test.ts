@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import {
+  actionSpan, ansoffStrategy, approveInitiative, bcgQuadrant, collectOpportunitySuggestions, computeRfm, contentCoverage, emptyPlan,
+  geEvaluation, initiativePriority, opportunityQuadrant, parsePlanData, parseRfmCsv, planHealth, planSummary, rankProblems, rfmSegmentFor,
+  riskLevel, roadmapMonths, seedPlanFromDiagnostic, unapproveInitiative, type PlanData,
+} from "@shared/planning";
+import { calculateDiagnostic } from "./diagnostic";
+import { cleanTranscript } from "./planning";
+
+const answers = { A1: 1, A2: 1, A3: 0, B1: 3, B2: 3, B3: 4, C1: 2, C2: 2, C3: 1, D1: 1, D2: 2, D3: 1, E1: 3, E2: 3, E3: 3, F1: 2, F2: 2, F3: 2, G1: 0, G2: 1, G3: null, H1: 2, H2: 2, H3: 3 };
+
+describe("ponte diagnóstico → planejamento", () => {
+  const diagnostic = calculateDiagnostic(answers);
+  const plan = seedPlanFromDiagnostic(diagnostic, { challenge: "Vendas caíram e não sabemos por quê.", expectation: "Voltar a crescer." }, new Date("2026-11-26T12:00:00Z"));
+
+  it("leva forças e fraquezas das notas para a SWOT, com origem rastreável", () => {
+    expect(plan.swot.some(item => item.quadrant === "S" && item.origin.refId === "positioning")).toBe(true);
+    expect(plan.swot.some(item => item.quadrant === "W" && item.origin.refId === "strategy")).toBe(true);
+    expect(plan.swot.every(item => item.origin.kind === "diagnostico")).toBe(true);
+  });
+
+  it("cria problemas GUT a partir das prioridades, com G pela nota e U/T a validar", () => {
+    expect(plan.problems).toHaveLength(5);
+    const strategy = plan.problems.find(p => p.origin.refId === "strategy")!;
+    expect(strategy.g).toBe(5); // nota 17 → gravidade máxima
+    expect(plan.problems.every(p => p.u === 3 && p.t === 3 && !p.validated)).toBe(true);
+  });
+
+  it("monta o roteiro da sessão com desafio, dimensões frágeis e lacunas", () => {
+    expect(plan.questions[0].text).toContain("Vendas caíram");
+    expect(plan.questions.some(q => q.linkedTo === "lacunas")).toBe(true);
+    expect(plan.questions.some(q => q.linkedTo === "objetivos")).toBe(true);
+    expect(plan.context.startDate).toBe("2026-12-01");
+  });
+
+  it("é determinístico: mesmas respostas geram a mesma estrutura", () => {
+    const again = seedPlanFromDiagnostic(diagnostic, { challenge: "Vendas caíram e não sabemos por quê.", expectation: "Voltar a crescer." }, new Date("2026-11-26T12:00:00Z"));
+    const strip = (p: PlanData) => JSON.stringify({ ...p, swot: p.swot.map(({ id, ...rest }) => rest), problems: p.problems.map(({ id, ...rest }) => rest), questions: p.questions.map(({ id, ...rest }) => rest) });
+    expect(strip(again)).toBe(strip(plan));
+  });
+});
+
+describe("matrizes", () => {
+  it("GUT multiplica e ordena", () => {
+    const ranked = rankProblems([{ id: "a", title: "A", description: "", g: 2, u: 2, t: 2, validated: true, origin: { kind: "manual" } }, { id: "b", title: "B", description: "", g: 5, u: 4, t: 3, validated: true, origin: { kind: "manual" } }]);
+    expect(ranked[0].id).toBe("b");
+    expect(ranked[0].score).toBe(60);
+  });
+
+  it("BCG classifica pelos limites de crescimento e participação relativa", () => {
+    expect(bcgQuadrant({ marketGrowth: 15, relativeShare: 1.5 })).toBe("estrela");
+    expect(bcgQuadrant({ marketGrowth: 3, relativeShare: 2 })).toBe("vaca");
+    expect(bcgQuadrant({ marketGrowth: 20, relativeShare: 0.4 })).toBe("interrogacao");
+    expect(bcgQuadrant({ marketGrowth: 2, relativeShare: 0.3 })).toBe("abacaxi");
+    expect(bcgQuadrant({ marketGrowth: 8, relativeShare: 1 }, 5)).toBe("estrela");
+  });
+
+  it("GE-McKinsey usa média dos fatores e a matriz 3×3", () => {
+    expect(geEvaluation({ attractiveness: { tamanho: 5, crescimento: 4, margem: 4, concorrencia: 4 }, strength: { participacao: 3, diferenciacao: 3, capacidade: 3, preco: 3 } }).strategy).toBe("investir");
+    expect(geEvaluation({ attractiveness: { tamanho: 3, crescimento: 3, margem: 3, concorrencia: 3 }, strength: { participacao: 3, diferenciacao: 3, capacidade: 3, preco: 3 } }).strategy).toBe("seletividade");
+    expect(geEvaluation({ attractiveness: { tamanho: 1, crescimento: 2 }, strength: { participacao: 2 } }).strategy).toBe("colher");
+    expect(geEvaluation({ attractiveness: {}, strength: {} }).strategy).toBeNull();
+  });
+
+  it("Ansoff cruza produto e mercado", () => {
+    expect(ansoffStrategy({ product: "atual", market: "atual" })).toBe("penetracao");
+    expect(ansoffStrategy({ product: "novo", market: "novo" })).toBe("diversificacao");
+  });
+
+  it("RFM pontua por quintis e segmenta", () => {
+    const { customers } = parseRfmCsv("codigo;dias;compras;valor\n" + Array.from({ length: 10 }, (_, i) => `C${i};${(i + 1) * 30};${10 - i};${(10 - i) * 1000}`).join("\n"));
+    expect(customers).toHaveLength(10);
+    const rfm = computeRfm(customers);
+    expect(rfm.scored[0].segment).toBe("campeoes");
+    expect(rfm.scored[9].segment).toBe("perdidos");
+    expect(rfm.segments.reduce((sum, s) => sum + s.count, 0)).toBe(10);
+    expect(rfmSegmentFor(1, 5, 5)).toBe("nao_perder");
+    expect(rfmSegmentFor(5, 1, 1)).toBe("novos");
+  });
+
+  it("matriz de conteúdo aponta quadrantes e etapas sem cobertura", () => {
+    const coverage = contentCoverage([{ id: "1", title: "Guia", quadrant: "educar", funnel: "descoberta", channel: "", frequency: "", objectiveId: "", rfmSegment: "" }]);
+    expect(coverage.missingQuadrants).toContain("Convencer");
+    expect(coverage.missingStages).toContain("Decisão");
+    expect(coverage.withoutObjective).toBe(1);
+  });
+
+  it("mapa de oportunidades separa impacto × esforço", () => {
+    expect(opportunityQuadrant({ impact: 5, effort: 1 })).toBe("ganho_rapido");
+    expect(opportunityQuadrant({ impact: 2, effort: 5 })).toBe("evitar");
+  });
+});
+
+describe("conexões: matrizes → oportunidades → iniciativas → 5W2H", () => {
+  function basePlan(): PlanData {
+    const plan = emptyPlan();
+    plan.objectives.push({ id: "obj1", title: "Aumentar a recorrência", description: "", perspective: "clientes", dimensionIds: [], kpis: [] });
+    plan.swot.push({ id: "o1", quadrant: "O", text: "Demanda crescente por planos mensais", weight: 3, origin: { kind: "sessao" } });
+    plan.offerings.push({ id: "p1", name: "Consultoria", revenue: 100000, marketGrowth: 20, relativeShare: 1.2, attractiveness: {}, strength: {}, notes: "" });
+    plan.problems.push({ id: "pb1", title: "Baixa conversão", description: "", g: 4, u: 4, t: 3, validated: true, origin: { kind: "manual" } });
+    plan.ishikawa.push({ problemId: "pb1", causes: [{ id: "c1", category: "metodo", text: "Sem follow-up das propostas", isRoot: true }] });
+    return plan;
+  }
+
+  it("sugere oportunidades de SWOT, BCG e causas-raiz, sem duplicar o que já foi usado", () => {
+    const plan = basePlan();
+    const suggestions = collectOpportunitySuggestions(plan);
+    expect(suggestions.map(s => s.origin.kind).sort()).toEqual(["bcg", "ishikawa", "swot"]);
+    plan.opportunities.push({ id: "op1", title: suggestions[0].title, description: "", impact: 4, effort: 2, origin: suggestions[0].origin });
+    expect(collectOpportunitySuggestions(plan)).toHaveLength(2);
+  });
+
+  it("só aprova iniciativa ligada a objetivo e cria a ação 5W2H uma única vez", () => {
+    let plan = basePlan();
+    plan.initiatives.push({ id: "i1", title: "Rotina de follow-up", description: "", objectiveId: "", impact: 4, urgency: 4, effort: 2, costEstimate: 500, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "ishikawa", refId: "c1" } });
+    expect(approveInitiative(plan, "i1").error).toBeTruthy();
+    plan.initiatives[0].objectiveId = "obj1";
+    plan = approveInitiative(plan, "i1").plan;
+    plan = approveInitiative(plan, "i1").plan;
+    expect(plan.actions).toHaveLength(1);
+    expect(plan.actions[0].why).toContain("Aumentar a recorrência");
+    expect(plan.actions[0].howMuch).toBe(500);
+    plan = unapproveInitiative(plan, "i1", "descartada");
+    expect(plan.actions).toHaveLength(0);
+  });
+
+  it("prioridade das iniciativas e nível de risco", () => {
+    expect(initiativePriority({ impact: 5, urgency: 5, effort: 1 })).toBe(125);
+    expect(initiativePriority({ impact: 1, urgency: 1, effort: 5 })).toBe(1);
+    expect(riskLevel({ probability: 3, impact: 2 }).level).toBe("alto");
+    expect(riskLevel({ probability: 1, impact: 2 }).level).toBe("baixo");
+  });
+
+  it("painel aponta lacunas e calcula prontidão", () => {
+    let plan = basePlan();
+    plan.initiatives.push({ id: "i1", title: "Rotina de follow-up", description: "", objectiveId: "obj1", impact: 4, urgency: 4, effort: 2, costEstimate: 500, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "manual" } });
+    plan = approveInitiative(plan, "i1").plan;
+    const alerts = planHealth(plan).map(a => a.text).join(" | ");
+    expect(alerts).toContain("sem indicador");
+    expect(alerts).toContain("sem responsável ou prazo");
+    plan.objectives[0].kpis.push({ id: "k1", name: "Clientes recorrentes", unit: "%", baseline: "20", target: "40", deadline: "2027-06-30", frequency: "mensal" });
+    plan.actions[0] = { ...plan.actions[0], who: "Ana", start: "2026-12-01", end: "2027-02-28" };
+    plan.risks.push({ id: "r1", initiativeId: "i1", text: "Equipe sem tempo", probability: 2, impact: 2, mitigation: "Bloquear agenda", owner: "Ana" });
+    const summary = planSummary(plan, new Date("2026-11-26T12:00:00Z"));
+    expect(summary.blocking).toBe(0);
+    expect(summary.readiness).toBe(100);
+    expect(summary.next90).toHaveLength(1);
+    expect(summary.totalCost).toBe(500);
+  });
+
+  it("roadmap posiciona ações pelos meses do horizonte", () => {
+    const months = roadmapMonths("2026-12-01", 12);
+    expect(months[0].key).toBe("2026-12");
+    expect(actionSpan({ start: "2027-01-10", end: "2027-03-05" }, months)).toEqual({ from: 1, to: 3 });
+    expect(actionSpan({ start: "", end: "" }, months)).toBeNull();
+    expect(actionSpan({ start: "2028-05-01", end: "2028-06-01" }, months)).toBeNull();
+  });
+});
+
+describe("dados e materiais", () => {
+  it("dados antigos ou incompletos recebem padrões em vez de quebrar", () => {
+    const plan = parsePlanData({ objectives: [{ id: "x", title: "Crescer" }] });
+    expect(plan.objectives[0].kpis).toEqual([]);
+    expect(plan.context.horizonMonths).toBe(12);
+    expect(parsePlanData("lixo").swot).toEqual([]);
+  });
+
+  it("limpa marcas de tempo de transcrições .vtt/.srt", () => {
+    const text = cleanTranscript("WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nTaynara: Qual é a meta?\n\n2\n00:00:05,000 --> 00:00:07,000\nCliente: Dobrar a recorrência.");
+    expect(text).toBe("Taynara: Qual é a meta?\n\nCliente: Dobrar a recorrência.");
+  });
+});

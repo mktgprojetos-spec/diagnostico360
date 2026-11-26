@@ -1,0 +1,761 @@
+/**
+ * Planejamento Estratégico Inteligente (Produto 2).
+ *
+ * Este módulo é a fonte de verdade da metodologia: formato dos dados, regras de
+ * cálculo das matrizes e as ligações entre elas. Tudo aqui é puro e determinístico
+ * (sem IA e sem banco), para que o mesmo plano produza sempre o mesmo resultado.
+ *
+ * Fluxo: Diagnóstico 360º → Sessão de clareza → Análises (SWOT, GUT, Ishikawa,
+ * BCG, GE-McKinsey, Ansoff, RFM, Conteúdo) → Mapa de oportunidades → Iniciativas
+ * (priorizadas e aprovadas) → Plano de ação 5W2H + riscos → Roadmap → Relatório.
+ */
+import { z } from "zod";
+
+export const PLAN_METHOD_VERSION = "p1.0";
+export const PRODUCT2_NAME = "Planejamento Estratégico Inteligente";
+
+/* ------------------------------------------------------------------ */
+/* Esquema de dados                                                    */
+/* ------------------------------------------------------------------ */
+
+const id = z.string().min(1).max(40);
+const shortText = z.string().max(300);
+const longText = z.string().max(4000);
+const scale5 = z.number().int().min(1).max(5);
+const scale3 = z.number().int().min(1).max(3);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).or(z.literal(""));
+
+export const ORIGIN_KINDS = ["diagnostico", "sessao", "swot", "gut", "ishikawa", "bcg", "ge", "ansoff", "rfm", "conteudo", "oportunidade", "manual"] as const;
+export const originSchema = z.object({
+  kind: z.enum(ORIGIN_KINDS),
+  refId: z.string().max(60).optional(),
+  label: z.string().max(200).optional(),
+});
+export type Origin = z.infer<typeof originSchema>;
+
+export const ORIGIN_LABELS: Record<Origin["kind"], string> = {
+  diagnostico: "Diagnóstico 360º",
+  sessao: "Sessão de clareza",
+  swot: "SWOT/FOFA",
+  gut: "Matriz GUT",
+  ishikawa: "Ishikawa",
+  bcg: "Matriz BCG",
+  ge: "GE-McKinsey",
+  ansoff: "Ansoff",
+  rfm: "RFM",
+  conteudo: "Marketing de conteúdo",
+  oportunidade: "Mapa de oportunidades",
+  manual: "Inclusão manual",
+};
+
+export const INSIGHT_TYPES = ["dor", "necessidade_oculta", "objetivo", "restricao", "contradicao", "forca", "fraqueza", "oportunidade", "ameaca", "problema", "causa", "oferta", "cliente", "decisao"] as const;
+export const INSIGHT_LABELS: Record<(typeof INSIGHT_TYPES)[number], string> = {
+  dor: "Dor declarada",
+  necessidade_oculta: "Necessidade real (não dita)",
+  objetivo: "Objetivo",
+  restricao: "Restrição",
+  contradicao: "Contradição",
+  forca: "Força",
+  fraqueza: "Fraqueza",
+  oportunidade: "Oportunidade",
+  ameaca: "Ameaça",
+  problema: "Problema",
+  causa: "Causa",
+  oferta: "Produto/serviço",
+  cliente: "Cliente/segmento",
+  decisao: "Decisão tomada",
+};
+
+export const insightSchema = z.object({
+  id,
+  type: z.enum(INSIGHT_TYPES),
+  text: longText,
+  evidence: longText.default(""),
+  sourceId: z.number().int().optional(),
+  status: z.enum(["pendente", "aceito", "descartado"]).default("pendente"),
+  /** Onde o insight foi aplicado (ex.: "swot:ab12"). */
+  appliedTo: z.string().max(60).optional(),
+});
+
+export const sessionQuestionSchema = z.object({
+  id,
+  text: longText,
+  purpose: shortText.default(""),
+  linkedTo: z.string().max(60).default(""),
+  status: z.enum(["pendente", "feita", "respondida"]).default("pendente"),
+  answer: longText.default(""),
+  fromAI: z.boolean().default(false),
+});
+
+export const swotItemSchema = z.object({ id, quadrant: z.enum(["S", "W", "O", "T"]), text: longText, weight: scale3.default(2), origin: originSchema });
+
+export const problemSchema = z.object({ id, title: shortText, description: longText.default(""), g: scale5, u: scale5, t: scale5, validated: z.boolean().default(false), origin: originSchema });
+
+export const ISHIKAWA_CATEGORIES = [
+  { id: "metodo", label: "Método", hint: "Processos, rotinas, critérios de decisão" },
+  { id: "pessoas", label: "Pessoas", hint: "Capacidade, papéis, competências, liderança" },
+  { id: "tecnologia", label: "Máquinas e tecnologia", hint: "Ferramentas, sistemas, automação" },
+  { id: "materiais", label: "Materiais e oferta", hint: "Produto, serviço, insumos, portfólio" },
+  { id: "medicao", label: "Medição", hint: "Indicadores, dados, acompanhamento" },
+  { id: "meio", label: "Meio e mercado", hint: "Concorrência, clientes, contexto externo" },
+] as const;
+export const causeSchema = z.object({ id, category: z.enum(["metodo", "pessoas", "tecnologia", "materiais", "medicao", "meio"]), text: longText, isRoot: z.boolean().default(false) });
+export const ishikawaSchema = z.object({ problemId: id, causes: z.array(causeSchema).max(60).default([]) });
+
+export const GE_ATTRACTIVENESS_FACTORS = [
+  { id: "tamanho", label: "Tamanho do mercado" },
+  { id: "crescimento", label: "Crescimento do mercado" },
+  { id: "margem", label: "Margem e rentabilidade" },
+  { id: "concorrencia", label: "Baixa intensidade competitiva" },
+] as const;
+export const GE_STRENGTH_FACTORS = [
+  { id: "participacao", label: "Participação e reconhecimento" },
+  { id: "diferenciacao", label: "Diferenciação percebida" },
+  { id: "capacidade", label: "Capacidade de entrega" },
+  { id: "preco", label: "Competitividade de preço/custo" },
+] as const;
+
+export const offeringSchema = z.object({
+  id,
+  name: shortText,
+  /** Receita anual estimada (R$). Tamanho da bolha na BCG. */
+  revenue: z.number().min(0).max(1e12).default(0),
+  /** Crescimento anual do mercado em %. */
+  marketGrowth: z.number().min(-100).max(1000).default(0),
+  /** Participação relativa: sua participação ÷ a do maior concorrente. */
+  relativeShare: z.number().min(0).max(100).default(1),
+  attractiveness: z.record(z.string(), scale5).default({}),
+  strength: z.record(z.string(), scale5).default({}),
+  notes: longText.default(""),
+});
+
+export const ansoffMoveSchema = z.object({ id, title: shortText, product: z.enum(["atual", "novo"]), market: z.enum(["atual", "novo"]), notes: longText.default("") });
+
+export const rfmCustomerSchema = z.object({ code: z.string().max(40), recencyDays: z.number().min(0).max(100000), frequency: z.number().min(0).max(1e6), monetary: z.number().min(0).max(1e12) });
+
+export const CONTENT_QUADRANTS = [
+  { id: "entreter", label: "Entreter", axis: "Emocional · Atração", hint: "Vídeos leves, bastidores, tendências, humor" },
+  { id: "inspirar", label: "Inspirar", axis: "Emocional · Conversão", hint: "Histórias de clientes, depoimentos, comunidade" },
+  { id: "educar", label: "Educar", axis: "Racional · Atração", hint: "Guias, artigos, aulas, checklists" },
+  { id: "convencer", label: "Convencer", axis: "Racional · Conversão", hint: "Cases, comparativos, demonstrações, ofertas" },
+] as const;
+export const FUNNEL_STAGES = [
+  { id: "descoberta", label: "Descoberta" },
+  { id: "consideracao", label: "Consideração" },
+  { id: "decisao", label: "Decisão" },
+  { id: "fidelizacao", label: "Fidelização" },
+] as const;
+export const contentItemSchema = z.object({
+  id,
+  title: shortText,
+  quadrant: z.enum(["entreter", "inspirar", "educar", "convencer"]),
+  funnel: z.enum(["descoberta", "consideracao", "decisao", "fidelizacao"]),
+  channel: shortText.default(""),
+  frequency: shortText.default(""),
+  objectiveId: z.string().max(40).default(""),
+  rfmSegment: z.string().max(40).default(""),
+});
+
+export const opportunitySchema = z.object({ id, title: shortText, description: longText.default(""), impact: scale5, effort: scale5, origin: originSchema });
+
+export const kpiSchema = z.object({ id, name: shortText, unit: z.string().max(30).default(""), baseline: z.string().max(40).default(""), target: z.string().max(40).default(""), deadline: isoDate.default(""), frequency: z.enum(["semanal", "quinzenal", "mensal", "trimestral"]).default("mensal") });
+export const OBJECTIVE_PERSPECTIVES = [
+  { id: "financeiro", label: "Financeiro" },
+  { id: "clientes", label: "Clientes e mercado" },
+  { id: "processos", label: "Processos internos" },
+  { id: "pessoas", label: "Pessoas e aprendizado" },
+] as const;
+export const objectiveSchema = z.object({
+  id,
+  title: shortText,
+  description: longText.default(""),
+  perspective: z.enum(["financeiro", "clientes", "processos", "pessoas"]).default("clientes"),
+  dimensionIds: z.array(z.string().max(40)).max(8).default([]),
+  kpis: z.array(kpiSchema).max(8).default([]),
+});
+
+export const initiativeSchema = z.object({
+  id,
+  title: shortText,
+  description: longText.default(""),
+  objectiveId: z.string().max(40).default(""),
+  impact: scale5,
+  urgency: scale5,
+  effort: scale5,
+  costEstimate: z.number().min(0).max(1e10).default(0),
+  status: z.enum(["proposta", "aprovada", "descartada"]).default("proposta"),
+  execution: z.enum(["interna", "apoio"]).default("interna"),
+  serviceId: z.string().max(40).default(""),
+  origin: originSchema,
+});
+
+export const actionSchema = z.object({
+  id,
+  initiativeId: id,
+  what: longText,
+  why: longText.default(""),
+  where: shortText.default(""),
+  who: shortText.default(""),
+  start: isoDate.default(""),
+  end: isoDate.default(""),
+  how: longText.default(""),
+  howMuch: z.number().min(0).max(1e10).default(0),
+  resources: longText.default(""),
+  status: z.enum(["nao_iniciada", "em_andamento", "concluida", "bloqueada"]).default("nao_iniciada"),
+});
+
+export const riskSchema = z.object({ id, initiativeId: z.string().max(40).default(""), text: longText, probability: scale3, impact: scale3, mitigation: longText.default(""), owner: shortText.default("") });
+
+export const planDataSchema = z.object({
+  method: z.string().default(PLAN_METHOD_VERSION),
+  context: z.object({
+    mission: longText.default(""),
+    vision: longText.default(""),
+    horizonMonths: z.number().int().min(3).max(36).default(12),
+    startDate: isoDate.default(""),
+    sessionDate: isoDate.default(""),
+    executiveSummary: z.string().max(8000).default(""),
+    consultantNotes: z.string().max(8000).default(""),
+  }).prefault({}),
+  insights: z.array(insightSchema).max(400).default([]),
+  questions: z.array(sessionQuestionSchema).max(150).default([]),
+  swot: z.array(swotItemSchema).max(120).default([]),
+  problems: z.array(problemSchema).max(40).default([]),
+  ishikawa: z.array(ishikawaSchema).max(40).default([]),
+  offerings: z.array(offeringSchema).max(30).default([]),
+  bcgGrowthThreshold: z.number().min(-50).max(200).default(10),
+  ansoff: z.array(ansoffMoveSchema).max(40).default([]),
+  rfmCustomers: z.array(rfmCustomerSchema).max(5000).default([]),
+  content: z.array(contentItemSchema).max(120).default([]),
+  opportunities: z.array(opportunitySchema).max(120).default([]),
+  objectives: z.array(objectiveSchema).max(8).default([]),
+  initiatives: z.array(initiativeSchema).max(80).default([]),
+  actions: z.array(actionSchema).max(300).default([]),
+  risks: z.array(riskSchema).max(120).default([]),
+});
+
+export type PlanData = z.infer<typeof planDataSchema>;
+export type Insight = z.infer<typeof insightSchema>;
+export type SessionQuestion = z.infer<typeof sessionQuestionSchema>;
+export type SwotItem = z.infer<typeof swotItemSchema>;
+export type Problem = z.infer<typeof problemSchema>;
+export type Cause = z.infer<typeof causeSchema>;
+export type Offering = z.infer<typeof offeringSchema>;
+export type AnsoffMove = z.infer<typeof ansoffMoveSchema>;
+export type RfmCustomer = z.infer<typeof rfmCustomerSchema>;
+export type ContentItem = z.infer<typeof contentItemSchema>;
+export type Opportunity = z.infer<typeof opportunitySchema>;
+export type Objective = z.infer<typeof objectiveSchema>;
+export type Kpi = z.infer<typeof kpiSchema>;
+export type Initiative = z.infer<typeof initiativeSchema>;
+export type Action = z.infer<typeof actionSchema>;
+export type Risk = z.infer<typeof riskSchema>;
+
+export function emptyPlan(): PlanData {
+  return planDataSchema.parse({});
+}
+
+/** Lê dados salvos com tolerância: campos novos recebem valores padrão. */
+export function parsePlanData(raw: unknown): PlanData {
+  const parsed = planDataSchema.safeParse(raw ?? {});
+  return parsed.success ? parsed.data : emptyPlan();
+}
+
+export function newId() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+/* ------------------------------------------------------------------ */
+/* Cardápio de serviços (Produto 4) ligado às iniciativas               */
+/* ------------------------------------------------------------------ */
+
+export const SERVICE_MENU = [
+  { id: "posicionamento", name: "Posicionamento e proposta de valor", area: "Estratégia" },
+  { id: "pesquisa", name: "Pesquisa de clientes e mercado", area: "Estratégia" },
+  { id: "benchmark", name: "Benchmark competitivo", area: "Estratégia" },
+  { id: "plano_marketing", name: "Plano de marketing", area: "Marketing" },
+  { id: "conteudo", name: "Estratégia e calendário de conteúdo", area: "Marketing" },
+  { id: "midia_paga", name: "Gestão de mídia paga", area: "Marketing" },
+  { id: "marca", name: "Identidade e comunicação de marca", area: "Marketing" },
+  { id: "funil", name: "Funil comercial e qualificação", area: "Vendas" },
+  { id: "crm", name: "Implantação de CRM e retenção", area: "Vendas" },
+  { id: "processos", name: "Mapeamento e padronização de processos", area: "Gestão" },
+  { id: "indicadores", name: "Painel de indicadores", area: "Gestão" },
+  { id: "acompanhamento", name: "Acompanhamento Estratégico (mensal)", area: "Gestão" },
+] as const;
+
+/* ------------------------------------------------------------------ */
+/* Ponte com o Diagnóstico 360º                                        */
+/* ------------------------------------------------------------------ */
+
+/** Formato mínimo do resultado do Diagnóstico 360º usado pelo planejamento. */
+export type DiagnosticInput = {
+  overallScore: number | null;
+  confidenceLabel: string;
+  dimensions: Array<{ id: string; title: string; score: number | null; answered: number; total: number }>;
+  priorities: Array<{ dimensionId: string; title: string; score: number; reason: string; nextStep: string }>;
+  strengths: Array<{ title: string; score: number }>;
+  gaps: string[];
+};
+export type DiagnosticContext = { challenge?: string | null; expectation?: string | null; moments?: string | null };
+
+/** Perguntas da sessão de clareza por dimensão: buscam o que não aparece no questionário. */
+export const CLARITY_QUESTION_BANK: Record<string, Array<{ text: string; purpose: string }>> = {
+  strategy: [
+    { text: "Se a empresa só pudesse atingir um resultado nos próximos 12 meses, qual seria? O que você aceitaria deixar de fazer para chegar lá?", purpose: "Revelar a prioridade real e as renúncias aceitas" },
+    { text: "Quais decisões recentes foram tomadas por urgência e não por estratégia? O que levou a isso?", purpose: "Identificar onde os objetivos não orientam as decisões" },
+  ],
+  positioning: [
+    { text: "Quando um cliente indica a empresa para alguém, o que ele costuma dizer? E o que você gostaria que ele dissesse?", purpose: "Comparar valor percebido e valor pretendido" },
+    { text: "Para qual tipo de cliente vocês já disseram não, ou deveriam dizer?", purpose: "Delimitar o público prioritário" },
+  ],
+  market: [
+    { text: "Quem são os três clientes que mais geram resultado hoje? O que eles têm em comum?", purpose: "Mapear o perfil de maior valor (base para RFM e BCG)" },
+    { text: "Qual mudança no mercado ou na concorrência mais preocupa você hoje? Por quê?", purpose: "Levantar ameaças e oportunidades externas" },
+  ],
+  marketing: [
+    { text: "Qual ação de marketing trouxe clientes de verdade no último ano? Como vocês sabem disso?", purpose: "Separar percepção de evidência" },
+    { text: "Que conteúdo ou mensagem os clientes mais comentam ou pedem?", purpose: "Alimentar a matriz de conteúdo" },
+  ],
+  sales: [
+    { text: "Descreva a última venda perdida que mais incomodou. Em que momento ela foi perdida?", purpose: "Encontrar causas de perda (Ishikawa)" },
+    { text: "Quem decide a compra do lado do cliente e quanto tempo leva entre o primeiro contato e o fechamento?", purpose: "Entender o ciclo e os decisores" },
+  ],
+  operations: [
+    { text: "Se a pessoa-chave da operação tirasse 30 dias de férias amanhã, o que pararia?", purpose: "Revelar dependências e gargalos" },
+    { text: "Onde a equipe mais refaz trabalho ou espera por alguém?", purpose: "Mapear retrabalho e gargalos" },
+  ],
+  metrics: [
+    { text: "Quais três números você olha para saber se o mês foi bom? Com que frequência?", purpose: "Definir indicadores e linha de base" },
+    { text: "Quando um número ficou abaixo do esperado, o que aconteceu em seguida?", purpose: "Testar a cultura de ação corretiva" },
+  ],
+  evolution: [
+    { text: "Qual iniciativa importante dos últimos anos não deu certo? O que vocês aprenderam?", purpose: "Levantar riscos recorrentes" },
+    { text: "Que tipo de reunião acontece hoje para acompanhar prioridades, e o que sai dela?", purpose: "Desenhar o ritual de acompanhamento" },
+  ],
+};
+
+function gravityFromScore(score: number) {
+  if (score < 25) return 5;
+  if (score < 50) return 4;
+  if (score < 75) return 3;
+  return 2;
+}
+
+/**
+ * Cria o plano inicial a partir do diagnóstico aprovado. Nada é inventado: forças e
+ * fraquezas vêm das notas, os problemas vêm das prioridades (com G derivado da nota e
+ * U/T neutros para validar na sessão) e as perguntas cobrem as dimensões frágeis e as lacunas.
+ */
+export function seedPlanFromDiagnostic(result: DiagnosticInput, context: DiagnosticContext = {}, today = new Date()): PlanData {
+  const plan = emptyPlan();
+  plan.context.startDate = firstDayOfNextMonth(today);
+
+  for (const dimension of result.dimensions) {
+    if (dimension.score === null) continue;
+    if (dimension.score >= 62) {
+      plan.swot.push({ id: newId(), quadrant: "S", text: `${dimension.title}: base estruturada (nota ${dimension.score}/100 no diagnóstico).`, weight: dimension.score >= 75 ? 3 : 2, origin: { kind: "diagnostico", refId: dimension.id, label: dimension.title } });
+    } else if (dimension.score < 50) {
+      plan.swot.push({ id: newId(), quadrant: "W", text: `${dimension.title}: estrutura frágil (nota ${dimension.score}/100 no diagnóstico).`, weight: dimension.score < 25 ? 3 : 2, origin: { kind: "diagnostico", refId: dimension.id, label: dimension.title } });
+    }
+  }
+
+  for (const priority of result.priorities.slice(0, 5)) {
+    plan.problems.push({
+      id: newId(),
+      title: priority.title,
+      description: priority.reason,
+      g: gravityFromScore(priority.score),
+      u: 3,
+      t: 3,
+      validated: false,
+      origin: { kind: "diagnostico", refId: priority.dimensionId, label: `Prioridade do diagnóstico (nota ${priority.score})` },
+    });
+  }
+
+  const weakIds = result.priorities.slice(0, 4).map(item => item.dimensionId);
+  for (const dimensionId of weakIds) {
+    for (const question of CLARITY_QUESTION_BANK[dimensionId] ?? []) {
+      plan.questions.push({ id: newId(), text: question.text, purpose: question.purpose, linkedTo: `dimensao:${dimensionId}`, status: "pendente", answer: "", fromAI: false });
+    }
+  }
+  for (const gap of result.gaps.slice(0, 4)) {
+    plan.questions.push({ id: newId(), text: `Confirmar o que ficou sem resposta no diagnóstico — ${gap}`, purpose: "Fechar lacunas de informação", linkedTo: "lacunas", status: "pendente", answer: "", fromAI: false });
+  }
+  if (context.challenge) {
+    plan.questions.unshift({ id: newId(), text: `No diagnóstico, o principal desafio foi descrito assim: “${context.challenge.slice(0, 280)}”. O que está por trás disso? Desde quando acontece e quanto custa para a empresa?`, purpose: "Aprofundar o desafio declarado até a necessidade real", linkedTo: "desafio", status: "pendente", answer: "", fromAI: false });
+  }
+  if (context.expectation) {
+    plan.questions.push({ id: newId(), text: `A expectativa registrada foi: “${context.expectation.slice(0, 240)}”. Como você vai saber, daqui a 12 meses, que isso foi alcançado?`, purpose: "Transformar expectativa em objetivo mensurável", linkedTo: "objetivos", status: "pendente", answer: "", fromAI: false });
+  }
+  return plan;
+}
+
+function firstDayOfNextMonth(date: Date) {
+  const next = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1));
+  return next.toISOString().slice(0, 10);
+}
+
+/* ------------------------------------------------------------------ */
+/* Matrizes                                                            */
+/* ------------------------------------------------------------------ */
+
+export function gutScore(problem: Pick<Problem, "g" | "u" | "t">) {
+  return problem.g * problem.u * problem.t;
+}
+
+export function rankProblems(problems: Problem[]) {
+  return [...problems].map(problem => ({ ...problem, score: gutScore(problem) })).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+}
+
+export type BcgQuadrant = "estrela" | "vaca" | "interrogacao" | "abacaxi";
+export const BCG_LABELS: Record<BcgQuadrant, { label: string; action: string }> = {
+  estrela: { label: "Estrela", action: "Investir para sustentar o crescimento e defender a liderança." },
+  vaca: { label: "Vaca leiteira", action: "Proteger margem e usar o caixa gerado para financiar estrelas e interrogações." },
+  interrogacao: { label: "Interrogação", action: "Decidir: investir para ganhar participação ou reduzir esforço." },
+  abacaxi: { label: "Abacaxi", action: "Reposicionar, simplificar ou descontinuar, liberando recursos." },
+};
+export function bcgQuadrant(offering: Pick<Offering, "marketGrowth" | "relativeShare">, growthThreshold = 10): BcgQuadrant {
+  const highGrowth = offering.marketGrowth >= growthThreshold;
+  const highShare = offering.relativeShare >= 1;
+  if (highGrowth && highShare) return "estrela";
+  if (!highGrowth && highShare) return "vaca";
+  if (highGrowth && !highShare) return "interrogacao";
+  return "abacaxi";
+}
+
+export type GeBand = "baixa" | "media" | "alta";
+export type GeStrategy = "investir" | "seletividade" | "colher";
+export const GE_LABELS: Record<GeStrategy, { label: string; action: string }> = {
+  investir: { label: "Investir e crescer", action: "Priorizar recursos, ampliar presença e capacidade." },
+  seletividade: { label: "Seletividade", action: "Investir com critério nos segmentos mais rentáveis e acompanhar de perto." },
+  colher: { label: "Colher ou desinvestir", action: "Maximizar o caixa com investimento mínimo ou planejar a saída." },
+};
+function average(values: number[]) {
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+}
+function band(value: number | null): GeBand | null {
+  if (value === null) return null;
+  if (value < 2.34) return "baixa";
+  if (value < 3.67) return "media";
+  return "alta";
+}
+export function geEvaluation(offering: Pick<Offering, "attractiveness" | "strength">) {
+  const attractiveness = average(GE_ATTRACTIVENESS_FACTORS.map(factor => offering.attractiveness[factor.id]).filter((v): v is number => typeof v === "number"));
+  const strength = average(GE_STRENGTH_FACTORS.map(factor => offering.strength[factor.id]).filter((v): v is number => typeof v === "number"));
+  const a = band(attractiveness);
+  const s = band(strength);
+  let strategy: GeStrategy | null = null;
+  if (a && s) {
+    const points = { baixa: 0, media: 1, alta: 2 } as const;
+    const total = points[a] + points[s];
+    strategy = total >= 3 ? "investir" : total === 2 ? "seletividade" : "colher";
+  }
+  return { attractiveness, strength, attractivenessBand: a, strengthBand: s, strategy };
+}
+
+export type AnsoffStrategy = "penetracao" | "desenvolvimento_produto" | "desenvolvimento_mercado" | "diversificacao";
+export const ANSOFF_LABELS: Record<AnsoffStrategy, { label: string; risk: string; riskLevel: number }> = {
+  penetracao: { label: "Penetração de mercado", risk: "Risco baixo", riskLevel: 1 },
+  desenvolvimento_produto: { label: "Desenvolvimento de produto", risk: "Risco moderado", riskLevel: 2 },
+  desenvolvimento_mercado: { label: "Desenvolvimento de mercado", risk: "Risco moderado", riskLevel: 2 },
+  diversificacao: { label: "Diversificação", risk: "Risco alto", riskLevel: 3 },
+};
+export function ansoffStrategy(move: Pick<AnsoffMove, "product" | "market">): AnsoffStrategy {
+  if (move.product === "atual" && move.market === "atual") return "penetracao";
+  if (move.product === "novo" && move.market === "atual") return "desenvolvimento_produto";
+  if (move.product === "atual" && move.market === "novo") return "desenvolvimento_mercado";
+  return "diversificacao";
+}
+
+/* RFM -------------------------------------------------------------- */
+
+export const RFM_SEGMENTS = {
+  campeoes: { label: "Campeões", action: "Reconhecer, pedir indicação e depoimento, oferecer novidades primeiro.", content: "inspirar" },
+  nao_perder: { label: "Não pode perder", action: "Contato pessoal imediato para entender o afastamento e recuperar.", content: "convencer" },
+  leais: { label: "Leais", action: "Programa de relacionamento e venda complementar.", content: "inspirar" },
+  em_risco: { label: "Em risco", action: "Campanha de reativação com oferta relevante e escuta ativa.", content: "convencer" },
+  potenciais: { label: "Potenciais leais", action: "Incentivar a segunda e a terceira compra com conteúdo de uso.", content: "educar" },
+  novos: { label: "Novos clientes", action: "Boas-vindas e acompanhamento da primeira experiência.", content: "educar" },
+  atencao: { label: "Precisam de atenção", action: "Ofertas por tempo limitado e lembretes baseados no histórico.", content: "convencer" },
+  hibernando: { label: "Hibernando", action: "Conteúdo de reaproximação com baixo custo.", content: "entreter" },
+  perdidos: { label: "Perdidos", action: "Pesquisa de motivo de saída; investimento mínimo.", content: "entreter" },
+} as const;
+export type RfmSegmentId = keyof typeof RFM_SEGMENTS;
+
+/** Nota 1–5 por posição (quintis). Valores iguais recebem a mesma nota. */
+function quintileScores(values: number[], higherIsBetter: boolean) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const n = sorted.length;
+  return values.map(value => {
+    const below = sorted.filter(item => item < value).length;
+    const equal = sorted.filter(item => item === value).length;
+    const percentile = (below + equal / 2) / n;
+    const score = Math.min(5, Math.max(1, Math.ceil(percentile * 5)));
+    return higherIsBetter ? score : 6 - score;
+  });
+}
+
+export function rfmSegmentFor(r: number, f: number, m: number): RfmSegmentId {
+  const fm = (f + m) / 2;
+  if (r >= 4 && fm >= 4) return "campeoes";
+  if (r <= 2 && fm >= 4.5) return "nao_perder";
+  if (r >= 3 && fm >= 3.5) return "leais";
+  if (r <= 2 && fm >= 3) return "em_risco";
+  if (r >= 4 && f <= 1) return "novos";
+  if (r >= 3 && fm >= 2) return "potenciais";
+  if (r === 3) return "atencao";
+  if (r === 2) return "hibernando";
+  return "perdidos";
+}
+
+export function computeRfm(customers: RfmCustomer[]) {
+  if (!customers.length) return { scored: [], segments: [] as Array<{ id: RfmSegmentId; label: string; action: string; count: number; revenue: number; revenueShare: number; customerShare: number }>, totalRevenue: 0 };
+  const r = quintileScores(customers.map(c => c.recencyDays), false);
+  const f = quintileScores(customers.map(c => c.frequency), true);
+  const m = quintileScores(customers.map(c => c.monetary), true);
+  const scored = customers.map((customer, index) => ({ ...customer, r: r[index], f: f[index], m: m[index], segment: rfmSegmentFor(r[index], f[index], m[index]) }));
+  const totalRevenue = customers.reduce((sum, c) => sum + c.monetary, 0);
+  const segments = (Object.keys(RFM_SEGMENTS) as RfmSegmentId[]).map(segmentId => {
+    const members = scored.filter(item => item.segment === segmentId);
+    const revenue = members.reduce((sum, item) => sum + item.monetary, 0);
+    return { id: segmentId, label: RFM_SEGMENTS[segmentId].label, action: RFM_SEGMENTS[segmentId].action, count: members.length, revenue, revenueShare: totalRevenue ? revenue / totalRevenue : 0, customerShare: members.length / customers.length };
+  }).filter(segment => segment.count > 0);
+  return { scored, segments, totalRevenue };
+}
+
+/** Lê CSV/planilha colada: código; dias desde a última compra; nº de compras; valor total. */
+export function parseRfmCsv(text: string): { customers: RfmCustomer[]; errors: string[] } {
+  const customers: RfmCustomer[] = [];
+  const errors: string[] = [];
+  // Aceita "1.234,56", "1234,56", "1234.56" e "R$ 1.234".
+  const toNumber = (value: string) => {
+    const clean = value.trim().replace(/R\$\s?/i, "");
+    if (!clean) return Number.NaN;
+    return Number(clean.includes(",") ? clean.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(clean) ? clean.replace(/\./g, "") : clean);
+  };
+  text.split(/\r?\n/).forEach((line, index) => {
+    if (!line.trim()) return;
+    const separator = /[;\t]/.test(line) ? /[;\t]/ : /,/;
+    const cells = line.split(separator).map(cell => cell.trim().replace(/^"|"$/g, ""));
+    if (cells.length < 4) { errors.push(`Linha ${index + 1}: esperado 4 colunas.`); return; }
+    const [code, recency, frequency, monetary] = cells;
+    const values = [toNumber(recency), toNumber(frequency), toNumber(monetary)];
+    if (values.some(value => Number.isNaN(value))) {
+      if (index === 0) return; // cabeçalho
+      errors.push(`Linha ${index + 1}: valores numéricos inválidos.`);
+      return;
+    }
+    customers.push({ code: code.slice(0, 40), recencyDays: values[0], frequency: values[1], monetary: values[2] });
+  });
+  return { customers: customers.slice(0, 5000), errors };
+}
+
+/* Conteúdo --------------------------------------------------------- */
+
+export function contentCoverage(items: ContentItem[]) {
+  const byQuadrant = Object.fromEntries(CONTENT_QUADRANTS.map(q => [q.id, items.filter(item => item.quadrant === q.id).length])) as Record<ContentItem["quadrant"], number>;
+  const byFunnel = Object.fromEntries(FUNNEL_STAGES.map(s => [s.id, items.filter(item => item.funnel === s.id).length])) as Record<ContentItem["funnel"], number>;
+  const missingQuadrants = CONTENT_QUADRANTS.filter(q => byQuadrant[q.id] === 0).map(q => q.label);
+  const missingStages = FUNNEL_STAGES.filter(s => byFunnel[s.id] === 0).map(s => s.label);
+  const withoutObjective = items.filter(item => !item.objectiveId).length;
+  return { byQuadrant, byFunnel, missingQuadrants, missingStages, withoutObjective };
+}
+
+/* Oportunidades ---------------------------------------------------- */
+
+export type OpportunityQuadrant = "ganho_rapido" | "grande_aposta" | "complementar" | "evitar";
+export const OPPORTUNITY_QUADRANTS: Record<OpportunityQuadrant, { label: string; hint: string }> = {
+  ganho_rapido: { label: "Ganhos rápidos", hint: "Alto impacto, baixo esforço: fazer primeiro" },
+  grande_aposta: { label: "Grandes apostas", hint: "Alto impacto, alto esforço: planejar com recursos" },
+  complementar: { label: "Complementares", hint: "Baixo impacto, baixo esforço: encaixar quando houver folga" },
+  evitar: { label: "Evitar por agora", hint: "Baixo impacto, alto esforço: adiar ou descartar" },
+};
+export function opportunityQuadrant(item: Pick<Opportunity, "impact" | "effort">): OpportunityQuadrant {
+  const highImpact = item.impact >= 3;
+  const highEffort = item.effort >= 3;
+  if (highImpact && !highEffort) return "ganho_rapido";
+  if (highImpact && highEffort) return "grande_aposta";
+  if (!highImpact && !highEffort) return "complementar";
+  return "evitar";
+}
+
+export type OpportunitySuggestion = { title: string; description: string; impact: number; effort: number; origin: Origin };
+
+/** Coleta, de todas as matrizes, candidatos ao mapa de oportunidades que ainda não estão nele. */
+export function collectOpportunitySuggestions(plan: PlanData): OpportunitySuggestion[] {
+  const used = new Set([...plan.opportunities, ...plan.initiatives].map(item => `${item.origin.kind}:${item.origin.refId ?? ""}`));
+  const suggestions: OpportunitySuggestion[] = [];
+  const push = (s: OpportunitySuggestion) => { if (!used.has(`${s.origin.kind}:${s.origin.refId ?? ""}`)) suggestions.push(s); };
+
+  for (const item of plan.swot.filter(i => i.quadrant === "O")) push({ title: item.text.slice(0, 120), description: "Oportunidade externa registrada na SWOT.", impact: item.weight + 2, effort: 3, origin: { kind: "swot", refId: item.id, label: "Oportunidade (SWOT)" } });
+  for (const item of plan.offerings) {
+    const quadrant = bcgQuadrant(item, plan.bcgGrowthThreshold);
+    if (quadrant === "estrela" || quadrant === "interrogacao") push({ title: `${quadrant === "estrela" ? "Acelerar" : "Testar ganho de participação de"} ${item.name}`, description: `${BCG_LABELS[quadrant].label} na BCG: ${BCG_LABELS[quadrant].action}`, impact: quadrant === "estrela" ? 5 : 4, effort: quadrant === "estrela" ? 3 : 4, origin: { kind: "bcg", refId: item.id, label: `BCG · ${BCG_LABELS[quadrant].label}` } });
+    const ge = geEvaluation(item);
+    if (ge.strategy === "investir") push({ title: `Investir em ${item.name}`, description: `GE-McKinsey: ${GE_LABELS.investir.action}`, impact: 5, effort: 4, origin: { kind: "ge", refId: item.id, label: "GE · Investir e crescer" } });
+  }
+  for (const move of plan.ansoff) {
+    const strategy = ansoffStrategy(move);
+    push({ title: move.title, description: `${ANSOFF_LABELS[strategy].label} (${ANSOFF_LABELS[strategy].risk.toLowerCase()}).`, impact: 4, effort: ANSOFF_LABELS[strategy].riskLevel + 1, origin: { kind: "ansoff", refId: move.id, label: `Ansoff · ${ANSOFF_LABELS[strategy].label}` } });
+  }
+  const rfm = computeRfm(plan.rfmCustomers);
+  for (const segment of rfm.segments) {
+    if (["em_risco", "nao_perder", "campeoes", "potenciais"].includes(segment.id) && segment.count > 0) push({ title: `${segment.label}: ${segment.action.split(".")[0].toLowerCase()}`, description: `${segment.count} cliente(s), ${(segment.revenueShare * 100).toFixed(0)}% da receita analisada.`, impact: segment.revenueShare >= 0.2 ? 5 : 3, effort: 2, origin: { kind: "rfm", refId: segment.id, label: `RFM · ${segment.label}` } });
+  }
+  for (const diagram of plan.ishikawa) {
+    const problem = plan.problems.find(p => p.id === diagram.problemId);
+    for (const cause of diagram.causes.filter(c => c.isRoot)) push({ title: `Resolver causa: ${cause.text.slice(0, 100)}`, description: `Causa-raiz de “${problem?.title ?? "problema"}”.`, impact: problem ? Math.min(5, Math.max(3, problem.g)) : 4, effort: 3, origin: { kind: "ishikawa", refId: cause.id, label: `Ishikawa · ${problem?.title ?? ""}` } });
+  }
+  return suggestions;
+}
+
+/* Iniciativas, ações e riscos ------------------------------------- */
+
+/** Prioridade = impacto × urgência × facilidade (6 − esforço). Escala de 1 a 125. */
+export function initiativePriority(item: Pick<Initiative, "impact" | "urgency" | "effort">) {
+  return item.impact * item.urgency * (6 - item.effort);
+}
+
+export function rankInitiatives(initiatives: Initiative[]) {
+  return [...initiatives].map(item => ({ ...item, priority: initiativePriority(item) })).sort((a, b) => b.priority - a.priority || a.title.localeCompare(b.title));
+}
+
+export function riskLevel(risk: Pick<Risk, "probability" | "impact">) {
+  const value = risk.probability * risk.impact;
+  return { value, level: value >= 6 ? "alto" as const : value >= 3 ? "medio" as const : "baixo" as const };
+}
+
+/**
+ * Aprova uma iniciativa e cria a ação 5W2H correspondente (se ainda não existir).
+ * Regra: só é aprovada uma iniciativa ligada a um objetivo.
+ */
+export function approveInitiative(plan: PlanData, initiativeId: string): { plan: PlanData; error?: string } {
+  const initiative = plan.initiatives.find(item => item.id === initiativeId);
+  if (!initiative) return { plan, error: "Iniciativa não encontrada." };
+  const objective = plan.objectives.find(item => item.id === initiative.objectiveId);
+  if (!objective) return { plan, error: "Ligue a iniciativa a um objetivo estratégico antes de aprovar." };
+  const initiatives = plan.initiatives.map(item => item.id === initiativeId ? { ...item, status: "aprovada" as const } : item);
+  const hasAction = plan.actions.some(action => action.initiativeId === initiativeId);
+  const actions = hasAction ? plan.actions : [...plan.actions, {
+    id: newId(),
+    initiativeId,
+    what: initiative.title,
+    why: `Contribui para o objetivo “${objective.title}”.${initiative.description ? ` ${initiative.description}` : ""}`.slice(0, 4000),
+    where: "",
+    who: "",
+    start: "",
+    end: "",
+    how: "",
+    howMuch: initiative.costEstimate,
+    resources: initiative.execution === "apoio" ? `Apoio especializado: ${SERVICE_MENU.find(s => s.id === initiative.serviceId)?.name ?? "a definir"}` : "",
+    status: "nao_iniciada" as const,
+  }];
+  return { plan: { ...plan, initiatives, actions } };
+}
+
+/** Ao descartar ou voltar uma iniciativa para proposta, remove as ações ainda não iniciadas. */
+export function unapproveInitiative(plan: PlanData, initiativeId: string, status: "proposta" | "descartada"): PlanData {
+  return {
+    ...plan,
+    initiatives: plan.initiatives.map(item => item.id === initiativeId ? { ...item, status } : item),
+    actions: plan.actions.filter(action => action.initiativeId !== initiativeId || action.status !== "nao_iniciada"),
+  };
+}
+
+/* Roadmap ---------------------------------------------------------- */
+
+export function roadmapMonths(startDate: string, horizonMonths: number) {
+  const base = startDate ? new Date(`${startDate}T00:00:00Z`) : new Date();
+  return Array.from({ length: horizonMonths }, (_, index) => {
+    const date = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + index, 1));
+    return { key: date.toISOString().slice(0, 7), label: date.toLocaleDateString("pt-BR", { month: "short", year: "2-digit", timeZone: "UTC" }), quarter: Math.floor(index / 3) + 1 };
+  });
+}
+
+/** Posição de uma ação no roadmap (índices de mês, inclusive), ou null sem datas. */
+export function actionSpan(action: Pick<Action, "start" | "end">, months: Array<{ key: string }>) {
+  if (!action.start) return null;
+  const startKey = action.start.slice(0, 7);
+  const endKey = (action.end || action.start).slice(0, 7);
+  const first = months.findIndex(m => m.key >= startKey);
+  let last = -1;
+  months.forEach((m, index) => { if (m.key <= endKey) last = index; });
+  if (startKey > months[months.length - 1]?.key || endKey < months[0]?.key) return null;
+  return { from: first === -1 ? 0 : first, to: last === -1 ? months.length - 1 : last };
+}
+
+/* Saúde do plano e painel ----------------------------------------- */
+
+export type PlanAlert = { level: "alto" | "medio" | "info"; text: string; tab: string };
+
+export function planHealth(plan: PlanData): PlanAlert[] {
+  const alerts: PlanAlert[] = [];
+  const pendingInsights = plan.insights.filter(i => i.status === "pendente").length;
+  if (pendingInsights) alerts.push({ level: "info", text: `${pendingInsights} insight(s) da sessão de clareza aguardando revisão.`, tab: "sessao" });
+  if (!plan.objectives.length) alerts.push({ level: "alto", text: "Nenhum objetivo estratégico definido.", tab: "objetivos" });
+  for (const objective of plan.objectives) {
+    if (!objective.kpis.length) alerts.push({ level: "alto", text: `Objetivo “${objective.title}” sem indicador.`, tab: "objetivos" });
+    else if (objective.kpis.some(k => !k.target)) alerts.push({ level: "medio", text: `Objetivo “${objective.title}” tem indicador sem meta.`, tab: "objetivos" });
+    if (!plan.initiatives.some(i => i.objectiveId === objective.id && i.status === "aprovada")) alerts.push({ level: "medio", text: `Objetivo “${objective.title}” ainda sem iniciativa aprovada.`, tab: "iniciativas" });
+  }
+  if (plan.objectives.length > 5) alerts.push({ level: "medio", text: "Mais de cinco objetivos: o foco tende a se diluir.", tab: "objetivos" });
+  if (plan.problems.some(p => !p.validated)) alerts.push({ level: "info", text: "Há problemas da GUT ainda não validados na sessão.", tab: "gut" });
+  const top = rankProblems(plan.problems)[0];
+  if (top && !plan.ishikawa.some(d => d.problemId === top.id && d.causes.length)) alerts.push({ level: "medio", text: `O problema mais crítico (“${top.title}”) ainda não tem análise de causas.`, tab: "ishikawa" });
+  const approved = plan.initiatives.filter(i => i.status === "aprovada");
+  const orphan = plan.initiatives.filter(i => i.status !== "descartada" && !i.objectiveId).length;
+  if (orphan) alerts.push({ level: "medio", text: `${orphan} iniciativa(s) sem objetivo ligado.`, tab: "iniciativas" });
+  const approvedActions = plan.actions.filter(a => approved.some(i => i.id === a.initiativeId));
+  const incomplete = approvedActions.filter(a => !a.who || !a.start || !a.end).length;
+  if (incomplete) alerts.push({ level: "alto", text: `${incomplete} ação(ões) do 5W2H sem responsável ou prazo.`, tab: "acao" });
+  const highRisksNoMitigation = plan.risks.filter(r => riskLevel(r).level === "alto" && !r.mitigation).length;
+  if (highRisksNoMitigation) alerts.push({ level: "alto", text: `${highRisksNoMitigation} risco(s) alto(s) sem plano de mitigação.`, tab: "acao" });
+  if (approved.length && !plan.risks.length) alerts.push({ level: "medio", text: "Nenhum risco mapeado para as iniciativas aprovadas.", tab: "acao" });
+  if (approved.length > 12) alerts.push({ level: "medio", text: "Mais de 12 iniciativas aprovadas: verifique a capacidade da equipe.", tab: "iniciativas" });
+  return alerts;
+}
+
+export function planSummary(plan: PlanData, today = new Date()) {
+  const approved = plan.initiatives.filter(i => i.status === "aprovada");
+  const approvedIds = new Set(approved.map(i => i.id));
+  const actions = plan.actions.filter(a => approvedIds.has(a.initiativeId));
+  const totalCost = actions.reduce((sum, a) => sum + (a.howMuch || 0), 0);
+  const withOwner = actions.filter(a => a.who && a.start && a.end).length;
+  const in90 = new Date(today.getTime() + 90 * 86400000).toISOString().slice(0, 10);
+  const todayKey = today.toISOString().slice(0, 10);
+  const next90 = actions.filter(a => a.start && a.start <= in90 && (a.end || a.start) >= todayKey).sort((a, b) => a.start.localeCompare(b.start));
+  const highRisks = plan.risks.filter(r => riskLevel(r).level === "alto").length;
+  const kpis = plan.objectives.reduce((sum, o) => sum + o.kpis.length, 0);
+  const objectives = plan.objectives.map(objective => {
+    const inits = approved.filter(i => i.objectiveId === objective.id);
+    const acts = actions.filter(a => inits.some(i => i.id === a.initiativeId));
+    return { ...objective, initiatives: inits.length, actions: acts.length, cost: acts.reduce((sum, a) => sum + (a.howMuch || 0), 0) };
+  });
+  const health = planHealth(plan);
+  const blocking = health.filter(a => a.level === "alto").length;
+  const readiness = Math.max(0, Math.min(100, Math.round(
+    (plan.objectives.length ? 20 : 0) +
+    (plan.objectives.length && plan.objectives.every(o => o.kpis.length) ? 20 : 0) +
+    (approved.length ? 20 : 0) +
+    (actions.length ? (withOwner / actions.length) * 25 : 0) +
+    (plan.risks.length ? 15 : 0),
+  )));
+  return {
+    objectives,
+    kpis,
+    approvedInitiatives: approved.length,
+    proposedInitiatives: plan.initiatives.filter(i => i.status === "proposta").length,
+    actions: actions.length,
+    actionsReady: withOwner,
+    totalCost,
+    highRisks,
+    next90,
+    topProblems: rankProblems(plan.problems).slice(0, 3),
+    health,
+    blocking,
+    readiness,
+  };
+}
+
+export const formatBRL = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });

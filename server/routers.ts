@@ -12,6 +12,8 @@ import { checkCoupon, couponPaymentId } from "./coupons";
 import { calculateDiagnostic } from "./diagnostic";
 import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
+import { planDataSchema } from "@shared/planning";
+import { addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
 
 const companyInput = z.object({
   name: z.string().min(2).max(180),
@@ -24,6 +26,12 @@ const companyInput = z.object({
 });
 
 const answersInput = z.record(z.string(), z.number().int().min(0).max(4).nullable());
+
+async function requirePlan(planId: number) {
+  const plan = await getPlanById(planId);
+  if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+  return plan;
+}
 
 function requireAssessmentOwner(userId: number, assessmentId: number) {
   return getAssessmentForUser(assessmentId, userId).then(assessment => {
@@ -217,6 +225,55 @@ export const appRouter = router({
       const emailTo = company?.email || owner?.email || null;
       const emailSent = emailTo ? await sendReportReleasedEmail({ to: emailTo, responsibleName: company?.responsibleName ?? owner?.name, assessmentId: before.id, baseUrl: appUrl(ctx.req.get("origin")) }) : false;
       return { approved: true, emailSent, emailTo, emailError: emailSent ? null : lastEmailError() };
+    }),
+  }),
+  /** Planejamento Estratégico Inteligente (Produto 2). Edição só pela administradora; o cliente vê o plano publicado. */
+  planning: router({
+    list: adminProcedure.query(() => listPlans()),
+    open: adminProcedure.input(z.object({ assessmentId: z.number().int().positive() })).mutation(async ({ input }) => {
+      const plan = await openOrCreatePlan(input.assessmentId);
+      return { planId: plan.id };
+    }),
+    get: adminProcedure.input(z.object({ planId: z.number().int().positive() })).query(async ({ input }) => {
+      const plan = await requirePlan(input.planId);
+      const { assessment, result, company } = await loadDiagnostic(plan.assessmentId);
+      const [sources, usage] = await Promise.all([listSources(plan.id), aiUsage(plan.id)]);
+      return { plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
+    }),
+    source: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceId: z.number().int().positive() })).query(async ({ input }) => {
+      const source = (await listSources(input.planId)).find(item => item.id === input.sourceId);
+      if (!source) throw new TRPCError({ code: "NOT_FOUND", message: "Material não encontrado." });
+      return source;
+    }),
+    save: adminProcedure.input(z.object({ planId: z.number().int().positive(), revision: z.number().int().min(0), data: planDataSchema })).mutation(async ({ input }) => {
+      await requirePlan(input.planId);
+      return savePlanData(input.planId, input.data, input.revision);
+    }),
+    addSource: adminProcedure.input(z.object({ planId: z.number().int().positive(), kind: z.enum(["transcript", "note", "document"]), title: z.string().min(1).max(200), content: z.string().min(1).max(600_000) })).mutation(async ({ input }) => {
+      await requirePlan(input.planId);
+      await addSource(input.planId, input);
+      return { ok: true as const };
+    }),
+    deleteSource: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceId: z.number().int().positive() })).mutation(async ({ input }) => {
+      await deleteSource(input.planId, input.sourceId);
+      return { ok: true as const };
+    }),
+    organize: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceIds: z.array(z.number().int().positive()).min(1).max(10) })).mutation(({ input }) => organizeSources(input.planId, input.sourceIds)),
+    suggestQuestions: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(({ input }) => suggestQuestions(input.planId)),
+    draftSummary: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => ({ text: await draftExecutiveSummary(input.planId) })),
+    publish: adminProcedure.input(z.object({ planId: z.number().int().positive(), published: z.boolean() })).mutation(async ({ input }) => {
+      await requirePlan(input.planId);
+      await setPlanStatus(input.planId, input.published ? "published" : "draft");
+      return { published: input.published };
+    }),
+    mine: protectedProcedure.query(({ ctx }) => listPublishedPlansForUser(ctx.user.id)),
+    view: protectedProcedure.input(z.object({ planId: z.number().int().positive() })).query(async ({ ctx, input }) => {
+      const plan = await getPlanById(input.planId);
+      const isAdmin = ctx.user.role === "admin";
+      // Mesmo erro para "não existe" e "não é seu", para não revelar planos de outras empresas.
+      if (!plan || (!isAdmin && (plan.userId !== ctx.user.id || plan.status !== "published"))) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+      const { result, company } = await loadDiagnostic(plan.assessmentId);
+      return { plan: toClientPlan(plan), diagnostic: result, companyName: company?.name ?? null, sector: company?.sector ?? null, preview: plan.status !== "published" };
     }),
   }),
 });

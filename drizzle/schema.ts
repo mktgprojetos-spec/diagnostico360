@@ -1,4 +1,4 @@
-import { boolean, int, mysqlEnum, mysqlTable, text, timestamp, varchar, uniqueIndex } from "drizzle-orm/mysql-core";
+import { boolean, index, int, longtext, mysqlEnum, mysqlTable, text, timestamp, varchar, uniqueIndex } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
@@ -77,8 +77,54 @@ export const stripeEvents = mysqlTable("stripe_events", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+/** Planejamento Estratégico Inteligente: um plano por diagnóstico aprovado. */
+export const strategicPlans = mysqlTable("strategic_plans", {
+  id: int("id").autoincrement().primaryKey(),
+  assessmentId: int("assessmentId").notNull().unique(),
+  companyId: int("companyId").notNull(),
+  userId: int("userId").notNull(),
+  status: mysqlEnum("status", ["draft", "published"]).default("draft").notNull(),
+  /** JSON validado por planDataSchema (shared/planning.ts). */
+  data: longtext("data").notNull(),
+  /** Controle de edição concorrente: cada gravação incrementa. */
+  revision: int("revision").default(0).notNull(),
+  publishedAt: timestamp("publishedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+/** Materiais da sessão de clareza: transcrições, anotações soltas e documentos colados. */
+export const planSources = mysqlTable("plan_sources", {
+  id: int("id").autoincrement().primaryKey(),
+  planId: int("planId").notNull(),
+  kind: mysqlEnum("kind", ["transcript", "note", "document"]).notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  content: longtext("content").notNull(),
+  processedAt: timestamp("processedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  planIdx: index("plan_sources_plan_idx").on(table.planId),
+}));
+
+/** Registro de uso da IA por plano, para estimar custo por entrega. */
+export const planAiRuns = mysqlTable("plan_ai_runs", {
+  id: int("id").autoincrement().primaryKey(),
+  planId: int("planId").notNull(),
+  task: varchar("task", { length: 40 }).notNull(),
+  model: varchar("model", { length: 120 }),
+  promptTokens: int("promptTokens").default(0).notNull(),
+  completionTokens: int("completionTokens").default(0).notNull(),
+  ok: boolean("ok").default(true).notNull(),
+  error: text("error"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  planIdx: index("plan_ai_runs_plan_idx").on(table.planId),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Company = typeof companies.$inferSelect;
 export type Assessment = typeof assessments.$inferSelect;
 export type AssessmentAnswer = typeof assessmentAnswers.$inferSelect;
+export type StrategicPlan = typeof strategicPlans.$inferSelect;
+export type PlanSource = typeof planSources.$inferSelect;

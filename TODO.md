@@ -75,3 +75,13 @@
 - [x] Verificar endpoint `/api/health`.
 - [x] Iniciar Preview com conteúdo real.
 - [ ] Salvar checkpoint canônico após validação.
+
+## 11. Produto 2 — Planejamento Estratégico Inteligente (26/11/2026) — pronto para publicar
+Especificação: `docs/planejamento-estrategico-inteligente.md`.
+- [x] Tabelas `strategic_plans`, `plan_sources`, `plan_ai_runs` (migração aditiva 0007).
+- [x] Motor determinístico em `shared/planning.ts` (ponte com o diagnóstico, SWOT, GUT, Ishikawa, BCG, GE-McKinsey, Ansoff, RFM, conteúdo, oportunidades, iniciativas, 5W2H, riscos, roadmap, painel) + 18 testes.
+- [x] Sessão de clareza com upload de transcrição/anotações e IA (insights com evidência, perguntas, resumo executivo).
+- [x] Área de trabalho `/admin/planejamento/:id`, visão do cliente `/planejamento/:id`, cartão na Minha área, relatório imprimível.
+- [ ] Depois de publicar: abrir um diagnóstico aprovado marcado como teste, iniciar o planejamento e testar “Organizar com IA” com uma transcrição real.
+- [ ] Ajustar `SERVICE_MENU` ao cardápio real de serviços.
+- [ ] Definir preço e forma de contratação do Produto 2 (hoje manual).

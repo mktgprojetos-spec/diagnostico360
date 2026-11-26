@@ -1,0 +1,93 @@
+# Planejamento Estratégico Inteligente — especificação do Produto 2
+
+**Versão do método:** p1.0 · **Data:** 26/11/2026
+
+Produto de maior profundidade da esteira. Transforma um Diagnóstico Estratégico 360º aprovado em um plano estruturado, com matrizes conectadas, plano de ação e relatório. É operado pela consultora (painel administrativo); o cliente recebe um painel simples e o relatório quando o plano é publicado.
+
+Nenhuma etapa garante resultado. A eficácia depende da execução e da gestão das ações pela empresa.
+
+## 1. Fluxo e conexões
+
+```
+Diagnóstico 360º (aprovado)
+   │  forças/fraquezas → SWOT · prioridades → GUT · lacunas e desafio → roteiro
+   ▼
+Sessão de clareza (transcrição + anotações soltas)
+   │  IA organiza em insights com evidência → a consultora aceita ou descarta
+   │  cada tipo vai para um destino: SWOT, GUT, Ishikawa, objetivos, portfólio, riscos, perguntas
+   ▼
+Direção: missão, visão, horizonte, objetivos (até 5) e indicadores (linha de base, meta, prazo)
+   ▼
+Análise: SWOT · GUT → Ishikawa · BCG + GE-McKinsey (mesmo cadastro de produtos) · Ansoff · RFM · Conteúdo
+   │  cada matriz gera sugestões para o mapa de oportunidades
+   ▼
+Mapa de oportunidades (impacto × esforço) → promover a iniciativa
+   ▼
+Iniciativas priorizadas → aprovar (exige objetivo) → cria a ação no 5W2H
+   ▼
+Plano 5W2H + riscos → Roadmap (por objetivo e trimestre) → Painel → Relatório → Publicar
+```
+
+Toda informação que entra no plano guarda sua **origem** (diagnóstico, sessão, matriz ou inclusão manual), mostrada como selo em cada item.
+
+## 2. Ponte com o diagnóstico (determinística, sem IA)
+
+Ao abrir o planejamento de um diagnóstico aprovado:
+
+- dimensões com nota ≥ 62 viram **Forças** (peso 3 se ≥ 75); notas < 50 viram **Fraquezas** (peso 3 se < 25);
+- as cinco prioridades viram **problemas na GUT**, com gravidade pela nota (< 25 → 5; < 50 → 4; < 75 → 3; demais → 2) e urgência/tendência neutras (3), marcadas como “a validar”;
+- o **roteiro da sessão** recebe o desafio declarado, duas perguntas para cada uma das quatro dimensões mais frágeis, perguntas de confirmação para as lacunas e uma pergunta que transforma a expectativa em objetivo mensurável;
+- o plano começa no primeiro dia do mês seguinte, com horizonte de 12 meses.
+
+## 3. Sessão de clareza e IA
+
+- Materiais: transcrição (.txt, .vtt, .srt, .md ou texto colado), anotações soltas e documentos. Marcas de tempo de legendas são removidas antes da análise. Limite de 90 mil caracteres por análise.
+- **Organizar com IA** devolve: leitura da sessão (resumo editável), 8 a 25 insights classificados em 14 tipos — incluindo *necessidade real não dita* e *contradição com o diagnóstico* — cada um com o trecho que o sustenta, e 3 a 8 próximas perguntas.
+- **Sugerir perguntas com IA** amplia o roteiro com base no diagnóstico e no que já foi respondido.
+- **Gerar rascunho com IA** escreve o resumo executivo a partir dos dados do plano.
+- A IA nunca grava direto nas matrizes: todo insight fica pendente até ser aceito. O uso (chamadas, tokens, falhas) é registrado por plano para estimar custo.
+
+## 4. Regras de cálculo
+
+| Ferramenta | Regra |
+|---|---|
+| GUT | G × U × T (1 a 5 cada; 1 a 125). O maior segue para o Ishikawa. |
+| Ishikawa | 6M adaptados: método, pessoas, tecnologia, materiais/oferta, medição, meio/mercado. Causas-raiz marcadas viram sugestões de oportunidade. |
+| BCG | Crescimento do mercado ≥ limite (padrão 10% a.a., ajustável) e participação relativa ≥ 1,0 → Estrela; alto/baixa → Interrogação; baixo/alta → Vaca leiteira; baixo/baixa → Abacaxi. Bolha = receita. |
+| GE-McKinsey | Média de 4 fatores de atratividade e 4 de força (1 a 5). Faixas: < 2,34 baixa; < 3,67 média; senão alta. Soma das faixas (0–2 cada) ≥ 3 → Investir; = 2 → Seletividade; ≤ 1 → Colher. |
+| Ansoff | Produto atual/novo × mercado atual/novo → penetração (risco baixo), desenvolvimento de produto ou de mercado (moderado), diversificação (alto). |
+| RFM | Notas 1–5 por quintis da própria base (recência invertida). Nove segmentos com ação recomendada. Só códigos de cliente (LGPD); sem base, a matriz fica vazia — nunca é estimada. |
+| Conteúdo | Entreter, Inspirar, Educar, Convencer × etapa do funil; aponta quadrantes e etapas sem cobertura e conteúdos sem objetivo. |
+| Oportunidades | Impacto ≥ 3 e esforço < 3 → ganho rápido; impacto e esforço ≥ 3 → grande aposta; ambos < 3 → complementar; senão → evitar por agora. |
+| Iniciativas | Prioridade = impacto × urgência × (6 − esforço), de 1 a 125. Aprovar exige objetivo ligado. |
+| Riscos | Probabilidade × impacto (1 a 3). ≥ 6 alto; ≥ 3 médio. |
+| Prontidão | 20 objetivos definidos + 20 todos com indicador + 20 iniciativa aprovada + 25 × % de ações com responsável e datas + 15 riscos mapeados. Mede completude do plano, não resultado. |
+
+## 5. Painel e alertas
+
+O painel mostra prontidão, objetivos, iniciativas, investimento, riscos altos, o fio condutor objetivo → iniciativas → ações, os três problemas mais críticos, o que começa nos próximos 90 dias e a leitura de portfólio e clientes. Para a consultora, lista o que falta para fechar o plano, com atalho para a aba: objetivo sem indicador ou sem meta, objetivo sem iniciativa, mais de cinco objetivos, problema crítico sem causas, iniciativa sem objetivo, ação sem responsável/prazo, risco alto sem mitigação, mais de 12 iniciativas aprovadas e insights pendentes.
+
+## 6. Cardápio de serviços
+
+Iniciativas podem ser marcadas como “apoio especializado” e ligadas a um serviço do cardápio (`SERVICE_MENU` em `shared/planning.ts`). A lista atual é provisória e deve ser ajustada aos serviços reais da consultoria.
+
+## 7. Relatório
+
+Seções montadas a partir dos dados (as vazias não aparecem): resumo executivo, ponto de partida, o que a sessão revelou, direção estratégica, SWOT, problemas e causas, portfólio, Ansoff, RFM, conteúdo, oportunidades, iniciativas, 5W2H, roadmap por trimestre, riscos, investimento, limitações e próximo passo (Acompanhamento Estratégico). Impressão/PDF pelo navegador.
+
+## 8. Dados, acesso e segurança
+
+- Tabelas novas (migração aditiva `0007`): `strategic_plans` (um por diagnóstico, JSON validado, controle de revisão contra gravação concorrente), `plan_sources` (materiais da sessão) e `plan_ai_runs` (uso da IA).
+- Edição e IA apenas para administradoras. O cliente vê só o plano da própria conta e só depois de publicado; outros casos respondem “não encontrado”.
+- Salvamento automático a cada alteração (≈1,2 s), com aviso ao sair com alterações pendentes e bloqueio se o plano foi alterado em outra aba.
+
+## 9. Rotas
+
+- `/admin` → botão “Iniciar/Abrir planejamento” nos diagnósticos aprovados.
+- `/admin/planejamento/:id` → área de trabalho da consultora.
+- `/planejamento/:id` → painel e relatório do cliente (ou pré-visualização para administradoras).
+- `/app` → cartão “Seu plano estratégico está disponível” quando publicado.
+
+## 10. Fora desta versão
+
+Pagamento do Produto 2 (contratação segue manual), importação de .docx/.pdf (exportar como .txt), gravação de áudio com transcrição automática dentro da plataforma, edição colaborativa pelo cliente e acompanhamento planejado × realizado (Produto 3).
