@@ -194,3 +194,24 @@ export async function setAssessmentTest(assessmentId: number, isTest: boolean) {
   if (!db) throw new Error("Database is not available");
   await db.update(assessments).set({ isTest }).where(eq(assessments.id, assessmentId));
 }
+
+export async function setReportEdits(assessmentId: number, edits: string | null) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(assessments).set({ reportEdits: edits }).where(eq(assessments.id, assessmentId));
+}
+
+/** Exclui definitivamente um diagnóstico (respostas, revisões e o próprio registro). */
+export async function deleteAssessment(assessmentId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(assessmentAnswers).where(eq(assessmentAnswers.assessmentId, assessmentId));
+  await db.delete(assessmentReviews).where(eq(assessmentReviews.assessmentId, assessmentId));
+  await db.delete(assessments).where(eq(assessments.id, assessmentId));
+}
+
+export async function setAssessmentStatus(assessmentId: number, status: "submitted" | "in_review" | "approved") {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(assessments).set({ status, updatedAt: new Date() }).where(eq(assessments.id, assessmentId));
+}

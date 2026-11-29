@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
-import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession } from "./db";
+import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { assessments, companies, users } from "../drizzle/schema";
@@ -159,9 +159,48 @@ export const appRouter = router({
       const company = await getCompanyById(assessment.companyId);
       const { calculateDiagnostic } = await import("./diagnostic");
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
-      return { assessment, answers, company, result: calculateDiagnostic(answerMap, assessment.version) };
+      const owner = await getUserById(assessment.userId);
+      return { assessment, answers, company, owner: owner ? { name: owner.name, email: owner.email } : null, result: calculateDiagnostic(answerMap, assessment.version) };
     }),
     testEmail: adminProcedure.input(z.object({ to: z.string().email().max(320) })).mutation(async ({ input }) => sendTestEmail(input.to)),
+    saveReportEdits: adminProcedure.input(z.object({
+      assessmentId: z.number().int().positive(),
+      edits: z.object({
+        centralPattern: z.string().max(3000).optional(),
+        dimensions: z.record(z.string().max(40), z.object({
+          reading: z.string().max(3000).optional(),
+          firstStep: z.string().max(1500).optional(),
+          actions: z.string().max(4000).optional(),
+          signal: z.string().max(1000).optional(),
+        })).optional(),
+        questions: z.string().max(4000).optional(),
+        specialistNote: z.string().max(6000).optional(),
+      }),
+    })).mutation(async ({ input }) => {
+      const assessment = await getAssessmentById(input.assessmentId);
+      if (!assessment) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada." });
+      const clean = JSON.parse(JSON.stringify(input.edits, (_key, value) => typeof value === "string" && value.trim() === "" ? undefined : value));
+      const hasContent = JSON.stringify(clean) !== "{}" && JSON.stringify(clean) !== '{"dimensions":{}}';
+      await setReportEdits(input.assessmentId, hasContent ? JSON.stringify(clean) : null);
+      return { saved: true };
+    }),
+    deleteTest: adminProcedure.input(z.object({ assessmentId: z.number().int().positive(), confirm: z.literal("EXCLUIR") })).mutation(async ({ input }) => {
+      const assessment = await getAssessmentById(input.assessmentId);
+      if (!assessment) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada." });
+      const owner = await getUserById(assessment.userId);
+      // Só diagnósticos de teste podem ser excluídos, para proteger registros de clientes reais.
+      if (!assessment.isTest && owner?.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Só é possível excluir diagnósticos marcados como teste." });
+      await deleteAssessment(input.assessmentId);
+      return { deleted: true };
+    }),
+    setStatus: adminProcedure.input(z.object({ assessmentId: z.number().int().positive(), status: z.enum(["submitted", "in_review"]) })).mutation(async ({ ctx, input }) => {
+      const assessment = await getAssessmentById(input.assessmentId);
+      if (!assessment) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada." });
+      if (assessment.status === "draft") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O questionário ainda não foi enviado pelo cliente." });
+      await addReview(input.assessmentId, ctx.user.id, "needs_review", input.status === "in_review" ? "Colocado em revisão no painel." : "Devolvido para a fila no painel.");
+      if (input.status === "submitted") await setAssessmentStatus(input.assessmentId, "submitted");
+      return { status: input.status };
+    }),
     setTest: adminProcedure.input(z.object({ assessmentId: z.number().int().positive(), isTest: z.boolean() })).mutation(async ({ input }) => {
       const assessment = await getAssessmentById(input.assessmentId);
       if (!assessment) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada." });
