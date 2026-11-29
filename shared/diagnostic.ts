@@ -13,6 +13,20 @@ export type DiagnosticDimension = {
   questions: DiagnosticQuestion[];
 };
 
+/** Faixas de classificação das notas (0–100). Usadas no cálculo e no painel de revisão. */
+export const SCORE_BANDS = [
+  { min: 0, max: 24, label: "Não estruturado" },
+  { min: 25, max: 49, label: "Inicial" },
+  { min: 50, max: 74, label: "Parcialmente estruturado" },
+  { min: 75, max: 87, label: "Estruturado" },
+  { min: 88, max: 100, label: "Acompanhado e revisado" },
+] as const;
+
+export function labelForScore(score: number | null) {
+  if (score === null) return "Sem dados suficientes";
+  return SCORE_BANDS.find(band => score <= band.max)?.label ?? SCORE_BANDS[SCORE_BANDS.length - 1].label;
+}
+
 export const DIAGNOSTIC_SCALE = [
   { value: 0, label: "Não existe", description: "Não existe prática ou informação disponível." },
   { value: 1, label: "Informal", description: "Existe de modo informal ou irregular." },
