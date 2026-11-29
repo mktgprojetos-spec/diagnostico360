@@ -18,7 +18,7 @@ Platform configuration is readable and editable through `webdev.config`. Default
 Avisos por e-mail usam SMTP próprio (`server/email.ts`), sem depender do serviço de notificações do Manus:
 
 - **Cliente:** recebe o link do relatório quando a avaliação é aprovada no `/admin`.
-- **Responsável:** recebe um aviso a cada pagamento confirmado, com o prazo de 24h para aprovação.
+- **Responsável:** recebe um aviso a cada pagamento confirmado, com o prazo de 48h para aprovação.
 
 Configure estas variáveis de ambiente (secrets) na hospedagem:
 

@@ -1,4 +1,4 @@
-import { DIAGNOSTIC_VERSION, getDiagnosticDimensions, type AnswerValue } from "@shared/diagnostic";
+import { DIAGNOSTIC_VERSION, getDiagnosticDimensions, labelForScore, type AnswerValue } from "@shared/diagnostic";
 
 export type DiagnosticResult = {
   overallScore: number | null;
@@ -28,14 +28,6 @@ export type DiagnosticResult = {
 
 export const STRENGTH_MIN_SCORE = 50;
 
-function labelForScore(score: number | null) {
-  if (score === null) return "Sem dados suficientes";
-  if (score < 25) return "Não estruturado";
-  if (score < 50) return "Inicial";
-  if (score < 75) return "Parcialmente estruturado";
-  if (score < 88) return "Estruturado";
-  return "Acompanhado e revisado";
-}
 
 function nextStepFor(dimensionId: string) {
   const steps: Record<string, string> = {
