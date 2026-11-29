@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { REVIEW_SLA_HOURS } from "@shared/product";
+import { firstNameOf } from "@shared/names";
 
 /**
  * Envio de e-mail independente da plataforma de hospedagem.
@@ -97,7 +98,8 @@ ${cta ? `<p style="margin:28px 0"><a href="${cta.url}" style="background:#a65e3f
 /** E-mail para o cliente quando o relatório é aprovado. */
 export function sendReportReleasedEmail(input: { to: string; responsibleName?: string | null; assessmentId: number; baseUrl: string }) {
   const reportUrl = `${input.baseUrl}/relatorio/${input.assessmentId}`;
-  const greeting = input.responsibleName ? `Olá, ${escape(input.responsibleName.split(" ")[0])}!` : "Olá!";
+  const firstName = firstNameOf(input.responsibleName);
+  const greeting = firstName ? `Olá, ${escape(firstName)}!` : "Olá!";
   const subject = "Relatório Diagnóstico 360º";
   const html = layout("Seu relatório final está liberado.", `
 <p>${greeting}</p>
