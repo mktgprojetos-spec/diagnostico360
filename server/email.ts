@@ -98,7 +98,7 @@ ${cta ? `<p style="margin:28px 0"><a href="${cta.url}" style="background:#a65e3f
 export function sendReportReleasedEmail(input: { to: string; responsibleName?: string | null; assessmentId: number; baseUrl: string }) {
   const reportUrl = `${input.baseUrl}/relatorio/${input.assessmentId}`;
   const greeting = input.responsibleName ? `Olá, ${escape(input.responsibleName.split(" ")[0])}!` : "Olá!";
-  const subject = "Seu Diagnóstico Estratégico 360º está liberado";
+  const subject = "Relatório Diagnóstico 360º";
   const html = layout("Seu relatório final está liberado.", `
 <p>${greeting}</p>
 <p>A revisão do seu Diagnóstico Estratégico 360º foi concluída. Conferimos a coerência entre suas respostas, o contexto informado e as prioridades sugeridas, e o relatório final já está disponível na sua área.</p>
