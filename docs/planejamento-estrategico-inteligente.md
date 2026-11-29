@@ -81,13 +81,17 @@ Seções montadas a partir dos dados (as vazias não aparecem): resumo executivo
 - Edição e IA apenas para administradoras. O cliente vê só o plano da própria conta e só depois de publicado; outros casos respondem “não encontrado”.
 - Salvamento automático a cada alteração (≈1,2 s), com aviso ao sair com alterações pendentes e bloqueio se o plano foi alterado em outra aba.
 
-## 9. Rotas
+## 9. Modo teste (somente admin)
+
+Enquanto o secret `PLANNING_CLIENT_ENABLED` não existir ou for diferente de `true`, o produto fica restrito às administradoras: o cliente não vê o cartão na Minha área, o endereço `/planejamento/:id` responde “não encontrado” para ele e o botão de publicar fica desativado (o servidor também recusa). A administradora continua podendo pré-visualizar a visão do cliente. Para liberar: cadastrar `PLANNING_CLIENT_ENABLED=true` no Manus e republicar.
+
+## 10. Rotas
 
 - `/admin` → botão “Iniciar/Abrir planejamento” nos diagnósticos aprovados.
 - `/admin/planejamento/:id` → área de trabalho da consultora.
 - `/planejamento/:id` → painel e relatório do cliente (ou pré-visualização para administradoras).
 - `/app` → cartão “Seu plano estratégico está disponível” quando publicado.
 
-## 10. Fora desta versão
+## 11. Fora desta versão
 
 Pagamento do Produto 2 (contratação segue manual), importação de .docx/.pdf (exportar como .txt), gravação de áudio com transcrição automática dentro da plataforma, edição colaborativa pelo cliente e acompanhamento planejado × realizado (Produto 3).

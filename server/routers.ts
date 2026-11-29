@@ -13,7 +13,7 @@ import { calculateDiagnostic } from "./diagnostic";
 import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
 import { planDataSchema } from "@shared/planning";
-import { addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
+import { planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
 
 const companyInput = z.object({
   name: z.string().min(2).max(180),
@@ -238,7 +238,7 @@ export const appRouter = router({
       const plan = await requirePlan(input.planId);
       const { assessment, result, company } = await loadDiagnostic(plan.assessmentId);
       const [sources, usage] = await Promise.all([listSources(plan.id), aiUsage(plan.id)]);
-      return { plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
+      return { clientEnabled: planningClientEnabled(), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
     }),
     source: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceId: z.number().int().positive() })).query(async ({ input }) => {
       const source = (await listSources(input.planId)).find(item => item.id === input.sourceId);
@@ -263,15 +263,16 @@ export const appRouter = router({
     draftSummary: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => ({ text: await draftExecutiveSummary(input.planId) })),
     publish: adminProcedure.input(z.object({ planId: z.number().int().positive(), published: z.boolean() })).mutation(async ({ input }) => {
       await requirePlan(input.planId);
+      if (input.published && !planningClientEnabled()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Modo teste: a publicação para o cliente está desativada." });
       await setPlanStatus(input.planId, input.published ? "published" : "draft");
       return { published: input.published };
     }),
-    mine: protectedProcedure.query(({ ctx }) => listPublishedPlansForUser(ctx.user.id)),
+    mine: protectedProcedure.query(({ ctx }) => (planningClientEnabled() ? listPublishedPlansForUser(ctx.user.id) : [])),
     view: protectedProcedure.input(z.object({ planId: z.number().int().positive() })).query(async ({ ctx, input }) => {
       const plan = await getPlanById(input.planId);
       const isAdmin = ctx.user.role === "admin";
       // Mesmo erro para "não existe" e "não é seu", para não revelar planos de outras empresas.
-      if (!plan || (!isAdmin && (plan.userId !== ctx.user.id || plan.status !== "published"))) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+      if (!plan || (!isAdmin && (!planningClientEnabled() || plan.userId !== ctx.user.id || plan.status !== "published"))) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
       const { result, company } = await loadDiagnostic(plan.assessmentId);
       return { plan: toClientPlan(plan), diagnostic: result, companyName: company?.name ?? null, sector: company?.sector ?? null, preview: plan.status !== "published" };
     }),

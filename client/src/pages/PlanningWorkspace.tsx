@@ -96,7 +96,7 @@ export default function PlanningWorkspace() {
   }
   if (!query.data || !data) return <NotFound />;
 
-  const { plan, diagnostic, company, sources, usage, assessment } = query.data;
+  const { plan, diagnostic, company, sources, usage, assessment, clientEnabled } = query.data;
   const alerts = planHealth(data);
   const blocking = alerts.filter(a => a.level === "alto").length;
   const props = { data, update };
@@ -121,12 +121,14 @@ export default function PlanningWorkspace() {
     relatorio: (
       <div className="space-y-5">
         <Section eyebrow="Entrega" title="Relatório estratégico" description="O relatório é montado com os dados do plano; seções vazias não aparecem. Escreva ou gere o resumo executivo, revise e publique para o cliente."
-          actions={<><GhostButton onClick={() => window.open(`/planejamento/${planId}`, "_blank")}><Eye className="h-3 w-3" /> Ver como cliente</GhostButton><GhostButton onClick={() => window.open(`/planejamento/${planId}?aba=relatorio`, "_blank")}><Printer className="h-3 w-3" /> Imprimir / PDF</GhostButton></>}>
+          actions={<><GhostButton onClick={() => window.open(`/planejamento/${planId}`, "_blank")}><Eye className="h-3 w-3" /> Pré-visualizar como cliente</GhostButton><GhostButton onClick={() => window.open(`/planejamento/${planId}?aba=relatorio`, "_blank")}><Printer className="h-3 w-3" /> Imprimir / PDF</GhostButton></>}>
           <Label>Resumo executivo</Label>
           <AreaField value={data.context.executiveSummary} onChange={executiveSummary => update(d => ({ ...d, context: { ...d.context, executiveSummary } }))} rows={8} placeholder="Três parágrafos: onde a empresa está, as escolhas e por quê, os próximos 90 dias." />
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <GhostButton disabled={draftSummary.isPending || saveState !== "saved"} onClick={() => draftSummary.mutate({ planId })} title={saveState !== "saved" ? "Aguarde salvar" : undefined}>{draftSummary.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />} Gerar rascunho com IA</GhostButton>
-            {plan.status === "published"
+            {!clientEnabled
+              ? <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">Modo teste: publicação para o cliente desativada</span>
+              : plan.status === "published"
               ? <GhostButton onClick={() => publish.mutate({ planId, published: false })}>Despublicar</GhostButton>
               : <PrimaryButton disabled={publish.isPending || saveState !== "saved"} onClick={() => { if (blocking && !window.confirm(`Há ${blocking} pendência(s) bloqueante(s) no painel. Publicar mesmo assim?`)) return; publish.mutate({ planId, published: true }); }}><Check className="h-3.5 w-3.5" /> Publicar para o cliente</PrimaryButton>}
             <span className="text-xs text-[#776e68]">IA neste plano: {usage.runs} uso(s), {(usage.promptTokens + usage.completionTokens).toLocaleString("pt-BR")} tokens{usage.failures ? `, ${usage.failures} falha(s)` : ""}.</span>
@@ -147,6 +149,7 @@ export default function PlanningWorkspace() {
           </div>
           <div className="flex items-center gap-2">
             <SaveIndicator state={saveState} onRetry={() => { void flush(); }} />
+            {!clientEnabled && <Pill tone="warn">Modo teste · só admin</Pill>}
             <Pill tone={plan.status === "published" ? "good" : "neutral"}>{plan.status === "published" ? "Publicado" : "Rascunho"}</Pill>
           </div>
         </div>

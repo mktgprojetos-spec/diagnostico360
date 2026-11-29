@@ -6,6 +6,14 @@ import { getAnswers, getAssessmentById, getCompanyById, getDb } from "./db";
 import { calculateDiagnostic, type DiagnosticResult } from "./diagnostic";
 import { invokeLLM } from "./_core/llm";
 
+/**
+ * Modo teste: enquanto PLANNING_CLIENT_ENABLED não for "true", o Produto 2 fica visível
+ * apenas para administradoras (sem cartão na Minha área, sem acesso do cliente e sem publicar).
+ */
+export function planningClientEnabled() {
+  return process.env.PLANNING_CLIENT_ENABLED === "true";
+}
+
 async function db() {
   const database = await getDb();
   if (!database) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível." });
