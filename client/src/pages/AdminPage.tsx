@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, Check, MessageCircle, ClipboardList, CreditCard, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
+import { firstNameOf } from "@shared/names";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -46,7 +47,7 @@ function statusLabel(status: string) { return status === "draft" ? "Em andamento
 function whatsappReleaseUrl(item: { id: number; phone: string | null; responsibleName: string | null }) {
   const digits = (item.phone ?? "").replace(/\D/g, "");
   const number = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
-  const firstName = item.responsibleName?.trim().split(" ")[0];
+  const firstName = firstNameOf(item.responsibleName);
   const message = `Olá${firstName ? `, ${firstName}` : ""}! Aqui é a Taynara. Tudo bem?\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado: ${window.location.origin}/relatorio/${item.id}\n\nSugiro reservar um momento para ler com calma e discutir as perguntas estratégicas do final. Se quiser, posso te ajudar a transformar essas prioridades em plano no Planejamento Estratégico Inteligente. Conte comigo! 😘`;
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }

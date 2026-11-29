@@ -89,7 +89,8 @@ function Card({ icon, label, value, hint, alert }: { icon: React.ReactNode; labe
   </div>;
 }
 
-const PIE_COLORS = ["#5c2f1f", "#86472f", "#a65e3f", "#c47e5c", "#dba487", "#eccab5"];
+// Do mês mais antigo (claro) para o atual (mais forte).
+const PIE_COLORS = ["#eccab5", "#dba487", "#c47e5c", "#a65e3f", "#86472f", "#5c2f1f"];
 
 /** Pizza dos diagnósticos pagos por mês (últimos 6 meses). */
 function PieChart({ slices }: { slices: { label: string; value: number }[] }) {
