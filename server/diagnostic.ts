@@ -77,7 +77,7 @@ function reasonFor(dimensionId: string, score: number, label: string) {
       structured: "A capacidade de execução aparece como uma base favorável. O próximo avanço é proteger os processos críticos e alinhar recursos às prioridades escolhidas.",
     },
     metrics: {
-      initial: "Faltam sinais simples e recorrentes para saber se as decisões estão produzindo avanço, o que pode fazer a liderança reagir tarde aos desvios.",
+      initial: "Faltam sinais simples e recorrentes para saber se as decisões estão produzindo avanço, o que faz os desvios serem percebidos tarde.",
       developing: "A empresa acompanha alguns números, mas ainda pode aproximar indicadores dos objetivos e transformar desvios em decisões registradas.",
       structured: "Os indicadores já apoiam parte das decisões. O ganho adicional está em reduzir o excesso de informação e concentrar o acompanhamento no que muda escolhas.",
     },

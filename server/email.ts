@@ -102,7 +102,7 @@ export function sendReportReleasedEmail(input: { to: string; responsibleName?: s
   const html = layout("Seu relatório final está liberado.", `
 <p>${greeting}</p>
 <p>A revisão do seu Diagnóstico Estratégico 360º foi concluída. Conferimos a coerência entre suas respostas, o contexto informado e as prioridades sugeridas, e o relatório final já está disponível na sua área.</p>
-<p>Uma sugestão: leia o relatório com calma e reserve um momento com a liderança para discutir as perguntas estratégicas do final. É ali que a análise começa a virar decisão.</p>`, { label: "Ver meu relatório", url: reportUrl });
+<p>Uma sugestão: leia o relatório com calma e reserve um momento para discutir as perguntas estratégicas do final com quem participa das decisões do negócio. É ali que a análise começa a virar decisão.</p>`, { label: "Ver meu relatório", url: reportUrl });
   const text = `${greeting}\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado:\n${reportUrl}\n`;
   return sendEmail(input.to, subject, html, text);
 }
