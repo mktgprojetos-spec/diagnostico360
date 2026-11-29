@@ -1,8 +1,9 @@
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { planAiRuns, planSources, strategicPlans, type PlanSource, type StrategicPlan } from "../drizzle/schema";
-import { INSIGHT_TYPES, PRODUCT2_NAME, newId, parsePlanData, planDataSchema, seedPlanFromDiagnostic, type Insight, type PlanData, type SessionQuestion } from "@shared/planning";
-import { getAnswers, getAssessmentById, getCompanyById, getDb } from "./db";
+import { INSIGHT_TYPES, PLAN_TIERS, PRODUCT2_NAME, formatBRL, newId, parsePlanData, planDataSchema, seedPlanFromDiagnostic, type Insight, type PlanData, type PlanPeriod, type SessionQuestion } from "@shared/planning";
+import { getAnswers, getAssessmentById, getCompanyById, getDb, getUserById } from "./db";
+import { appUrl, sendPlanPaidOwnerEmail } from "./email";
 import { calculateDiagnostic, type DiagnosticResult } from "./diagnostic";
 import { invokeLLM } from "./_core/llm";
 
@@ -31,7 +32,10 @@ export async function loadDiagnostic(assessmentId: number) {
 }
 
 export function toClientPlan(plan: StrategicPlan) {
-  return { ...plan, data: parsePlanData(safeJson(plan.data)) };
+  const data = parsePlanData(safeJson(plan.data));
+  // O horizonte do plano é sempre o prazo contratado.
+  if (plan.period) data.context.horizonMonths = PLAN_TIERS[plan.period].months;
+  return { ...plan, data };
 }
 
 function safeJson(value: string) {
@@ -69,8 +73,9 @@ export async function openOrCreatePlan(assessmentId: number) {
   return created;
 }
 
-export async function savePlanData(planId: number, data: PlanData, baseRevision: number) {
+export async function savePlanData(planId: number, data: PlanData, baseRevision: number, period?: PlanPeriod | null) {
   const validated = planDataSchema.parse(data);
+  if (period) validated.context.horizonMonths = PLAN_TIERS[period].months;
   const database = await db();
   const [result] = await database.update(strategicPlans)
     .set({ data: JSON.stringify(validated), revision: sql`${strategicPlans.revision} + 1` })
@@ -266,4 +271,57 @@ export async function draftExecutiveSummary(planId: number) {
   const prompt = `DIAGNÓSTICO:\n${diagnosticBrief(result, company)}\n\nPLANO (JSON):\n${JSON.stringify(brief).slice(0, 40000)}\n\nEscreva o resumo executivo do relatório estratégico em 3 parágrafos curtos para o CEO: (1) onde a empresa está e o que a sessão revelou; (2) as escolhas estratégicas e por quê; (3) o que acontece nos próximos 90 dias e como o resultado será acompanhado. Não prometa resultado. Use somente os dados fornecidos.`;
   const response = await runLLM(planId, "resumo_executivo", prompt, { type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string" } } }, 1800) as { text: string };
   return (response.text ?? "").slice(0, 8000);
+}
+
+/* Contratação: sessão de clareza → prazo → pagamento → liberação ----- */
+
+/** Diagnóstico de teste ou feito por conta administradora: pode ser liberado sem pagamento. */
+export async function isTestPlan(plan: StrategicPlan) {
+  const assessment = await getAssessmentById(plan.assessmentId);
+  if (assessment?.isTest) return true;
+  const owner = await getUserById(plan.userId);
+  return owner?.role === "admin";
+}
+
+/** Conclui a sessão de clareza: diagnóstico validado, objetivos alinhados e registro da conversa. */
+export async function validateSession(planId: number) {
+  const plan = await getPlanById(planId);
+  if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+  if (plan.stage !== "sessao") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sessão de clareza já foi concluída." });
+  const data = parsePlanData(safeJson(plan.data));
+  const sources = await listSources(planId);
+  const missing: string[] = [];
+  if (!data.context.diagnosticValidated) missing.push("marque o diagnóstico como validado com o cliente");
+  if (!data.objectives.length) missing.push("alinhe ao menos um objetivo");
+  if (!sources.length && !data.questions.some(q => q.answer.trim())) missing.push("registre a conversa (transcrição, anotação ou respostas do roteiro)");
+  if (missing.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Para concluir a sessão: ${missing.join("; ")}.` });
+  await (await db()).update(strategicPlans).set({ stage: "contratacao", sessionValidatedAt: new Date() }).where(eq(strategicPlans.id, planId));
+}
+
+export async function reopenSession(planId: number) {
+  const plan = await getPlanById(planId);
+  if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+  if (plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O planejamento já foi pago; a sessão não pode ser reaberta." });
+  await (await db()).update(strategicPlans).set({ stage: "sessao", period: null, priceInCents: null, sessionValidatedAt: null }).where(eq(strategicPlans.id, planId));
+}
+
+/** Registra o pagamento uma única vez e libera o planejamento no prazo contratado. */
+export async function markPlanPaid(planId: number, period: PlanPeriod, paymentId: string, amountInCents?: number) {
+  const tier = PLAN_TIERS[period];
+  const database = await db();
+  const [result] = await database.update(strategicPlans)
+    .set({ period, priceInCents: amountInCents ?? tier.priceInCents, paymentStatus: "paid", paymentId: paymentId.slice(0, 80), paidAt: new Date(), stage: "liberado" })
+    .where(and(eq(strategicPlans.id, planId), eq(strategicPlans.paymentStatus, "pending")));
+  const first = ((result as { affectedRows?: number }).affectedRows ?? 0) > 0;
+  if (first && !paymentId.startsWith("teste")) {
+    const plan = await getPlanById(planId);
+    const company = plan ? await getCompanyById(plan.companyId) : undefined;
+    await sendPlanPaidOwnerEmail({ planId, companyName: company?.name, periodLabel: tier.label, priceLabel: formatBRL((amountInCents ?? tier.priceInCents) / 100), paymentId, baseUrl: appUrl() });
+  }
+  return first;
+}
+
+/** Planos do cliente aguardando a escolha do prazo e o pagamento. */
+export async function listOffersForUser(userId: number) {
+  return (await db()).select({ id: strategicPlans.id, assessmentId: strategicPlans.assessmentId, data: strategicPlans.data, sessionValidatedAt: strategicPlans.sessionValidatedAt }).from(strategicPlans).where(and(eq(strategicPlans.userId, userId), eq(strategicPlans.stage, "contratacao"), eq(strategicPlans.paymentStatus, "pending")));
 }

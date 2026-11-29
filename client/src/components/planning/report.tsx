@@ -1,17 +1,19 @@
 import {
-  ANSOFF_LABELS, BCG_LABELS, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PLAN_METHOD_VERSION, PRODUCT2_NAME, SERVICE_MENU,
+  ANSOFF_LABELS, BCG_LABELS, PLAN_TIERS, tierAllows, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PLAN_METHOD_VERSION, PRODUCT2_NAME, SERVICE_MENU,
   ansoffStrategy, bcgQuadrant, computeRfm, formatBRL, geEvaluation, initiativePriority, opportunityQuadrant, planSummary, rankInitiatives, rankProblems, riskLevel, roadmapMonths, actionSpan,
-  type DiagnosticInput, type OpportunityQuadrant, type PlanData,
+  type DiagnosticInput, type OpportunityQuadrant, type PlanData, type PlanPeriod, type PlanTool,
 } from "@shared/planning";
 import type { ReactNode } from "react";
 
 const fmtDate = (iso: string) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR") : "—";
 
-export function PlanReport({ data, diagnostic, companyName, sector }: { data: PlanData; diagnostic?: DiagnosticInput; companyName: string | null; sector?: string | null }) {
-  const summary = planSummary(data);
+export function PlanReport({ data, diagnostic, companyName, sector, period }: { data: PlanData; diagnostic?: DiagnosticInput; companyName: string | null; sector?: string | null; period?: PlanPeriod | null }) {
+  const summary = planSummary(data, new Date(), period);
+  const allowed = (tool: PlanTool) => period === undefined || tierAllows(period, tool);
+  const byMonth = period ? PLAN_TIERS[period].roadmap === "mensal" : data.context.horizonMonths <= 6;
   const problems = rankProblems(data.problems);
   const approved = rankInitiatives(data.initiatives.filter(i => i.status === "aprovada"));
-  const rfm = computeRfm(data.rfmCustomers);
+  const rfm = computeRfm(allowed("rfm") ? data.rfmCustomers : []);
   const revealed = data.insights.filter(i => i.status === "aceito" && ["necessidade_oculta", "contradicao", "decisao", "restricao"].includes(i.type));
   const months = roadmapMonths(data.context.startDate, data.context.horizonMonths);
   const quarters = Array.from(new Set(months.map(m => m.quarter)));
@@ -43,13 +45,13 @@ export function PlanReport({ data, diagnostic, companyName, sector }: { data: Pl
     </div>
   ));
 
-  add("Matriz SWOT / FOFA", data.swot.length > 0, (
+  add("Matriz SWOT / FOFA", allowed("swot") && data.swot.length > 0, (
     <div className="grid gap-3 sm:grid-cols-2">
       {([["S", "Forças"], ["W", "Fraquezas"], ["O", "Oportunidades"], ["T", "Ameaças"]] as const).map(([q, label]) => <div key={q} className="rounded-xl border border-[#2a2622]/10 p-3"><p className="font-serif text-lg">{label}</p><ul className="mt-1 list-disc space-y-1 pl-4 text-sm">{data.swot.filter(s => s.quadrant === q).sort((a, b) => b.weight - a.weight).map(s => <li key={s.id}>{s.text}</li>)}</ul></div>)}
     </div>
   ));
 
-  add("Problemas prioritários e causas", problems.length > 0, (
+  add("Problemas prioritários e causas", allowed("gut") && problems.length > 0, (
     <div className="space-y-4">
       <Table head={["#", "Problema", "G", "U", "T", "GUT"]} rows={problems.map((p, i) => [`${i + 1}º`, p.title, p.g, p.u, p.t, p.score])} />
       {data.ishikawa.filter(d => d.causes.length).map(diagram => { const problem = problems.find(p => p.id === diagram.problemId); if (!problem) return null; return (
@@ -62,18 +64,18 @@ export function PlanReport({ data, diagnostic, companyName, sector }: { data: Pl
     </div>
   ));
 
-  add("Portfólio: BCG e GE-McKinsey", data.offerings.length > 0, (
-    <Table head={["Produto/serviço", "Receita anual", "Crescimento mercado", "Part. relativa", "BCG", "GE-McKinsey"]} rows={data.offerings.map(o => { const ge = geEvaluation(o); return [o.name, formatBRL(o.revenue), `${o.marketGrowth}%`, `${String(o.relativeShare).replace(".", ",")}×`, BCG_LABELS[bcgQuadrant(o, data.bcgGrowthThreshold)].label, ge.strategy ? GE_LABELS[ge.strategy].label : "—"]; })} />
+  add(allowed("ge") ? "Portfólio: BCG e GE-McKinsey" : "Portfólio: Matriz BCG", allowed("bcg") && data.offerings.length > 0, (
+    <Table head={["Produto/serviço", "Receita anual", "Crescimento mercado", "Part. relativa", "BCG", ...(allowed("ge") ? ["GE-McKinsey"] : [])]} rows={data.offerings.map(o => { const ge = geEvaluation(o); return [o.name, formatBRL(o.revenue), `${o.marketGrowth}%`, `${String(o.relativeShare).replace(".", ",")}×`, BCG_LABELS[bcgQuadrant(o, data.bcgGrowthThreshold)].label, ...(allowed("ge") ? [ge.strategy ? GE_LABELS[ge.strategy].label : "—"] : [])]; })} />
   ));
 
-  add("Caminhos de crescimento (Ansoff)", data.ansoff.length > 0, <Table head={["Movimento", "Estratégia", "Risco", "Observações"]} rows={data.ansoff.map(m => { const s = ansoffStrategy(m); return [m.title, ANSOFF_LABELS[s].label, ANSOFF_LABELS[s].risk, m.notes]; })} />);
+  add("Caminhos de crescimento (Ansoff)", allowed("ansoff") && data.ansoff.length > 0, <Table head={["Movimento", "Estratégia", "Risco", "Observações"]} rows={data.ansoff.map(m => { const s = ansoffStrategy(m); return [m.title, ANSOFF_LABELS[s].label, ANSOFF_LABELS[s].risk, m.notes]; })} />);
 
   add("Clientes (RFM)", rfm.segments.length > 0, (
     <div><p className="mb-3 text-sm text-[#6b625c]">{data.rfmCustomers.length} clientes analisados por recência, frequência e valor.</p>
       <Table head={["Segmento", "Clientes", "% receita", "Ação"]} rows={[...rfm.segments].sort((a, b) => b.revenue - a.revenue).map(s => [s.label, s.count, `${(s.revenueShare * 100).toFixed(0)}%`, s.action])} /></div>
   ));
 
-  add("Marketing de conteúdo", data.content.length > 0, (
+  add("Marketing de conteúdo", allowed("conteudo") && data.content.length > 0, (
     <Table head={["Quadrante", "Formato", "Funil", "Canal", "Frequência", "Objetivo"]} rows={data.content.map(c => [CONTENT_QUADRANTS.find(q => q.id === c.quadrant)?.label ?? "", c.title, FUNNEL_STAGES.find(s => s.id === c.funnel)?.label ?? "", c.channel, c.frequency, data.objectives.find(o => o.id === c.objectiveId)?.title ?? "—"])} />
   ));
 
@@ -86,11 +88,14 @@ export function PlanReport({ data, diagnostic, companyName, sector }: { data: Pl
   const actions = data.actions.filter(a => approved.some(i => i.id === a.initiativeId));
   add("Plano de ação 5W2H", actions.length > 0, <Table small head={["O quê", "Por quê", "Onde", "Quem", "Quando", "Como", "Quanto"]} rows={actions.map(a => [a.what, a.why, a.where, a.who || "—", `${fmtDate(a.start)} a ${fmtDate(a.end)}`, a.how, formatBRL(a.howMuch)])} />);
 
+  const buckets = byMonth
+    ? months.map((m, index) => ({ key: m.key, title: m.label, subtitle: "", indexes: [index] }))
+    : quarters.map(q => { const qMonths = months.filter(m => m.quarter === q); return { key: `T${q}`, title: `T${q}`, subtitle: `${qMonths[0]?.label} a ${qMonths[qMonths.length - 1]?.label}`, indexes: qMonths.map(m => months.indexOf(m)) }; });
   add("Cronograma e roadmap", actions.some(a => a.start), (
-    <div className="grid gap-3 sm:grid-cols-2">{quarters.map(q => { const qMonths = months.filter(m => m.quarter === q); const list = actions.filter(a => { const span = actionSpan(a, months); return span && months.slice(span.from, span.to + 1).some(m => m.quarter === q); }); return <div key={q} className="rounded-xl border border-[#2a2622]/10 p-3"><p className="font-serif text-lg">T{q} <span className="text-sm text-[#776e68]">· {qMonths[0]?.label} a {qMonths[qMonths.length - 1]?.label}</span></p>{list.length ? <ul className="mt-1 space-y-1 text-sm">{list.map(a => <li key={a.id}>{a.what} <span className="text-xs text-[#776e68]">({a.who || "sem responsável"})</span></li>)}</ul> : <p className="mt-1 text-xs text-[#776e68]">Sem ações previstas.</p>}</div>; })}</div>
+    <div className="grid gap-3 sm:grid-cols-2">{buckets.map(bucket => { const list = actions.filter(a => { const span = actionSpan(a, months); return span && bucket.indexes.some(i => i >= span.from && i <= span.to); }); return <div key={bucket.key} className="rounded-xl border border-[#2a2622]/10 p-3"><p className="font-serif text-lg">{bucket.title} {bucket.subtitle && <span className="text-sm text-[#776e68]">· {bucket.subtitle}</span>}</p>{list.length ? <ul className="mt-1 space-y-1 text-sm">{list.map(a => <li key={a.id}>{a.what} <span className="text-xs text-[#776e68]">({a.who || "sem responsável"})</span></li>)}</ul> : <p className="mt-1 text-xs text-[#776e68]">Sem ações previstas.</p>}</div>; })}</div>
   ));
 
-  add("Riscos e mitigação", data.risks.length > 0, <Table head={["Risco", "Nível", "Mitigação", "Responsável"]} rows={[...data.risks].sort((a, b) => riskLevel(b).value - riskLevel(a).value).map(r => { const l = riskLevel(r); return [r.text, `${l.level === "alto" ? "Alto" : l.level === "medio" ? "Médio" : "Baixo"} (${l.value})`, r.mitigation || "—", r.owner || "—"]; })} />);
+  add("Riscos e mitigação", allowed("riscos") && data.risks.length > 0, <Table head={["Risco", "Nível", "Mitigação", "Responsável"]} rows={[...data.risks].sort((a, b) => riskLevel(b).value - riskLevel(a).value).map(r => { const l = riskLevel(r); return [r.text, `${l.level === "alto" ? "Alto" : l.level === "medio" ? "Médio" : "Baixo"} (${l.value})`, r.mitigation || "—", r.owner || "—"]; })} />);
 
   add("Recursos e investimento", actions.length > 0, <p className="text-[15px] leading-7">Investimento total estimado: <strong>{formatBRL(summary.totalCost)}</strong>, distribuído em {summary.approvedInitiatives} iniciativa(s) e {summary.actions} ação(ões). {approved.filter(i => i.execution === "apoio").length > 0 ? `${approved.filter(i => i.execution === "apoio").length} iniciativa(s) preveem apoio especializado.` : ""} Os valores são estimativas para orientar decisão e devem ser confirmados com orçamentos.</p>);
 
@@ -99,7 +104,7 @@ export function PlanReport({ data, diagnostic, companyName, sector }: { data: Pl
       <header className="border-b border-[#2a2622]/10 px-8 py-12 sm:px-12">
         <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#a65e3f]">{PRODUCT2_NAME}</p>
         <h1 className="mt-4 font-serif text-5xl tracking-[-0.04em]">{companyName ?? "Empresa"}</h1>
-        <p className="mt-3 text-sm text-[#776e68]">{sector ? `${sector} · ` : ""}Horizonte de {data.context.horizonMonths} meses a partir de {fmtDate(data.context.startDate)} · emitido em {new Date().toLocaleDateString("pt-BR")} · método {PLAN_METHOD_VERSION}</p>
+        <p className="mt-3 text-sm text-[#776e68]">{sector ? `${sector} · ` : ""}{period ? `Plano ${PLAN_TIERS[period].label} · ` : ""}Horizonte de {data.context.horizonMonths} meses a partir de {fmtDate(data.context.startDate)} · emitido em {new Date().toLocaleDateString("pt-BR")} · método {PLAN_METHOD_VERSION}</p>
       </header>
       <div className="space-y-10 px-8 py-10 sm:px-12">
         {sections.map((section, index) => (

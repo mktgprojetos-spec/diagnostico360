@@ -7,13 +7,13 @@ import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_
 import { getSessionCookieOptions } from "./_core/cookies";
 import { assessments, companies, users } from "../drizzle/schema";
 import { desc, eq } from "drizzle-orm";
-import { confirmAssessmentCheckout, createAssessmentCheckout, markAssessmentPaid } from "./mercadopago";
+import { confirmAssessmentCheckout, confirmPlanCheckout, createAssessmentCheckout, createPlanCheckout, markAssessmentPaid } from "./mercadopago";
 import { checkCoupon, couponPaymentId } from "./coupons";
 import { calculateDiagnostic } from "./diagnostic";
 import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
-import { planDataSchema } from "@shared/planning";
-import { planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
+import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations } from "@shared/planning";
+import { isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
 
 const companyInput = z.object({
   name: z.string().min(2).max(180),
@@ -238,7 +238,7 @@ export const appRouter = router({
       const plan = await requirePlan(input.planId);
       const { assessment, result, company } = await loadDiagnostic(plan.assessmentId);
       const [sources, usage] = await Promise.all([listSources(plan.id), aiUsage(plan.id)]);
-      return { clientEnabled: planningClientEnabled(), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
+      return { clientEnabled: planningClientEnabled(), isTest: await isTestPlan(plan), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
     }),
     source: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceId: z.number().int().positive() })).query(async ({ input }) => {
       const source = (await listSources(input.planId)).find(item => item.id === input.sourceId);
@@ -246,8 +246,8 @@ export const appRouter = router({
       return source;
     }),
     save: adminProcedure.input(z.object({ planId: z.number().int().positive(), revision: z.number().int().min(0), data: planDataSchema })).mutation(async ({ input }) => {
-      await requirePlan(input.planId);
-      return savePlanData(input.planId, input.data, input.revision);
+      const plan = await requirePlan(input.planId);
+      return savePlanData(input.planId, input.data, input.revision, plan.period);
     }),
     addSource: adminProcedure.input(z.object({ planId: z.number().int().positive(), kind: z.enum(["transcript", "note", "document"]), title: z.string().min(1).max(200), content: z.string().min(1).max(600_000) })).mutation(async ({ input }) => {
       await requirePlan(input.planId);
@@ -260,10 +260,72 @@ export const appRouter = router({
     }),
     organize: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceIds: z.array(z.number().int().positive()).min(1).max(10) })).mutation(({ input }) => organizeSources(input.planId, input.sourceIds)),
     suggestQuestions: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(({ input }) => suggestQuestions(input.planId)),
-    draftSummary: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => ({ text: await draftExecutiveSummary(input.planId) })),
+    draftSummary: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => {
+      const plan = await requirePlan(input.planId);
+      if (plan.stage !== "liberado") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O relatório é liberado depois da contratação do prazo." });
+      return { text: await draftExecutiveSummary(input.planId) };
+    }),
+    validateSession: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => {
+      await validateSession(input.planId);
+      return { ok: true as const };
+    }),
+    reopenSession: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => {
+      await reopenSession(input.planId);
+      return { ok: true as const };
+    }),
+    /** Link de pagamento do prazo escolhido com o cliente, para a consultora enviar. */
+    adminCheckout: adminProcedure.input(z.object({ planId: z.number().int().positive(), period: z.enum(PLAN_PERIODS) })).mutation(async ({ ctx, input }) => {
+      const plan = await requirePlan(input.planId);
+      if (plan.stage !== "contratacao" || plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conclua a sessão de clareza antes de gerar o pagamento." });
+      const { company } = await loadDiagnostic(plan.assessmentId);
+      const owner = await getUserById(plan.userId);
+      try {
+        return await createPlanCheckout(ctx.req, { email: company?.email || owner?.email, name: company?.responsibleName ?? owner?.name }, plan.id, input.period, "/app");
+      } catch (error) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Não foi possível gerar o pagamento." });
+      }
+    }),
+    /** Só para diagnósticos de teste: libera o prazo sem cobrança. */
+    releaseTest: adminProcedure.input(z.object({ planId: z.number().int().positive(), period: z.enum(PLAN_PERIODS) })).mutation(async ({ input }) => {
+      const plan = await requirePlan(input.planId);
+      if (!(await isTestPlan(plan))) throw new TRPCError({ code: "FORBIDDEN", message: "A liberação sem pagamento é só para diagnósticos de teste." });
+      if (plan.stage !== "contratacao") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conclua a sessão de clareza antes de liberar." });
+      await markPlanPaid(plan.id, input.period, "teste-admin", 0);
+      return { ok: true as const };
+    }),
+    /** Cliente: escolha do prazo depois da sessão de clareza. */
+    offer: protectedProcedure.query(async ({ ctx }) => {
+      if (!planningClientEnabled()) return null;
+      const offer = (await listOffersForUser(ctx.user.id))[0];
+      if (!offer) return null;
+      const data = parsePlanData(JSON.parse(offer.data || "{}"));
+      return { planId: offer.id, objectives: data.objectives.map(o => o.title) };
+    }),
+    checkout: protectedProcedure.input(z.object({ planId: z.number().int().positive(), period: z.enum(PLAN_PERIODS) })).mutation(async ({ ctx, input }) => {
+      const plan = await getPlanById(input.planId);
+      if (!planningClientEnabled() || !plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+      if (plan.stage !== "contratacao" || plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Este planejamento não está aguardando contratação." });
+      try {
+        return await createPlanCheckout(ctx.req, ctx.user, plan.id, input.period, "/app");
+      } catch (error) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Não foi possível iniciar o pagamento." });
+      }
+    }),
+    confirmPayment: protectedProcedure.input(z.object({ planId: z.number().int().positive(), paymentId: z.string().regex(/^\d{1,30}$/) })).mutation(async ({ ctx, input }) => {
+      const plan = await getPlanById(input.planId);
+      if (!plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+      if (plan.paymentStatus === "paid") return { paid: true };
+      return { paid: await confirmPlanCheckout(input.paymentId, plan.id) };
+    }),
     publish: adminProcedure.input(z.object({ planId: z.number().int().positive(), published: z.boolean() })).mutation(async ({ input }) => {
       await requirePlan(input.planId);
       if (input.published && !planningClientEnabled()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Modo teste: a publicação para o cliente está desativada." });
+      if (input.published) {
+        const plan = await requirePlan(input.planId);
+        if (plan.stage !== "liberado" || plan.paymentStatus !== "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Só é possível publicar um planejamento contratado." });
+        const issues = tierViolations(parsePlanData(JSON.parse(plan.data || "{}")), plan.period);
+        if (issues.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: issues[0] });
+      }
       await setPlanStatus(input.planId, input.published ? "published" : "draft");
       return { published: input.published };
     }),

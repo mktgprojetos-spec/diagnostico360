@@ -102,3 +102,12 @@ describe("Mercado Pago", () => {
     expect(markPaid).not.toHaveBeenCalled();
   });
 });
+
+describe("referência de pagamento do planejamento", () => {
+  it("reconhece apenas o formato plano:<id>:<prazo>", async () => {
+    const { parsePlanReference } = await import("./mercadopago");
+    expect(parsePlanReference("plano:12:semestral")).toEqual({ planId: 12, period: "semestral" });
+    expect(parsePlanReference("12")).toBeNull();
+    expect(parsePlanReference("plano:12:mensal")).toBeNull();
+  });
+});

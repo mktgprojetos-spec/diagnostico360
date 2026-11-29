@@ -1,5 +1,5 @@
 import {
-  OBJECTIVE_PERSPECTIVES, OPPORTUNITY_QUADRANTS, SERVICE_MENU, actionSpan, approveInitiative, collectOpportunitySuggestions, formatBRL, initiativePriority,
+  OBJECTIVE_PERSPECTIVES, OPPORTUNITY_QUADRANTS, PLAN_TIERS, SERVICE_MENU, tierAllows, actionSpan, approveInitiative, collectOpportunitySuggestions, formatBRL, initiativePriority,
   inheritedUrgency, newId, opportunityQuadrant, rankInitiatives, riskLevel, roadmapMonths, unapproveInitiative,
   type Action, type DiagnosticInput, type Initiative, type Opportunity, type OpportunityQuadrant, type PlanData,
 } from "@shared/planning";
@@ -9,7 +9,10 @@ import { AddButton, AreaField, DeleteButton, Empty, GhostButton, Label, NumberFi
 
 /* Objetivos e indicadores ------------------------------------------- */
 
-export function ObjectivesTab({ data, update, readOnly, diagnostic }: TabProps & { diagnostic?: DiagnosticInput }) {
+export function ObjectivesTab({ data, update, readOnly, diagnostic, period }: TabProps & { diagnostic?: DiagnosticInput }) {
+  const tier = period ? PLAN_TIERS[period] : null;
+  const maxObjectives = tier?.maxObjectives ?? 5;
+  const maxKpis = tier?.maxKpisPerObjective ?? 3;
   const addObjective = () => update(d => ({ ...d, objectives: [...d.objectives, { id: newId(), title: "Novo objetivo estratégico", description: "", perspective: "clientes", dimensionIds: [], kpis: [] }] }));
   const objectiveInsights = data.insights.filter(i => i.type === "objetivo" && i.status !== "descartado");
   return (
@@ -23,12 +26,12 @@ export function ObjectivesTab({ data, update, readOnly, diagnostic }: TabProps &
         </div>
       </Section>
 
-      <Section eyebrow="Direção" title="Objetivos estratégicos e indicadores" description="Até cinco objetivos, cada um com ao menos um indicador com linha de base, meta e prazo. Toda iniciativa aprovada precisa estar ligada a um objetivo."
-        actions={!readOnly && <AddButton onClick={addObjective} disabled={data.objectives.length >= 8}>Objetivo</AddButton>}>
+      <Section eyebrow="Direção" title="Objetivos estratégicos e indicadores" description={tier ? `Plano ${tier.label}: até ${tier.maxObjectives} objetivo(s), com até ${tier.maxKpisPerObjective} indicador(es) cada, com linha de base, meta e prazo. Toda iniciativa aprovada precisa estar ligada a um objetivo.` : "Na sessão de clareza, alinhe os objetivos com o cliente (até cinco). Os indicadores e metas são detalhados depois da contratação, dentro do limite do prazo escolhido."}
+        actions={!readOnly && <AddButton onClick={addObjective} disabled={data.objectives.length >= maxObjectives}>Objetivo</AddButton>}>
         {objectiveInsights.length > 0 && (
           <div className="mb-4 rounded-2xl bg-[#f8eee8] p-4 text-sm">
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">Objetivos citados na sessão de clareza</p>
-            <ul className="mt-2 space-y-1">{objectiveInsights.map(i => <li key={i.id} className="flex items-start justify-between gap-3"><span>{i.text}</span>{!readOnly && <GhostButton onClick={() => update(d => ({ ...d, objectives: [...d.objectives, { id: newId(), title: i.text.slice(0, 200), description: i.evidence ? `Na sessão: “${i.evidence.slice(0, 400)}”` : "", perspective: "clientes", dimensionIds: [], kpis: [] }], insights: d.insights.map(x => x.id === i.id ? { ...x, status: "aceito" as const, appliedTo: "objetivo" } : x) }))}>Usar</GhostButton>}</li>)}</ul>
+            <ul className="mt-2 space-y-1">{objectiveInsights.map(i => <li key={i.id} className="flex items-start justify-between gap-3"><span>{i.text}</span>{!readOnly && data.objectives.length < maxObjectives && <GhostButton onClick={() => update(d => ({ ...d, objectives: [...d.objectives, { id: newId(), title: i.text.slice(0, 200), description: i.evidence ? `Na sessão: “${i.evidence.slice(0, 400)}”` : "", perspective: "clientes", dimensionIds: [], kpis: [] }], insights: d.insights.map(x => x.id === i.id ? { ...x, status: "aceito" as const, appliedTo: "objetivo" } : x) }))}>Usar</GhostButton>}</li>)}</ul>
           </div>
         )}
         {!data.objectives.length ? <Empty>Defina os objetivos a partir das prioridades do diagnóstico e do que foi dito na sessão.</Empty> : (
@@ -68,7 +71,8 @@ export function ObjectivesTab({ data, update, readOnly, diagnostic }: TabProps &
                         </div>
                       );
                     })}
-                    {!readOnly && <AddButton onClick={() => update(patchItem("objectives", objective.id, { kpis: [...objective.kpis, { id: newId(), name: "", unit: "", baseline: "", target: "", deadline: "", frequency: "mensal" }] }))}>Indicador</AddButton>}
+                    {!readOnly && <AddButton disabled={objective.kpis.length >= maxKpis} onClick={() => update(patchItem("objectives", objective.id, { kpis: [...objective.kpis, { id: newId(), name: "", unit: "", baseline: "", target: "", deadline: "", frequency: "mensal" }] }))}>Indicador</AddButton>}
+                    {!readOnly && objective.kpis.length >= maxKpis && <span className="ml-2 text-xs text-[#776e68]">Limite de indicadores {tier ? `do plano ${tier.label}` : ""} atingido.</span>}
                   </div>
                 </div>
               </div>
@@ -86,8 +90,8 @@ function initiativeFromOpportunity(plan: PlanData, opportunity: Opportunity): In
   return { id: newId(), title: opportunity.title, description: opportunity.description, objectiveId: "", impact: opportunity.impact, urgency: inheritedUrgency(plan, opportunity), effort: opportunity.effort, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "oportunidade", refId: opportunity.id, label: opportunity.origin.label ?? undefined } };
 }
 
-export function OpportunitiesTab({ data, update, readOnly }: TabProps) {
-  const suggestions = collectOpportunitySuggestions(data);
+export function OpportunitiesTab({ data, update, readOnly, period }: TabProps) {
+  const suggestions = collectOpportunitySuggestions(data, period);
   const quadrants: OpportunityQuadrant[] = ["ganho_rapido", "grande_aposta", "complementar", "evitar"];
   const promoted = new Set(data.initiatives.filter(i => i.origin.kind === "oportunidade").map(i => i.origin.refId));
   return (
@@ -137,17 +141,19 @@ export function OpportunitiesTab({ data, update, readOnly }: TabProps) {
 
 /* Iniciativas -------------------------------------------------------- */
 
-export function InitiativesTab({ data, update, readOnly }: TabProps) {
+export function InitiativesTab({ data, update, readOnly, period }: TabProps) {
+  const tier = period ? PLAN_TIERS[period] : null;
+  const approvedCount = data.initiatives.filter(i => i.status === "aprovada").length;
   const ranked = rankInitiatives(data.initiatives);
   const objectiveOptions = [{ value: "", label: "— escolha o objetivo —" }, ...data.objectives.map((o, i) => ({ value: o.id, label: `O${i + 1} · ${o.title}` }))];
   const approve = (id: string) => {
-    const check = approveInitiative(data, id);
+    const check = approveInitiative(data, id, period);
     if (check.error) { toast.error(check.error); return; }
-    update(d => approveInitiative(d, id).plan);
+    update(d => approveInitiative(d, id, period).plan);
     toast.success("Aprovada: a ação foi criada no Plano 5W2H.");
   };
   return (
-    <Section eyebrow="Priorização" title="Iniciativas" description="Prioridade = impacto × urgência × facilidade (6 − esforço), de 1 a 125. Só aprove iniciativas ligadas a um objetivo: ao aprovar, a iniciativa vira uma ação no Plano 5W2H. Marque “apoio especializado” para conectar ao cardápio de serviços."
+    <Section eyebrow="Priorização" title="Iniciativas" description={`Prioridade = impacto × urgência × facilidade (6 − esforço), de 1 a 125. Só aprove iniciativas ligadas a um objetivo: ao aprovar, a iniciativa vira uma ação no Plano 5W2H. Marque “apoio especializado” para conectar ao cardápio de serviços.${tier ? ` Plano ${tier.label}: ${approvedCount} de ${tier.maxApprovedInitiatives} iniciativas aprovadas.` : ""}`}
       actions={!readOnly && <AddButton onClick={() => update(d => ({ ...d, initiatives: [...d.initiatives, { id: newId(), title: "Nova iniciativa", description: "", objectiveId: "", impact: 3, urgency: 3, effort: 3, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "manual" } }] }))}>Iniciativa</AddButton>}>
       {!ranked.length ? <Empty>Promova oportunidades do mapa ou cadastre iniciativas.</Empty> : (
         <div className="space-y-3">
@@ -192,7 +198,8 @@ export function InitiativesTab({ data, update, readOnly }: TabProps) {
 
 const ACTION_STATUS = [{ value: "nao_iniciada", label: "Não iniciada" }, { value: "em_andamento", label: "Em andamento" }, { value: "concluida", label: "Concluída" }, { value: "bloqueada", label: "Bloqueada" }] as const;
 
-export function ActionPlanTab({ data, update, readOnly }: TabProps) {
+export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
+  const risksIncluded = period === undefined || tierAllows(period, "riscos");
   const approved = rankInitiatives(data.initiatives.filter(i => i.status === "aprovada"));
   const addAction = (initiative: Initiative) => update(d => ({ ...d, actions: [...d.actions, { id: newId(), initiativeId: initiative.id, what: "Nova etapa", why: "", where: "", who: "", start: "", end: "", how: "", howMuch: 0, resources: "", status: "nao_iniciada" }] }));
   const total = data.actions.filter(a => approved.some(i => i.id === a.initiativeId)).reduce((s, a) => s + a.howMuch, 0);
@@ -218,7 +225,7 @@ export function ActionPlanTab({ data, update, readOnly }: TabProps) {
         )}
       </Section>
 
-      <Section eyebrow="Execução" title="Riscos" description="Probabilidade × impacto (1 a 3). Riscos altos (6 ou mais) precisam de mitigação e responsável."
+      {risksIncluded && <Section eyebrow="Execução" title="Riscos" description="Probabilidade × impacto (1 a 3). Riscos altos (6 ou mais) precisam de mitigação e responsável."
         actions={!readOnly && <AddButton onClick={() => update(d => ({ ...d, risks: [...d.risks, { id: newId(), initiativeId: "", text: "", probability: 2, impact: 2, mitigation: "", owner: "" }] }))}>Risco</AddButton>}>
         {!data.risks.length ? <Empty>Registre o que pode impedir as iniciativas (capacidade, dinheiro, dependências, mercado).</Empty> : (
           <div className="space-y-2">
@@ -235,7 +242,7 @@ export function ActionPlanTab({ data, update, readOnly }: TabProps) {
             ); })}
           </div>
         )}
-      </Section>
+      </Section>}
     </div>
   );
 }

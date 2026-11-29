@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   actionSpan, ansoffStrategy, approveInitiative, bcgQuadrant, collectOpportunitySuggestions, computeRfm, contentCoverage, emptyPlan,
-  geEvaluation, inheritedUrgency, initiativePriority, opportunityQuadrant, parsePlanData, parseRfmCsv, planHealth, planSummary, rankProblems, rfmSegmentFor,
+  PLAN_TIERS, geEvaluation, inheritedUrgency, initiativePriority, minimumTierFor, tierAllows, tierViolations, opportunityQuadrant, parsePlanData, parseRfmCsv, planHealth, planSummary, rankProblems, rfmSegmentFor,
   riskLevel, roadmapMonths, seedPlanFromDiagnostic, unapproveInitiative, type PlanData,
 } from "@shared/planning";
 import { calculateDiagnostic } from "./diagnostic";
@@ -174,5 +174,61 @@ describe("dados e materiais", () => {
   it("limpa marcas de tempo de transcrições .vtt/.srt", () => {
     const text = cleanTranscript("WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\nTaynara: Qual é a meta?\n\n2\n00:00:05,000 --> 00:00:07,000\nCliente: Dobrar a recorrência.");
     expect(text).toBe("Taynara: Qual é a meta?\n\nCliente: Dobrar a recorrência.");
+  });
+});
+
+describe("prazos contratáveis", () => {
+  function plan(): PlanData {
+    const p = emptyPlan();
+    p.objectives = [1, 2, 3].map(n => ({ id: `o${n}`, title: `Objetivo ${n}`, description: "", perspective: "clientes" as const, dimensionIds: [], kpis: [{ id: `k${n}`, name: "x", unit: "", baseline: "1", target: "2", deadline: "", frequency: "mensal" as const }, { id: `k${n}b`, name: "y", unit: "", baseline: "1", target: "2", deadline: "", frequency: "mensal" as const }] }));
+    p.initiatives = Array.from({ length: 6 }, (_, n) => ({ id: `i${n}`, title: `Iniciativa ${n}`, description: "", objectiveId: "o1", impact: 3, urgency: 3, effort: 3, costEstimate: 0, status: "proposta" as const, execution: "interna" as const, serviceId: "", origin: { kind: "manual" as const } }));
+    return p;
+  }
+
+  it("preços e entregáveis crescem com o prazo", () => {
+    expect(PLAN_TIERS.trimestral.priceInCents).toBe(159700);
+    expect(PLAN_TIERS.semestral.priceInCents).toBe(269700);
+    expect(PLAN_TIERS.anual.priceInCents).toBe(399700);
+    expect(PLAN_TIERS.trimestral.tools.length).toBeLessThan(PLAN_TIERS.semestral.tools.length);
+    expect(PLAN_TIERS.semestral.tools.length).toBeLessThan(PLAN_TIERS.anual.tools.length);
+    expect(PLAN_TIERS.trimestral.maxApprovedInitiatives).toBeLessThan(PLAN_TIERS.anual.maxApprovedInitiatives);
+  });
+
+  it("ferramentas liberadas por prazo; sem contratação nada é liberado", () => {
+    expect(tierAllows(null, "swot")).toBe(false);
+    expect(tierAllows("trimestral", "bcg")).toBe(false);
+    expect(tierAllows("semestral", "bcg")).toBe(true);
+    expect(tierAllows("semestral", "rfm")).toBe(false);
+    expect(tierAllows("anual", "rfm")).toBe(true);
+    expect(minimumTierFor("ge")).toBe("anual");
+    expect(minimumTierFor("riscos")).toBe("semestral");
+  });
+
+  it("aponta o que excede o prazo e bloqueia aprovação acima do limite", () => {
+    let p = plan();
+    expect(tierViolations(p, "trimestral").join(" ")).toContain("até 2 objetivo");
+    expect(tierViolations(p, "semestral")).toEqual([]);
+    for (let n = 0; n < 5; n++) p = approveInitiative(p, `i${n}`, "trimestral").plan;
+    expect(p.initiatives.filter(i => i.status === "aprovada")).toHaveLength(5);
+    const blocked = approveInitiative(p, "i5", "trimestral");
+    expect(blocked.error).toContain("até 5");
+    expect(approveInitiative(p, "i5", "semestral").error).toBeUndefined();
+  });
+
+  it("sugestões de oportunidade respeitam as matrizes do prazo", () => {
+    const p = emptyPlan();
+    p.offerings.push({ id: "b", name: "Plano", revenue: 1, marketGrowth: 30, relativeShare: 2, attractiveness: {}, strength: {}, notes: "" });
+    p.swot.push({ id: "o", quadrant: "O", text: "Demanda", weight: 2, origin: { kind: "manual" } });
+    expect(collectOpportunitySuggestions(p, "trimestral").map(s => s.origin.kind)).toEqual(["swot"]);
+    expect(collectOpportunitySuggestions(p, "semestral").map(s => s.origin.kind).sort()).toEqual(["bcg", "swot"]);
+  });
+
+  it("prontidão desconsidera riscos quando o prazo não inclui gestão de riscos", () => {
+    let p = plan();
+    p.objectives = p.objectives.slice(0, 1).map(o => ({ ...o, kpis: o.kpis.slice(0, 1) }));
+    p = approveInitiative(p, "i0", "trimestral").plan;
+    p.actions[0] = { ...p.actions[0], who: "Ana", start: "2026-12-01", end: "2027-01-31" };
+    expect(planSummary(p, new Date("2026-11-29"), "trimestral").readiness).toBe(100);
+    expect(planSummary(p, new Date("2026-11-29"), "semestral").readiness).toBe(85);
   });
 });

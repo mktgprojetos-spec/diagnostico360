@@ -216,6 +216,8 @@ export const planDataSchema = z.object({
     sessionDate: isoDate.default(""),
     executiveSummary: z.string().max(8000).default(""),
     consultantNotes: z.string().max(8000).default(""),
+    /** Marcado na sessão de clareza quando o diagnóstico foi revisto e confirmado com o cliente. */
+    diagnosticValidated: z.boolean().default(false),
   }).prefault({}),
   insights: z.array(insightSchema).max(400).default([]),
   questions: z.array(sessionQuestionSchema).max(150).default([]),
@@ -263,6 +265,91 @@ export function parsePlanData(raw: unknown): PlanData {
 
 export function newId() {
   return Math.random().toString(36).slice(2, 10);
+}
+
+/* ------------------------------------------------------------------ */
+/* Prazos contratáveis e entregáveis proporcionais                      */
+/* ------------------------------------------------------------------ */
+
+export const PLAN_PERIODS = ["trimestral", "semestral", "anual"] as const;
+export type PlanPeriod = (typeof PLAN_PERIODS)[number];
+export type PlanStage = "sessao" | "contratacao" | "liberado";
+
+/** Ferramentas que dependem do prazo contratado. Diagnóstico, sessão e objetivos valem para todos. */
+export type PlanTool = "swot" | "gut" | "ishikawa" | "oportunidades" | "iniciativas" | "acao" | "roadmap" | "riscos" | "bcg" | "ansoff" | "conteudo" | "ge" | "rfm";
+
+export const PLAN_TIERS: Record<PlanPeriod, {
+  label: string;
+  months: number;
+  priceInCents: number;
+  headline: string;
+  tools: PlanTool[];
+  maxObjectives: number;
+  maxKpisPerObjective: number;
+  maxApprovedInitiatives: number;
+  roadmap: "mensal" | "trimestral";
+  deliverables: string[];
+}> = {
+  trimestral: {
+    label: "Trimestral",
+    months: 3,
+    priceInCents: 159700,
+    headline: "Foco em ganhos rápidos para os próximos 90 dias.",
+    tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap"],
+    maxObjectives: 2,
+    maxKpisPerObjective: 1,
+    maxApprovedInitiatives: 5,
+    roadmap: "mensal",
+    deliverables: ["SWOT, Matriz GUT e Diagrama de Ishikawa", "Mapa de oportunidades", "Até 2 objetivos com 1 indicador cada", "Até 5 iniciativas priorizadas", "Plano de ação 5W2H e roadmap mensal", "Relatório estratégico"],
+  },
+  semestral: {
+    label: "Semestral",
+    months: 6,
+    priceInCents: 269700,
+    headline: "Estrutura de crescimento com portfólio, conteúdo e riscos.",
+    tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap", "riscos", "bcg", "ansoff", "conteudo"],
+    maxObjectives: 3,
+    maxKpisPerObjective: 2,
+    maxApprovedInitiatives: 8,
+    roadmap: "mensal",
+    deliverables: ["Tudo do Trimestral", "Matriz BCG, Matriz Ansoff e Matriz de marketing de conteúdo", "Até 3 objetivos com 2 indicadores cada", "Até 8 iniciativas priorizadas", "Roadmap mensal e gestão de riscos"],
+  },
+  anual: {
+    label: "Anual",
+    months: 12,
+    priceInCents: 399700,
+    headline: "Planejamento completo, com portfólio e clientes a fundo.",
+    tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap", "riscos", "bcg", "ansoff", "conteudo", "ge", "rfm"],
+    maxObjectives: 5,
+    maxKpisPerObjective: 3,
+    maxApprovedInitiatives: 12,
+    roadmap: "trimestral",
+    deliverables: ["Tudo do Semestral", "Matriz GE-McKinsey e Matriz RFM de clientes", "Até 5 objetivos com 3 indicadores cada", "Até 12 iniciativas priorizadas", "Roadmap por trimestre e gestão de riscos"],
+  },
+};
+
+/** Menor prazo que inclui a ferramenta (para mostrar o que um upgrade libera). */
+export function minimumTierFor(tool: PlanTool): PlanPeriod {
+  return PLAN_PERIODS.find(period => PLAN_TIERS[period].tools.includes(tool)) ?? "anual";
+}
+
+/** Sem prazo contratado, nenhuma ferramenta de planejamento está liberada. */
+export function tierAllows(period: PlanPeriod | null | undefined, tool: PlanTool) {
+  return Boolean(period && PLAN_TIERS[period].tools.includes(tool));
+}
+
+/** O que no plano ultrapassa os limites do prazo contratado. */
+export function tierViolations(plan: PlanData, period: PlanPeriod | null | undefined): string[] {
+  if (!period) return [];
+  const tier = PLAN_TIERS[period];
+  const issues: string[] = [];
+  if (plan.objectives.length > tier.maxObjectives) issues.push(`O plano ${tier.label} permite até ${tier.maxObjectives} objetivo(s); há ${plan.objectives.length}.`);
+  for (const objective of plan.objectives) {
+    if (objective.kpis.length > tier.maxKpisPerObjective) issues.push(`“${objective.title}” tem ${objective.kpis.length} indicadores; o plano ${tier.label} permite ${tier.maxKpisPerObjective}.`);
+  }
+  const approved = plan.initiatives.filter(item => item.status === "aprovada").length;
+  if (approved > tier.maxApprovedInitiatives) issues.push(`O plano ${tier.label} permite até ${tier.maxApprovedInitiatives} iniciativas aprovadas; há ${approved}.`);
+  return issues;
 }
 
 /* ------------------------------------------------------------------ */
@@ -583,27 +670,28 @@ export function opportunityQuadrant(item: Pick<Opportunity, "impact" | "effort">
 export type OpportunitySuggestion = { title: string; description: string; impact: number; effort: number; origin: Origin };
 
 /** Coleta, de todas as matrizes, candidatos ao mapa de oportunidades que ainda não estão nele. */
-export function collectOpportunitySuggestions(plan: PlanData): OpportunitySuggestion[] {
+export function collectOpportunitySuggestions(plan: PlanData, period?: PlanPeriod | null): OpportunitySuggestion[] {
+  const allowed = (tool: PlanTool) => period === undefined || tierAllows(period, tool);
   const used = new Set([...plan.opportunities, ...plan.initiatives].map(item => `${item.origin.kind}:${item.origin.refId ?? ""}`));
   const suggestions: OpportunitySuggestion[] = [];
   const push = (s: OpportunitySuggestion) => { if (!used.has(`${s.origin.kind}:${s.origin.refId ?? ""}`)) suggestions.push(s); };
 
-  for (const item of plan.swot.filter(i => i.quadrant === "O")) push({ title: item.text.slice(0, 120), description: "Oportunidade externa registrada na SWOT.", impact: item.weight + 2, effort: 3, origin: { kind: "swot", refId: item.id, label: "Oportunidade" } });
+  if (allowed("swot")) for (const item of plan.swot.filter(i => i.quadrant === "O")) push({ title: item.text.slice(0, 120), description: "Oportunidade externa registrada na SWOT.", impact: item.weight + 2, effort: 3, origin: { kind: "swot", refId: item.id, label: "Oportunidade" } });
   for (const item of plan.offerings) {
     const quadrant = bcgQuadrant(item, plan.bcgGrowthThreshold);
-    if (quadrant === "estrela" || quadrant === "interrogacao") push({ title: `${quadrant === "estrela" ? "Acelerar" : "Testar ganho de participação de"} ${item.name}`, description: `${BCG_LABELS[quadrant].label} na BCG: ${BCG_LABELS[quadrant].action}`, impact: quadrant === "estrela" ? 5 : 4, effort: quadrant === "estrela" ? 3 : 4, origin: { kind: "bcg", refId: item.id, label: BCG_LABELS[quadrant].label } });
+    if (allowed("bcg") && (quadrant === "estrela" || quadrant === "interrogacao")) push({ title: `${quadrant === "estrela" ? "Acelerar" : "Testar ganho de participação de"} ${item.name}`, description: `${BCG_LABELS[quadrant].label} na BCG: ${BCG_LABELS[quadrant].action}`, impact: quadrant === "estrela" ? 5 : 4, effort: quadrant === "estrela" ? 3 : 4, origin: { kind: "bcg", refId: item.id, label: BCG_LABELS[quadrant].label } });
     const ge = geEvaluation(item);
-    if (ge.strategy === "investir") push({ title: `Investir em ${item.name}`, description: `GE-McKinsey: ${GE_LABELS.investir.action}`, impact: 5, effort: 4, origin: { kind: "ge", refId: item.id, label: GE_LABELS.investir.label } });
+    if (allowed("ge") && ge.strategy === "investir") push({ title: `Investir em ${item.name}`, description: `GE-McKinsey: ${GE_LABELS.investir.action}`, impact: 5, effort: 4, origin: { kind: "ge", refId: item.id, label: GE_LABELS.investir.label } });
   }
-  for (const move of plan.ansoff) {
+  for (const move of allowed("ansoff") ? plan.ansoff : []) {
     const strategy = ansoffStrategy(move);
     push({ title: move.title, description: `${ANSOFF_LABELS[strategy].label} (${ANSOFF_LABELS[strategy].risk.toLowerCase()}).`, impact: 4, effort: ANSOFF_LABELS[strategy].riskLevel + 1, origin: { kind: "ansoff", refId: move.id, label: ANSOFF_LABELS[strategy].label } });
   }
-  const rfm = computeRfm(plan.rfmCustomers);
+  const rfm = computeRfm(allowed("rfm") ? plan.rfmCustomers : []);
   for (const segment of rfm.segments) {
     if (["em_risco", "nao_perder", "campeoes", "potenciais"].includes(segment.id) && segment.count > 0) push({ title: `${segment.label}: ${segment.action.split(".")[0].toLowerCase()}`, description: `${segment.count} cliente(s), ${(segment.revenueShare * 100).toFixed(0)}% da receita analisada.`, impact: segment.revenueShare >= 0.2 ? 5 : 3, effort: 2, origin: { kind: "rfm", refId: segment.id, label: segment.label } });
   }
-  for (const diagram of plan.ishikawa) {
+  for (const diagram of allowed("ishikawa") ? plan.ishikawa : []) {
     const problem = plan.problems.find(p => p.id === diagram.problemId);
     for (const cause of diagram.causes.filter(c => c.isRoot)) push({ title: `Resolver causa: ${cause.text.slice(0, 100)}`, description: `Causa-raiz de “${problem?.title ?? "problema"}”.`, impact: problem ? Math.min(5, Math.max(3, problem.g)) : 4, effort: 3, origin: { kind: "ishikawa", refId: cause.id, label: `Causa-raiz de: ${(problem?.title ?? "").slice(0, 60)}` } });
   }
@@ -640,9 +728,14 @@ export function riskLevel(risk: Pick<Risk, "probability" | "impact">) {
  * Aprova uma iniciativa e cria a ação 5W2H correspondente (se ainda não existir).
  * Regra: só é aprovada uma iniciativa ligada a um objetivo.
  */
-export function approveInitiative(plan: PlanData, initiativeId: string): { plan: PlanData; error?: string } {
+export function approveInitiative(plan: PlanData, initiativeId: string, period?: PlanPeriod | null): { plan: PlanData; error?: string } {
   const initiative = plan.initiatives.find(item => item.id === initiativeId);
   if (!initiative) return { plan, error: "Iniciativa não encontrada." };
+  if (period && initiative.status !== "aprovada") {
+    const tier = PLAN_TIERS[period];
+    const approvedCount = plan.initiatives.filter(item => item.status === "aprovada").length;
+    if (approvedCount >= tier.maxApprovedInitiatives) return { plan, error: `O plano ${tier.label} permite até ${tier.maxApprovedInitiatives} iniciativas aprovadas. Descarte uma ou contrate um prazo maior.` };
+  }
   const objective = plan.objectives.find(item => item.id === initiative.objectiveId);
   if (!objective) return { plan, error: "Ligue a iniciativa a um objetivo estratégico antes de aprovar." };
   const initiatives = plan.initiatives.map(item => item.id === initiativeId ? { ...item, status: "aprovada" as const } : item);
@@ -699,8 +792,10 @@ export function actionSpan(action: Pick<Action, "start" | "end">, months: Array<
 
 export type PlanAlert = { level: "alto" | "medio" | "info"; text: string; tab: string };
 
-export function planHealth(plan: PlanData): PlanAlert[] {
+export function planHealth(plan: PlanData, period?: PlanPeriod | null): PlanAlert[] {
   const alerts: PlanAlert[] = [];
+  const allowed = (tool: PlanTool) => period === undefined || tierAllows(period, tool);
+  for (const issue of tierViolations(plan, period)) alerts.push({ level: "alto", text: issue, tab: issue.includes("iniciativas") ? "iniciativas" : "objetivos" });
   const pendingInsights = plan.insights.filter(i => i.status === "pendente").length;
   if (pendingInsights) alerts.push({ level: "info", text: `${pendingInsights} insight(s) da sessão de clareza aguardando revisão.`, tab: "sessao" });
   if (!plan.objectives.length) alerts.push({ level: "alto", text: "Nenhum objetivo estratégico definido.", tab: "objetivos" });
@@ -710,9 +805,9 @@ export function planHealth(plan: PlanData): PlanAlert[] {
     if (!plan.initiatives.some(i => i.objectiveId === objective.id && i.status === "aprovada")) alerts.push({ level: "medio", text: `Objetivo “${objective.title}” ainda sem iniciativa aprovada.`, tab: "iniciativas" });
   }
   if (plan.objectives.length > 5) alerts.push({ level: "medio", text: "Mais de cinco objetivos: o foco tende a se diluir.", tab: "objetivos" });
-  if (plan.problems.some(p => !p.validated)) alerts.push({ level: "info", text: "Há problemas da GUT ainda não validados na sessão.", tab: "gut" });
+  if (allowed("gut") && plan.problems.some(p => !p.validated)) alerts.push({ level: "info", text: "Há problemas da GUT ainda não validados na sessão.", tab: "gut" });
   const top = rankProblems(plan.problems)[0];
-  if (top && !plan.ishikawa.some(d => d.problemId === top.id && d.causes.length)) alerts.push({ level: "medio", text: `O problema mais crítico (“${top.title}”) ainda não tem análise de causas.`, tab: "ishikawa" });
+  if (allowed("ishikawa") && top && !plan.ishikawa.some(d => d.problemId === top.id && d.causes.length)) alerts.push({ level: "medio", text: `O problema mais crítico (“${top.title}”) ainda não tem análise de causas.`, tab: "ishikawa" });
   const approved = plan.initiatives.filter(i => i.status === "aprovada");
   const orphan = plan.initiatives.filter(i => i.status !== "descartada" && !i.objectiveId).length;
   if (orphan) alerts.push({ level: "medio", text: `${orphan} iniciativa(s) sem objetivo ligado.`, tab: "iniciativas" });
@@ -720,13 +815,14 @@ export function planHealth(plan: PlanData): PlanAlert[] {
   const incomplete = approvedActions.filter(a => !a.who || !a.start || !a.end).length;
   if (incomplete) alerts.push({ level: "alto", text: `${incomplete} ação(ões) do 5W2H sem responsável ou prazo.`, tab: "acao" });
   const highRisksNoMitigation = plan.risks.filter(r => riskLevel(r).level === "alto" && !r.mitigation).length;
-  if (highRisksNoMitigation) alerts.push({ level: "alto", text: `${highRisksNoMitigation} risco(s) alto(s) sem plano de mitigação.`, tab: "acao" });
-  if (approved.length && !plan.risks.length) alerts.push({ level: "medio", text: "Nenhum risco mapeado para as iniciativas aprovadas.", tab: "acao" });
-  if (approved.length > 12) alerts.push({ level: "medio", text: "Mais de 12 iniciativas aprovadas: verifique a capacidade da equipe.", tab: "iniciativas" });
+  if (allowed("riscos") && highRisksNoMitigation) alerts.push({ level: "alto", text: `${highRisksNoMitigation} risco(s) alto(s) sem plano de mitigação.`, tab: "acao" });
+  if (allowed("riscos") && approved.length && !plan.risks.length) alerts.push({ level: "medio", text: "Nenhum risco mapeado para as iniciativas aprovadas.", tab: "acao" });
+  if (!period && approved.length > 12) alerts.push({ level: "medio", text: "Mais de 12 iniciativas aprovadas: verifique a capacidade da equipe.", tab: "iniciativas" });
   return alerts;
 }
 
-export function planSummary(plan: PlanData, today = new Date()) {
+export function planSummary(plan: PlanData, today = new Date(), period?: PlanPeriod | null) {
+  const risksIncluded = period === undefined || tierAllows(period, "riscos");
   const approved = plan.initiatives.filter(i => i.status === "aprovada");
   const approvedIds = new Set(approved.map(i => i.id));
   const actions = plan.actions.filter(a => approvedIds.has(a.initiativeId));
@@ -742,15 +838,16 @@ export function planSummary(plan: PlanData, today = new Date()) {
     const acts = actions.filter(a => inits.some(i => i.id === a.initiativeId));
     return { ...objective, initiatives: inits.length, actions: acts.length, cost: acts.reduce((sum, a) => sum + (a.howMuch || 0), 0) };
   });
-  const health = planHealth(plan);
+  const health = planHealth(plan, period);
   const blocking = health.filter(a => a.level === "alto").length;
-  const readiness = Math.max(0, Math.min(100, Math.round(
+  // Riscos só contam quando o prazo contratado inclui gestão de riscos.
+  const points =
     (plan.objectives.length ? 20 : 0) +
     (plan.objectives.length && plan.objectives.every(o => o.kpis.length) ? 20 : 0) +
     (approved.length ? 20 : 0) +
     (actions.length ? (withOwner / actions.length) * 25 : 0) +
-    (plan.risks.length ? 15 : 0),
-  )));
+    (risksIncluded && plan.risks.length ? 15 : 0);
+  const readiness = Math.max(0, Math.min(100, Math.round((points / (risksIncluded ? 100 : 85)) * 100)));
   return {
     objectives,
     kpis,

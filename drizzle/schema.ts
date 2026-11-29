@@ -88,6 +88,14 @@ export const strategicPlans = mysqlTable("strategic_plans", {
   data: longtext("data").notNull(),
   /** Controle de edição concorrente: cada gravação incrementa. */
   revision: int("revision").default(0).notNull(),
+  /** Etapa: sessão de clareza → escolha do prazo e pagamento → planejamento liberado. */
+  stage: mysqlEnum("stage", ["sessao", "contratacao", "liberado"]).default("sessao").notNull(),
+  period: mysqlEnum("period", ["trimestral", "semestral", "anual"]),
+  priceInCents: int("priceInCents"),
+  paymentStatus: mysqlEnum("paymentStatus", ["pending", "paid"]).default("pending").notNull(),
+  paymentId: varchar("paymentId", { length: 80 }),
+  paidAt: timestamp("paidAt"),
+  sessionValidatedAt: timestamp("sessionValidatedAt"),
   publishedAt: timestamp("publishedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

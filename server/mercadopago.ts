@@ -3,6 +3,8 @@ import type { Request, Response } from "express";
 import { MAX_INSTALLMENTS, PRICE_IN_CENTS } from "@shared/product";
 import { getAssessmentById, getCompanyById, markAssessmentPaid as markAssessmentPaidInDb } from "./db";
 import { appUrl, sendPaymentReceivedOwnerEmail } from "./email";
+import { PLAN_PERIODS, PLAN_TIERS, PRODUCT2_NAME, type PlanPeriod } from "@shared/planning";
+import { markPlanPaid } from "./planning";
 
 /**
  * Pagamento via Mercado Pago Checkout Pro.
@@ -69,9 +71,50 @@ export async function createAssessmentCheckout(req: Request, user: { id: number;
   return { id: preference.id, url: preference.init_point };
 }
 
-/** Consulta o pagamento na API (fonte da verdade) e libera a avaliação se estiver aprovado. */
-async function syncPayment(paymentId: string, expectedAssessmentId?: number) {
+/** Checkout do Planejamento Estratégico Inteligente no prazo escolhido. */
+export async function createPlanCheckout(req: Request, payer: { email?: string | null; name?: string | null }, planId: number, period: PlanPeriod, backPath: string) {
+  const origin = browserOrigin(req);
+  const tier = PLAN_TIERS[period];
+  const back = `${origin}${backPath}${backPath.includes("?") ? "&" : "?"}plano=${planId}`;
+  const preference = await new Preference(config()).create({
+    body: {
+      items: [{ id: `planejamento-${period}`, title: `${PRODUCT2_NAME} · ${tier.label}`, description: `Planejamento estratégico de ${tier.months} meses`, quantity: 1, unit_price: tier.priceInCents / 100, currency_id: "BRL" }],
+      payer: payer.email ? { email: payer.email, name: payer.name ?? undefined } : undefined,
+      external_reference: `plano:${planId}:${period}`,
+      metadata: { plan_id: String(planId), period },
+      payment_methods: { installments: MAX_INSTALLMENTS, excluded_payment_types: [{ id: "ticket" }, { id: "atm" }] },
+      back_urls: { success: `${back}&payment=success`, pending: `${back}&payment=pending`, failure: `${back}&payment=failure` },
+      auto_return: "approved",
+      notification_url: `${origin}/api/mercadopago/webhook`,
+      statement_descriptor: "PLANEJAMENTO360",
+    },
+  });
+  if (!preference.id || !preference.init_point) throw new Error("Não foi possível iniciar o pagamento.");
+  return { id: preference.id, url: preference.init_point };
+}
+
+/** Referência dos pagamentos do planejamento: "plano:<id>:<prazo>". */
+export function parsePlanReference(reference: string | null | undefined) {
+  const match = /^plano:(\d+):(trimestral|semestral|anual)$/.exec(reference ?? "");
+  if (!match) return null;
+  return { planId: Number(match[1]), period: match[2] as PlanPeriod };
+}
+
+/** Consulta o pagamento na API (fonte da verdade) e libera a avaliação ou o planejamento se estiver aprovado. */
+async function syncPayment(paymentId: string, expectedAssessmentId?: number, expectedPlanId?: number) {
   const payment = await new Payment(config()).get({ id: paymentId });
+  const planRef = parsePlanReference(payment.external_reference);
+  if (planRef) {
+    if (expectedPlanId !== undefined && planRef.planId !== expectedPlanId) return false;
+    if (expectedAssessmentId !== undefined) return false;
+    if (payment.status !== "approved" || !PLAN_PERIODS.includes(planRef.period)) return false;
+    const paidCents = Math.round(Number(payment.transaction_amount ?? 0) * 100);
+    // Recusa valor menor que o do prazo (o preço vem do servidor; isto é uma checagem extra).
+    if (paidCents < PLAN_TIERS[planRef.period].priceInCents) return false;
+    await markPlanPaid(planRef.planId, planRef.period, String(payment.id), paidCents);
+    return true;
+  }
+  if (expectedPlanId !== undefined) return false;
   const assessmentId = Number(payment.external_reference);
   if (!Number.isInteger(assessmentId)) return false;
   if (expectedAssessmentId !== undefined && assessmentId !== expectedAssessmentId) return false;
@@ -117,4 +160,9 @@ export async function handleMercadoPagoWebhook(req: Request, res: Response) {
 /** Chamado quando o cliente volta do checkout com ?payment_id=… */
 export async function confirmAssessmentCheckout(paymentId: string, assessmentId: number) {
   return syncPayment(paymentId, assessmentId);
+}
+
+/** Chamado quando o cliente volta do checkout do planejamento com ?payment_id=… */
+export async function confirmPlanCheckout(paymentId: string, planId: number) {
+  return syncPayment(paymentId, undefined, planId);
 }

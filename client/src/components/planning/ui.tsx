@@ -1,9 +1,10 @@
-import { ORIGIN_LABELS, type Origin, type PlanData } from "@shared/planning";
+import { ORIGIN_LABELS, type Origin, type PlanData, type PlanPeriod } from "@shared/planning";
 import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 export type Updater = (fn: (data: PlanData) => PlanData) => void;
-export type TabProps = { data: PlanData; update: Updater; readOnly?: boolean };
+/** period: prazo contratado (null = ainda não contratado; undefined = sem restrição). */
+export type TabProps = { data: PlanData; update: Updater; readOnly?: boolean; period?: PlanPeriod | null };
 
 export const ink = { text: "#2a2622", muted: "#776e68", accent: "#a65e3f", soft: "#f1e8e1", page: "#faf8f5" };
 

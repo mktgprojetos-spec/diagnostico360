@@ -1,8 +1,10 @@
 # Planejamento Estratégico Inteligente — especificação do Produto 2
 
-**Versão do método:** p1.0 · **Data:** 26/11/2026
+**Versão do método:** p1.1 · **Data:** 29/11/2026
 
 Produto de maior profundidade da esteira. Transforma um Diagnóstico Estratégico 360º aprovado em um plano estruturado, com matrizes conectadas, plano de ação e relatório. É operado pela consultora (painel administrativo); o cliente recebe um painel simples e o relatório quando o plano é publicado.
+
+O planejamento é contratado em três prazos (trimestral, semestral ou anual), escolhidos depois da sessão de clareza, e só é liberado após o pagamento (seção 9).
 
 Nenhuma etapa garante resultado. A eficácia depende da execução e da gestão das ações pela empresa.
 
@@ -37,7 +39,7 @@ Ao abrir o planejamento de um diagnóstico aprovado:
 - dimensões com nota ≥ 62 viram **Forças** (peso 3 se ≥ 75); notas < 50 viram **Fraquezas** (peso 3 se < 25);
 - as cinco prioridades viram **problemas na GUT**, com gravidade pela nota (< 25 → 5; < 50 → 4; < 75 → 3; demais → 2) e urgência/tendência neutras (3), marcadas como “a validar”;
 - o **roteiro da sessão** recebe o desafio declarado, duas perguntas para cada uma das quatro dimensões mais frágeis, perguntas de confirmação para as lacunas e uma pergunta que transforma a expectativa em objetivo mensurável;
-- o plano começa no primeiro dia do mês seguinte, com horizonte de 12 meses.
+- o plano começa no primeiro dia do mês seguinte; o horizonte é definido pelo prazo contratado (3, 6 ou 12 meses).
 
 ## 3. Sessão de clareza e IA
 
@@ -61,7 +63,7 @@ Ao abrir o planejamento de um diagnóstico aprovado:
 | Oportunidades | Impacto ≥ 3 e esforço < 3 → ganho rápido; impacto e esforço ≥ 3 → grande aposta; ambos < 3 → complementar; senão → evitar por agora. |
 | Iniciativas | Prioridade = impacto × urgência × (6 − esforço), de 1 a 125. Aprovar exige objetivo ligado. |
 | Riscos | Probabilidade × impacto (1 a 3). ≥ 6 alto; ≥ 3 médio. |
-| Prontidão | 20 objetivos definidos + 20 todos com indicador + 20 iniciativa aprovada + 25 × % de ações com responsável e datas + 15 riscos mapeados. Mede completude do plano, não resultado. |
+| Prontidão | 20 objetivos definidos + 20 todos com indicador + 20 iniciativa aprovada + 25 × % de ações com responsável e datas + 15 riscos mapeados (no Trimestral, sem gestão de riscos, a nota é proporcional aos outros 85 pontos). Mede completude do plano, não resultado. |
 
 ## 5. Painel e alertas
 
@@ -81,17 +83,31 @@ Seções montadas a partir dos dados (as vazias não aparecem): resumo executivo
 - Edição e IA apenas para administradoras. O cliente vê só o plano da própria conta e só depois de publicado; outros casos respondem “não encontrado”.
 - Salvamento automático a cada alteração (≈1,2 s), com aviso ao sair com alterações pendentes e bloqueio se o plano foi alterado em outra aba.
 
-## 9. Modo teste (somente admin)
+## 9. Prazos, contratação e liberação
+
+**Sequência obrigatória:** diagnóstico aprovado → sessão de clareza (validar o diagnóstico com o cliente, alinhar objetivos e registrar a conversa) → escolha do prazo → pagamento → planejamento liberado. Antes do pagamento ficam abertos apenas o diagnóstico, a sessão de clareza, o alinhamento de objetivos e a aba Contratação.
+
+| Prazo | Preço | Ferramentas | Objetivos | Indicadores por objetivo | Iniciativas aprovadas | Roadmap |
+|---|---|---|---|---|---|---|
+| Trimestral (3 meses) | R$ 1.597 | SWOT, GUT, Ishikawa, mapa de oportunidades, 5W2H | até 2 | 1 | até 5 | mensal |
+| Semestral (6 meses) | R$ 2.697 | + BCG, Ansoff, marketing de conteúdo e gestão de riscos | até 3 | 2 | até 8 | mensal |
+| Anual (12 meses) | R$ 3.997 | + GE-McKinsey e RFM | até 5 | 3 | até 12 | por trimestre |
+
+Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano passa a ser o prazo contratado. Ferramentas fora do prazo aparecem com cadeado e indicam o plano que as inclui. Os limites são aplicados na tela, na aprovação de iniciativas e na publicação (o servidor recusa publicar um plano que excede o prazo ou que não foi pago). A sessão de clareza não é cobrada à parte.
+
+**Quem escolhe:** o cliente escolhe o prazo e paga na Minha área depois que a consultora conclui a sessão; a consultora também pode gerar o link do prazo combinado na aba Contratação. Diagnósticos de teste podem ser liberados sem cobrança. A referência do pagamento é `plano:<id>:<prazo>`; o pagamento é reconsultado na API do Mercado Pago e o valor pago precisa ser igual ou maior que o do prazo.
+
+## 10. Modo teste (somente admin)
 
 Enquanto o secret `PLANNING_CLIENT_ENABLED` não existir ou for diferente de `true`, o produto fica restrito às administradoras: o cliente não vê o cartão na Minha área, o endereço `/planejamento/:id` responde “não encontrado” para ele e o botão de publicar fica desativado (o servidor também recusa). A administradora continua podendo pré-visualizar a visão do cliente. Para liberar: cadastrar `PLANNING_CLIENT_ENABLED=true` no Manus e republicar.
 
-## 10. Rotas
+## 11. Rotas
 
 - `/admin` → botão “Iniciar/Abrir planejamento” nos diagnósticos aprovados.
 - `/admin/planejamento/:id` → área de trabalho da consultora.
 - `/planejamento/:id` → painel e relatório do cliente (ou pré-visualização para administradoras).
-- `/app` → cartão “Seu plano estratégico está disponível” quando publicado.
+- `/app` → cartão “Escolha o prazo do seu planejamento” depois da sessão de clareza e cartão “Seu plano estratégico está disponível” quando publicado.
 
-## 11. Fora desta versão
+## 12. Fora desta versão
 
-Pagamento do Produto 2 (contratação segue manual), importação de .docx/.pdf (exportar como .txt), gravação de áudio com transcrição automática dentro da plataforma, edição colaborativa pelo cliente e acompanhamento planejado × realizado (Produto 3).
+Upgrade de prazo depois de contratado (hoje exige nova contratação manual), cupons para o planejamento, importação de .docx/.pdf (exportar como .txt), gravação de áudio com transcrição automática dentro da plataforma, edição colaborativa pelo cliente e acompanhamento planejado × realizado (Produto 3).

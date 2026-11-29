@@ -1,10 +1,11 @@
-import { BCG_LABELS, GE_LABELS, bcgQuadrant, computeRfm, formatBRL, geEvaluation, planSummary, type DiagnosticInput, type PlanData } from "@shared/planning";
+import { BCG_LABELS, GE_LABELS, PLAN_TIERS, bcgQuadrant, computeRfm, formatBRL, geEvaluation, planSummary, tierAllows, type DiagnosticInput, type PlanData, type PlanPeriod } from "@shared/planning";
 import { AlertTriangle, ArrowRight, CircleCheck, Info } from "lucide-react";
 import { Empty, Pill, Section, Stat } from "./ui";
 
-export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true }: { data: PlanData; diagnostic?: DiagnosticInput; onNavigate?: (tab: string) => void; showAlerts?: boolean }) {
-  const summary = planSummary(data);
-  const rfm = computeRfm(data.rfmCustomers);
+export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true, period }: { data: PlanData; diagnostic?: DiagnosticInput; onNavigate?: (tab: string) => void; showAlerts?: boolean; period?: PlanPeriod | null }) {
+  const summary = planSummary(data, new Date(), period);
+  const allowed = (tool: Parameters<typeof tierAllows>[1]) => period === undefined || tierAllows(period, tool);
+  const rfm = computeRfm(allowed("rfm") ? data.rfmCustomers : []);
   const topSegment = [...rfm.segments].sort((a, b) => b.revenueShare - a.revenueShare)[0];
   const maxGut = Math.max(1, ...summary.topProblems.map(p => p.score));
   return (
@@ -18,7 +19,7 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true 
           </div>
           <div>
             <div className="h-2.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={summary.readiness} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[#eadfd6]" style={{ width: `${summary.readiness}%` }} /></div>
-            {diagnostic?.overallScore != null && <p className="mt-3 text-xs text-[#dfd5ce]">Ponto de partida: nota {diagnostic.overallScore}/100 no Diagnóstico 360º.</p>}
+            {diagnostic?.overallScore != null && <p className="mt-3 text-xs text-[#dfd5ce]">Ponto de partida: nota {diagnostic.overallScore}/100 no Diagnóstico 360º.{period ? ` Plano ${PLAN_TIERS[period].label} · ${PLAN_TIERS[period].months} meses.` : ""}</p>}
           </div>
         </div>
       </section>
@@ -27,7 +28,7 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true 
         <Stat label="Objetivos" value={data.objectives.length} hint={`${summary.kpis} indicador(es)`} />
         <Stat label="Iniciativas aprovadas" value={summary.approvedInitiatives} hint={`${summary.proposedInitiatives} em avaliação`} />
         <Stat label="Investimento estimado" value={formatBRL(summary.totalCost)} hint={`${summary.actionsReady}/${summary.actions} ações com responsável e prazo`} />
-        <Stat label="Riscos altos" value={summary.highRisks} hint={`${data.risks.length} risco(s) mapeado(s)`} />
+        {allowed("riscos") ? <Stat label="Riscos altos" value={summary.highRisks} hint={`${data.risks.length} risco(s) mapeado(s)`} /> : <Stat label="Ações no prazo" value={summary.next90.length} hint="começam nos próximos 90 dias" />}
       </div>
 
       {showAlerts && summary.health.length > 0 && (
@@ -85,11 +86,11 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true 
         </Section>
       </div>
 
-      {(data.offerings.length > 0 || topSegment) && (
+      {((allowed("bcg") && data.offerings.length > 0) || topSegment) && (
         <Section eyebrow="Portfólio e clientes" title="Onde concentrar recursos">
           <div className="grid gap-3 md:grid-cols-2">
-            {data.offerings.map(offering => { const q = bcgQuadrant(offering, data.bcgGrowthThreshold); const ge = geEvaluation(offering); return (
-              <div key={offering.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#2a2622]/10 p-3 text-sm"><span className="font-semibold">{offering.name}</span><span className="flex flex-wrap justify-end gap-1"><Pill tone={q === "estrela" ? "accent" : "neutral"}>BCG · {BCG_LABELS[q].label}</Pill>{ge.strategy && <Pill>GE · {GE_LABELS[ge.strategy].label}</Pill>}</span></div>
+            {(allowed("bcg") ? data.offerings : []).map(offering => { const q = bcgQuadrant(offering, data.bcgGrowthThreshold); const ge = geEvaluation(offering); return (
+              <div key={offering.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#2a2622]/10 p-3 text-sm"><span className="font-semibold">{offering.name}</span><span className="flex flex-wrap justify-end gap-1"><Pill tone={q === "estrela" ? "accent" : "neutral"}>BCG · {BCG_LABELS[q].label}</Pill>{allowed("ge") && ge.strategy && <Pill>GE · {GE_LABELS[ge.strategy].label}</Pill>}</span></div>
             ); })}
             {topSegment && <div className="rounded-xl border border-[#2a2622]/10 p-3 text-sm md:col-span-2"><span className="font-semibold">RFM:</span> o segmento “{topSegment.label}” concentra {(topSegment.revenueShare * 100).toFixed(0)}% da receita analisada com {(topSegment.customerShare * 100).toFixed(0)}% dos clientes. {topSegment.action}</div>}
           </div>

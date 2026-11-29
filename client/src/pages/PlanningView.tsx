@@ -54,7 +54,7 @@ export default function PlanningView() {
       </header>
       {preview && <p className="bg-amber-50 px-5 py-2 text-center text-xs text-amber-900 print:hidden">Pré-visualização administrativa: o cliente só vê este plano depois de publicado.</p>}
       <main className="mx-auto max-w-6xl px-5 py-8 print:p-0 lg:px-10">
-        {tab === "painel" ? <PlanDashboard data={plan.data} diagnostic={diagnostic} showAlerts={false} /> : <div className="overflow-hidden rounded-[1.75rem] border border-[#2a2622]/10 print:rounded-none print:border-0"><PlanReport data={plan.data} diagnostic={diagnostic} companyName={companyName} sector={sector} /></div>}
+        {tab === "painel" ? <PlanDashboard data={plan.data} diagnostic={diagnostic} showAlerts={false} period={plan.period} /> : <div className="overflow-hidden rounded-[1.75rem] border border-[#2a2622]/10 print:rounded-none print:border-0"><PlanReport data={plan.data} diagnostic={diagnostic} companyName={companyName} sector={sector} period={plan.period} /></div>}
       </main>
     </div>
   );

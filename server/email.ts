@@ -142,3 +142,20 @@ ${input.baseUrl ? `<p style="font-size:13px;color:#776e68">Também disponível n
   const text = `Relatório Diagnóstico para aprovação\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nAbrir relatório: ${reviewUrl}`;
   return sendEmail(env.ownerEmail, subject, html, text);
 }
+
+/** Aviso interno: um Planejamento Estratégico Inteligente foi contratado e liberado. */
+export function sendPlanPaidOwnerEmail(input: { planId: number; companyName?: string | null; periodLabel: string; priceLabel: string; paymentId?: string | null; baseUrl: string }) {
+  if (!env.ownerEmail) return Promise.resolve(false);
+  const subject = `Planejamento ${input.periodLabel} contratado · ${input.companyName?.trim() || "cliente"}`;
+  const rows: [string, string][] = [
+    ["Empresa", input.companyName?.trim() || "não informado"],
+    ["Prazo contratado", input.periodLabel],
+    ["Valor", input.priceLabel],
+    ["Pagamento", input.paymentId ? `Mercado Pago nº ${input.paymentId}` : "registrado"],
+  ];
+  const table = `<table style="width:100%;border-collapse:collapse;margin:8px 0 4px">${rows.map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#776e68;font-size:14px;white-space:nowrap">${escape(k)}</td><td style="padding:6px 0;font-size:14px;font-weight:600">${escape(v)}</td></tr>`).join("")}</table>`;
+  const url = input.baseUrl ? `${input.baseUrl}/admin/planejamento/${input.planId}` : "";
+  const html = layout("Planejamento contratado", `<p>O pagamento foi confirmado e o planejamento já está liberado para você construir.</p>${table}${url ? `<p><a href="${url}">Abrir o planejamento</a></p>` : ""}`);
+  const text = `Planejamento ${input.periodLabel} contratado.\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n${url}`;
+  return sendEmail(env.ownerEmail, subject, html, text);
+}
