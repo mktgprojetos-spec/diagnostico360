@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   actionSpan, ansoffStrategy, approveInitiative, bcgQuadrant, collectOpportunitySuggestions, computeRfm, contentCoverage, emptyPlan,
-  geEvaluation, initiativePriority, opportunityQuadrant, parsePlanData, parseRfmCsv, planHealth, planSummary, rankProblems, rfmSegmentFor,
+  geEvaluation, inheritedUrgency, initiativePriority, opportunityQuadrant, parsePlanData, parseRfmCsv, planHealth, planSummary, rankProblems, rfmSegmentFor,
   riskLevel, roadmapMonths, seedPlanFromDiagnostic, unapproveInitiative, type PlanData,
 } from "@shared/planning";
 import { calculateDiagnostic } from "./diagnostic";
@@ -122,6 +122,12 @@ describe("conexões: matrizes → oportunidades → iniciativas → 5W2H", () =>
     expect(plan.actions[0].howMuch).toBe(500);
     plan = unapproveInitiative(plan, "i1", "descartada");
     expect(plan.actions).toHaveLength(0);
+  });
+
+  it("iniciativa vinda de causa-raiz herda a urgência do problema na GUT", () => {
+    const plan = basePlan();
+    expect(inheritedUrgency(plan, { origin: { kind: "ishikawa", refId: "c1" } })).toBe(4);
+    expect(inheritedUrgency(plan, { origin: { kind: "swot", refId: "o1" } })).toBe(3);
   });
 
   it("prioridade das iniciativas e nível de risco", () => {

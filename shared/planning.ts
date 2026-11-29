@@ -588,29 +588,39 @@ export function collectOpportunitySuggestions(plan: PlanData): OpportunitySugges
   const suggestions: OpportunitySuggestion[] = [];
   const push = (s: OpportunitySuggestion) => { if (!used.has(`${s.origin.kind}:${s.origin.refId ?? ""}`)) suggestions.push(s); };
 
-  for (const item of plan.swot.filter(i => i.quadrant === "O")) push({ title: item.text.slice(0, 120), description: "Oportunidade externa registrada na SWOT.", impact: item.weight + 2, effort: 3, origin: { kind: "swot", refId: item.id, label: "Oportunidade (SWOT)" } });
+  for (const item of plan.swot.filter(i => i.quadrant === "O")) push({ title: item.text.slice(0, 120), description: "Oportunidade externa registrada na SWOT.", impact: item.weight + 2, effort: 3, origin: { kind: "swot", refId: item.id, label: "Oportunidade" } });
   for (const item of plan.offerings) {
     const quadrant = bcgQuadrant(item, plan.bcgGrowthThreshold);
-    if (quadrant === "estrela" || quadrant === "interrogacao") push({ title: `${quadrant === "estrela" ? "Acelerar" : "Testar ganho de participação de"} ${item.name}`, description: `${BCG_LABELS[quadrant].label} na BCG: ${BCG_LABELS[quadrant].action}`, impact: quadrant === "estrela" ? 5 : 4, effort: quadrant === "estrela" ? 3 : 4, origin: { kind: "bcg", refId: item.id, label: `BCG · ${BCG_LABELS[quadrant].label}` } });
+    if (quadrant === "estrela" || quadrant === "interrogacao") push({ title: `${quadrant === "estrela" ? "Acelerar" : "Testar ganho de participação de"} ${item.name}`, description: `${BCG_LABELS[quadrant].label} na BCG: ${BCG_LABELS[quadrant].action}`, impact: quadrant === "estrela" ? 5 : 4, effort: quadrant === "estrela" ? 3 : 4, origin: { kind: "bcg", refId: item.id, label: BCG_LABELS[quadrant].label } });
     const ge = geEvaluation(item);
-    if (ge.strategy === "investir") push({ title: `Investir em ${item.name}`, description: `GE-McKinsey: ${GE_LABELS.investir.action}`, impact: 5, effort: 4, origin: { kind: "ge", refId: item.id, label: "GE · Investir e crescer" } });
+    if (ge.strategy === "investir") push({ title: `Investir em ${item.name}`, description: `GE-McKinsey: ${GE_LABELS.investir.action}`, impact: 5, effort: 4, origin: { kind: "ge", refId: item.id, label: GE_LABELS.investir.label } });
   }
   for (const move of plan.ansoff) {
     const strategy = ansoffStrategy(move);
-    push({ title: move.title, description: `${ANSOFF_LABELS[strategy].label} (${ANSOFF_LABELS[strategy].risk.toLowerCase()}).`, impact: 4, effort: ANSOFF_LABELS[strategy].riskLevel + 1, origin: { kind: "ansoff", refId: move.id, label: `Ansoff · ${ANSOFF_LABELS[strategy].label}` } });
+    push({ title: move.title, description: `${ANSOFF_LABELS[strategy].label} (${ANSOFF_LABELS[strategy].risk.toLowerCase()}).`, impact: 4, effort: ANSOFF_LABELS[strategy].riskLevel + 1, origin: { kind: "ansoff", refId: move.id, label: ANSOFF_LABELS[strategy].label } });
   }
   const rfm = computeRfm(plan.rfmCustomers);
   for (const segment of rfm.segments) {
-    if (["em_risco", "nao_perder", "campeoes", "potenciais"].includes(segment.id) && segment.count > 0) push({ title: `${segment.label}: ${segment.action.split(".")[0].toLowerCase()}`, description: `${segment.count} cliente(s), ${(segment.revenueShare * 100).toFixed(0)}% da receita analisada.`, impact: segment.revenueShare >= 0.2 ? 5 : 3, effort: 2, origin: { kind: "rfm", refId: segment.id, label: `RFM · ${segment.label}` } });
+    if (["em_risco", "nao_perder", "campeoes", "potenciais"].includes(segment.id) && segment.count > 0) push({ title: `${segment.label}: ${segment.action.split(".")[0].toLowerCase()}`, description: `${segment.count} cliente(s), ${(segment.revenueShare * 100).toFixed(0)}% da receita analisada.`, impact: segment.revenueShare >= 0.2 ? 5 : 3, effort: 2, origin: { kind: "rfm", refId: segment.id, label: segment.label } });
   }
   for (const diagram of plan.ishikawa) {
     const problem = plan.problems.find(p => p.id === diagram.problemId);
-    for (const cause of diagram.causes.filter(c => c.isRoot)) push({ title: `Resolver causa: ${cause.text.slice(0, 100)}`, description: `Causa-raiz de “${problem?.title ?? "problema"}”.`, impact: problem ? Math.min(5, Math.max(3, problem.g)) : 4, effort: 3, origin: { kind: "ishikawa", refId: cause.id, label: `Ishikawa · ${problem?.title ?? ""}` } });
+    for (const cause of diagram.causes.filter(c => c.isRoot)) push({ title: `Resolver causa: ${cause.text.slice(0, 100)}`, description: `Causa-raiz de “${problem?.title ?? "problema"}”.`, impact: problem ? Math.min(5, Math.max(3, problem.g)) : 4, effort: 3, origin: { kind: "ishikawa", refId: cause.id, label: `Causa-raiz de: ${(problem?.title ?? "").slice(0, 60)}` } });
   }
   return suggestions;
 }
 
 /* Iniciativas, ações e riscos ------------------------------------- */
+
+/**
+ * Urgência sugerida para uma iniciativa nascida de uma oportunidade: quando a origem é uma
+ * causa-raiz do Ishikawa, herda a urgência (U) do problema na GUT; nos demais casos, 3.
+ */
+export function inheritedUrgency(plan: PlanData, opportunity: Pick<Opportunity, "origin">) {
+  if (opportunity.origin.kind !== "ishikawa") return 3;
+  const diagram = plan.ishikawa.find(d => d.causes.some(c => c.id === opportunity.origin.refId));
+  return plan.problems.find(p => p.id === diagram?.problemId)?.u ?? 3;
+}
 
 /** Prioridade = impacto × urgência × facilidade (6 − esforço). Escala de 1 a 125. */
 export function initiativePriority(item: Pick<Initiative, "impact" | "urgency" | "effort">) {

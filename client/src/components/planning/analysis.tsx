@@ -220,7 +220,7 @@ export function BcgTab(props: TabProps) {
                   <g key={offering.id}>
                     <title>{`${offering.name} — ${BCG_LABELS[q].label}\nCrescimento ${offering.marketGrowth}% · participação ${offering.relativeShare}× · receita ${formatBRL(offering.revenue)}`}</title>
                     <circle cx={x(offering.relativeShare)} cy={y(offering.marketGrowth)} r={r(offering.revenue)} fill={BCG_TONE[q]} fillOpacity={0.85} stroke="#fff" strokeWidth={2} />
-                    <text x={x(offering.relativeShare)} y={y(offering.marketGrowth) - r(offering.revenue) - 5} textAnchor="middle" fontSize={11} fontWeight={600} fill="#2a2622">{offering.name.slice(0, 24)}</text>
+                    <text x={x(offering.relativeShare)} y={y(offering.marketGrowth) - r(offering.revenue) - 5} textAnchor="middle" fontSize={11} fontWeight={600} fill="#2a2622">{offering.name.length > 30 ? `${offering.name.slice(0, 29)}…` : offering.name}</text>
                   </g>
                 );
               })}

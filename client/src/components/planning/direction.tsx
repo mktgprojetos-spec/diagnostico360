@@ -1,7 +1,7 @@
 import {
   OBJECTIVE_PERSPECTIVES, OPPORTUNITY_QUADRANTS, SERVICE_MENU, actionSpan, approveInitiative, collectOpportunitySuggestions, formatBRL, initiativePriority,
-  newId, opportunityQuadrant, rankInitiatives, riskLevel, roadmapMonths, unapproveInitiative,
-  type Action, type DiagnosticInput, type Initiative, type Opportunity, type OpportunityQuadrant,
+  inheritedUrgency, newId, opportunityQuadrant, rankInitiatives, riskLevel, roadmapMonths, unapproveInitiative,
+  type Action, type DiagnosticInput, type Initiative, type Opportunity, type OpportunityQuadrant, type PlanData,
 } from "@shared/planning";
 import { ArrowRight, Check, Plus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -82,8 +82,8 @@ export function ObjectivesTab({ data, update, readOnly, diagnostic }: TabProps &
 
 /* Mapa de oportunidades --------------------------------------------- */
 
-function initiativeFromOpportunity(opportunity: Opportunity): Initiative {
-  return { id: newId(), title: opportunity.title, description: opportunity.description, objectiveId: "", impact: opportunity.impact, urgency: 3, effort: opportunity.effort, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "oportunidade", refId: opportunity.id, label: opportunity.origin.label ?? undefined } };
+function initiativeFromOpportunity(plan: PlanData, opportunity: Opportunity): Initiative {
+  return { id: newId(), title: opportunity.title, description: opportunity.description, objectiveId: "", impact: opportunity.impact, urgency: inheritedUrgency(plan, opportunity), effort: opportunity.effort, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "oportunidade", refId: opportunity.id, label: opportunity.origin.label ?? undefined } };
 }
 
 export function OpportunitiesTab({ data, update, readOnly }: TabProps) {
@@ -122,7 +122,7 @@ export function OpportunitiesTab({ data, update, readOnly }: TabProps) {
                       <span className="flex items-center gap-1.5 text-[#6b625c]">Esforço <ScorePicker value={o.effort} onChange={effort => update(patchItem("opportunities", o.id, { effort }))} readOnly={readOnly} /></span>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><OriginBadge origin={o.origin} />
-                      {!readOnly && (promoted.has(o.id) ? <Pill tone="good">Virou iniciativa</Pill> : <GhostButton onClick={() => { update(d => ({ ...d, initiatives: [...d.initiatives, initiativeFromOpportunity(o)] })); toast.success("Iniciativa criada. Ligue-a a um objetivo na aba Iniciativas."); }}>Iniciativa <ArrowRight className="h-3 w-3" /></GhostButton>)}
+                      {!readOnly && (promoted.has(o.id) ? <Pill tone="good">Virou iniciativa</Pill> : <GhostButton onClick={() => { update(d => ({ ...d, initiatives: [...d.initiatives, initiativeFromOpportunity(d, o)] })); toast.success("Iniciativa criada. Ligue-a a um objetivo na aba Iniciativas."); }}>Iniciativa <ArrowRight className="h-3 w-3" /></GhostButton>)}
                     </div>
                   </div>
                 ))}
