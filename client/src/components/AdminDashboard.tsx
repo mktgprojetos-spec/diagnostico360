@@ -47,7 +47,6 @@ export function AdminDashboard({ rows: allRows }: { rows: Row[] }) {
     const count = paid.filter(row => { const d = new Date(row.paidAt ?? row.updatedAt); return `${d.getFullYear()}-${d.getMonth()}` === key; }).length;
     return { label: date.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), count };
   });
-  const maxMonth = Math.max(1, ...months.map(month => month.count));
 
   const funnel = [
     { label: "Iniciados", value: rows.length },
@@ -68,11 +67,7 @@ export function AdminDashboard({ rows: allRows }: { rows: Row[] }) {
     <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
       <div className="rounded-[1.5rem] border border-[#2a2622]/10 bg-white p-6">
         <div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-[0.17em] text-[#776e68]">Diagnósticos pagos por mês</p><FileText className="h-4 w-4 text-[#a65e3f]" /></div>
-        <div className="mt-6 flex h-52 items-end gap-3">{months.map(month => <div key={month.label} className="flex flex-1 flex-col items-center gap-2">
-          <span className="text-xs font-semibold text-[#2a2622]">{month.count || ""}</span>
-          <div className="w-full rounded-t-lg bg-[#a65e3f]/85" style={{ height: `${Math.max(month.count ? 8 : 2, (month.count / maxMonth) * 160)}px`, opacity: month.count ? 1 : 0.25 }} />
-          <span className="text-xs capitalize text-[#776e68]">{month.label}</span>
-        </div>)}</div>
+        <PieChart slices={months.map(month => ({ label: month.label, value: month.count }))} />
       </div>
       <div className="rounded-[1.5rem] border border-[#2a2622]/10 bg-white p-6">
         <p className="text-xs font-bold uppercase tracking-[0.17em] text-[#776e68]">Funil</p>
@@ -91,5 +86,30 @@ function Card({ icon, label, value, hint, alert }: { icon: React.ReactNode; labe
     <div className="flex items-center justify-between"><p className="text-xs font-bold uppercase tracking-[0.17em] text-[#776e68]">{label}</p><span className={alert ? "text-red-700" : "text-[#a65e3f]"}>{alert ? <AlertTriangle className="h-5 w-5" /> : icon}</span></div>
     <p className="mt-4 font-serif text-4xl text-[#2a2622]">{value}</p>
     <p className={`mt-2 text-xs ${alert ? "font-semibold text-red-700" : "text-[#776e68]"}`}>{hint}</p>
+  </div>;
+}
+
+const PIE_COLORS = ["#5c2f1f", "#86472f", "#a65e3f", "#c47e5c", "#dba487", "#eccab5"];
+
+/** Pizza dos diagnósticos pagos por mês (últimos 6 meses). */
+function PieChart({ slices }: { slices: { label: string; value: number }[] }) {
+  const total = slices.reduce((sum, slice) => sum + slice.value, 0);
+  const r = 80, c = 90;
+  let angle = -Math.PI / 2;
+  const arcs = slices.map((slice, index) => {
+    const share = total ? slice.value / total : 0;
+    const start = angle; angle += share * 2 * Math.PI;
+    const large = share > 0.5 ? 1 : 0;
+    const p = (a: number) => `${c + r * Math.cos(a)} ${c + r * Math.sin(a)}`;
+    return { ...slice, color: PIE_COLORS[index % PIE_COLORS.length], share, d: `M ${c} ${c} L ${p(start)} A ${r} ${r} 0 ${large} 1 ${p(angle)} Z` };
+  });
+  return <div className="mt-6 flex flex-col items-center gap-6 sm:flex-row">
+    <svg viewBox="0 0 180 180" className="h-48 w-48 shrink-0" role="img" aria-label="Diagnósticos pagos por mês">
+      {total === 0 ? <circle cx={c} cy={c} r={r} fill="#eadfd6" /> : arcs.filter(arc => arc.value > 0).map(arc => arc.share >= 0.9999
+        ? <circle key={arc.label} cx={c} cy={c} r={r} fill={arc.color}><title>{`${arc.label}: ${arc.value}`}</title></circle>
+        : <path key={arc.label} d={arc.d} fill={arc.color} stroke="#fff" strokeWidth={1.5}><title>{`${arc.label}: ${arc.value}`}</title></path>)}
+      {total === 0 && <text x={c} y={c + 4} textAnchor="middle" className="fill-[#776e68] text-[11px]">sem dados</text>}
+    </svg>
+    <ul className="w-full space-y-2 text-sm">{arcs.map(arc => <li key={arc.label} className="flex items-center justify-between gap-3"><span className="flex items-center gap-2 capitalize"><span className="h-3 w-3 rounded-sm" style={{ background: arc.color, opacity: arc.value ? 1 : 0.35 }} />{arc.label}</span><span className="font-semibold text-[#2a2622]">{arc.value}{total ? <span className="ml-1 font-normal text-[#776e68]">({Math.round(arc.share * 100)}%)</span> : null}</span></li>)}</ul>
   </div>;
 }
