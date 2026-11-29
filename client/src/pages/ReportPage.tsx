@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, CircleAlert, Printer, Target } from "lucide-react";
-import { Redirect, useLocation } from "wouter";
+import { Redirect, useLocation, useSearch } from "wouter";
+import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { ReviewPending } from "@/components/ReviewPending";
 
@@ -101,16 +102,28 @@ function getThirtyDayMoves(priorities: Priority[]) {
 export default function ReportPage({ params }: { params: { id: string } }) {
   const [, setLocation] = useLocation();
   const id = Number(params.id);
-  const statusQuery = trpc.assessment.paymentStatus.useQuery({ id }, { retry: false });
+  const preview = new URLSearchParams(useSearch()).get("revisao") === "1";
+  const statusQuery = trpc.assessment.paymentStatus.useQuery({ id }, { retry: false, enabled: !preview });
   const approved = statusQuery.data?.paymentStatus === "paid" && statusQuery.data?.status === "approved";
-  const query = trpc.assessment.result.useQuery({ id }, { retry: false, enabled: approved });
-  if (statusQuery.isLoading) return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] text-sm text-[#776e68]">Preparando relatório…</div>;
-  if (statusQuery.data?.paymentStatus !== "paid") return <Redirect to={`/resultado/${id}`} />;
-  if (!approved) return <ReviewPending assessmentId={id} paidAt={statusQuery.data?.paidAt} />;
-  if (query.isLoading) return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] text-sm text-[#776e68]">Preparando relatório…</div>;
-  if (query.isError || !query.data) return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6">Relatório indisponível.</div>;
+  const query = trpc.assessment.result.useQuery({ id }, { retry: false, enabled: !preview && approved });
+  const previewQuery = trpc.admin.detail.useQuery({ assessmentId: id }, { retry: false, enabled: preview });
+  const approve = trpc.admin.approve.useMutation({ onSuccess: result => { previewQuery.refetch(); if (!result.approved) return; if (result.emailSent) toast.success(`Relatório liberado. E-mail enviado para ${result.emailTo}.`); else toast.warning(result.emailTo ? `Relatório liberado, mas o e-mail para ${result.emailTo} não foi enviado. Avise pelo WhatsApp no painel.${result.emailError ? ` Motivo: ${result.emailError}` : ""}` : "Relatório liberado. Cliente sem e-mail cadastrado: avise pelo WhatsApp no painel.", { duration: 15000 }); }, onError: error => toast.error(error.message) });
+  const loading = <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] text-sm text-[#776e68]">Preparando relatório…</div>;
+  let data: NonNullable<typeof query.data> | null = null;
+  if (preview) {
+    if (previewQuery.isLoading) return loading;
+    if (previewQuery.isError || !previewQuery.data) return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6 text-center">Pré-visualização indisponível. Entre com a conta administradora e tente de novo.</div>;
+    data = { result: previewQuery.data.result, assessment: previewQuery.data.assessment, answers: previewQuery.data.answers, companyName: previewQuery.data.company?.name ?? null };
+  } else {
+    if (statusQuery.isLoading) return loading;
+    if (statusQuery.data?.paymentStatus !== "paid") return <Redirect to={`/resultado/${id}`} />;
+    if (!approved) return <ReviewPending assessmentId={id} paidAt={statusQuery.data?.paidAt} />;
+    if (query.isLoading) return loading;
+    if (query.isError || !query.data) return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6">Relatório indisponível.</div>;
+    data = query.data;
+  }
 
-  const { result, assessment, companyName } = query.data;
+  const { result, assessment, companyName } = data;
   const dimensions = result.dimensions as Dimension[];
   const priorities = result.priorities as Priority[];
   const summary = getExecutiveSummary(result.overallScore, result.confidenceLabel, priorities, result.dimensions);
@@ -120,6 +133,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const whatsappUrl = "https://wa.me/5514996755751?text=Ol%C3%A1%2C%20Taynara!%20Quero%20agendar%20meu%20planejamento%20estrat%C3%A9gico%20a%20partir%20do%20meu%20Diagnóstico%20360.";
 
   return <div className="min-h-screen bg-[#eeeae5] text-[#2a2622]">
+    {preview && <div className="print:hidden sticky top-0 z-20 border-b border-[#a65e3f]/20 bg-[#2a2622] px-5 py-3 text-white"><div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Pré-visualização para aprovação</p><p className="text-sm text-white/80">{assessment.status === "approved" ? "Este relatório já está liberado para o cliente." : "O cliente ainda não vê este relatório. Revise e aprove para liberar."}</p></div>{assessment.status !== "approved" && assessment.status !== "draft" && <Button size="sm" disabled={approve.isPending} onClick={() => approve.mutate({ assessmentId: id, status: "approved", note: "Aprovado na pré-visualização." })} className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]">{approve.isPending ? "Liberando…" : "Aprovar e liberar"}</Button>}</div></div>}
     <div className="print:hidden mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-5 py-5">
       <div className="flex flex-wrap gap-2">
         <a href={`mailto:taynaracampos@hotmail.com?subject=${encodeURIComponent("Solicitação de correção | Diagnóstico Estratégico 360º")}&body=${encodeURIComponent(`Olá, Taynara.\n\nGostaria de solicitar uma correção na avaliação #${id}.\n\nMotivo:\n`)}`} className="rounded-full border border-[#a65e3f] px-4 py-2 text-sm font-semibold text-[#a65e3f]">Solicitar correção</a>

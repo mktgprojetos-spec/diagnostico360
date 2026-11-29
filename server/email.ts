@@ -107,18 +107,36 @@ export function sendReportReleasedEmail(input: { to: string; responsibleName?: s
   return sendEmail(input.to, subject, html, text);
 }
 
-/** Aviso interno para a responsável quando um pagamento é confirmado. */
-export function sendPaymentReceivedOwnerEmail(input: { companyName?: string | null; baseUrl: string }) {
+/** Aviso interno para a responsável quando um pagamento (ou cupom) é confirmado. */
+export function sendPaymentReceivedOwnerEmail(input: {
+  assessmentId?: number;
+  companyName?: string | null;
+  responsibleName?: string | null;
+  sector?: string | null;
+  paymentId?: string | null;
+  baseUrl: string;
+}) {
   if (!env.ownerEmail) {
     console.warn("[Email] OWNER_NOTIFICATION_EMAIL não configurado; aviso interno não enviado.");
     return Promise.resolve(false);
   }
   const deadline = new Date(Date.now() + REVIEW_SLA_HOURS * 3600000).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  const who = input.companyName?.trim() || "novo cliente";
-  const subject = `Pagamento confirmado (${who}): aprovar até ${deadline}`;
-  const html = layout(`Diagnóstico de ${who} aguardando sua aprovação`, `
-<p>O pagamento foi confirmado e o cliente está vendo a tela de revisão final.</p>
-<p><strong>Prazo prometido para liberação: ${deadline}</strong> (${REVIEW_SLA_HOURS}h após o pagamento).</p>`, input.baseUrl ? { label: "Abrir painel administrativo", url: `${input.baseUrl}/admin` } : undefined);
-  const text = `Pagamento confirmado do diagnóstico de ${who}. Aprovar até ${deadline}. Painel: ${input.baseUrl}/admin`;
+  // Título fixo para deixar clara a origem; o prazo evita que o Gmail agrupe clientes diferentes na mesma conversa.
+  const subject = `Relatório Diagnóstico para aprovação · aprovar até ${deadline}`;
+  const origin = input.paymentId?.startsWith("cupom:") ? `Cupom ${input.paymentId.slice(6)}` : "Pagamento confirmado pelo Mercado Pago";
+  const rows: [string, string][] = [
+    ["Empresa (como o cliente digitou)", input.companyName?.trim() || "não informado"],
+    ["Responsável", input.responsibleName?.trim() || "não informado"],
+    ["Setor", input.sector?.trim() || "não informado"],
+    ["Liberação", origin],
+    ["Prazo para aprovar", `${deadline} (${REVIEW_SLA_HOURS}h)`],
+  ];
+  const table = `<table style="width:100%;border-collapse:collapse;margin:8px 0 4px">${rows.map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#776e68;font-size:14px;vertical-align:top;white-space:nowrap">${escape(k)}</td><td style="padding:6px 0;font-size:14px;font-weight:600">${escape(v)}</td></tr>`).join("")}</table>`;
+  const reviewUrl = input.baseUrl && input.assessmentId ? `${input.baseUrl}/relatorio/${input.assessmentId}?revisao=1` : input.baseUrl ? `${input.baseUrl}/admin` : "";
+  const html = layout("Relatório Diagnóstico para aprovação", `
+<p>Um novo diagnóstico está pronto para sua análise. O cliente está vendo a tela de revisão final até você aprovar.</p>
+${table}
+${input.baseUrl ? `<p style="font-size:13px;color:#776e68">Também disponível no <a href="${input.baseUrl}/admin" style="color:#a65e3f">painel administrativo</a>.</p>` : ""}`, reviewUrl ? { label: "Abrir relatório para análise", url: reviewUrl } : undefined);
+  const text = `Relatório Diagnóstico para aprovação\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nAbrir relatório: ${reviewUrl}`;
   return sendEmail(env.ownerEmail, subject, html, text);
 }

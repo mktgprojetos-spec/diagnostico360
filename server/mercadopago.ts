@@ -38,7 +38,7 @@ export async function markAssessmentPaid(assessmentId: number, paymentId: string
   if (!firstConfirmation) return;
   const assessment = await getAssessmentById(assessmentId);
   const company = assessment ? await getCompanyById(assessment.companyId) : null;
-  await sendPaymentReceivedOwnerEmail({ companyName: company?.name, baseUrl: appUrl() });
+  await sendPaymentReceivedOwnerEmail({ assessmentId, companyName: company?.name, responsibleName: company?.responsibleName, sector: company?.sector, paymentId, baseUrl: appUrl() });
 }
 
 export async function createAssessmentCheckout(req: Request, user: { id: number; name?: string | null; email?: string | null }, assessmentId: number, priceInCents: number = PRICE_IN_CENTS) {
