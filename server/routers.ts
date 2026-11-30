@@ -17,7 +17,7 @@ import { startEmailAccess } from "./emailAccess";
 import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
 import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations } from "@shared/planning";
-import { isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
+import { clarityBookingUrl, recordBooking, getPlanByAssessment, isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
 
 const companyInput = z.object({
   name: z.string().min(2).max(180),
@@ -311,7 +311,7 @@ export const appRouter = router({
       const plan = await requirePlan(input.planId);
       const { assessment, result, company } = await loadDiagnostic(plan.assessmentId);
       const [sources, usage] = await Promise.all([listSources(plan.id), aiUsage(plan.id)]);
-      return { clientEnabled: planningClientEnabled(), isTest: await isTestPlan(plan), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
+      return { clientEnabled: planningClientEnabled(), bookingConfigured: Boolean(clarityBookingUrl()), isTest: await isTestPlan(plan), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
     }),
     source: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceId: z.number().int().positive() })).query(async ({ input }) => {
       const source = (await listSources(input.planId)).find(item => item.id === input.sourceId);
@@ -365,6 +365,29 @@ export const appRouter = router({
       if (plan.stage !== "contratacao") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conclua a sessão de clareza antes de liberar." });
       await markPlanPaid(plan.id, input.period, "teste-admin", 0);
       return { ok: true as const };
+    }),
+    /** Cliente: agendamento da sessão de clareza depois do relatório liberado (administradoras veem em modo teste). */
+    booking: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive().optional() }).optional()).query(async ({ ctx, input }) => {
+      if (!planningClientEnabled() && ctx.user.role !== "admin") return null;
+      const url = clarityBookingUrl();
+      if (!url) return null;
+      const assessment = input?.assessmentId
+        ? await getAssessmentForUser(input.assessmentId, ctx.user.id)
+        : (await getAssessmentsForUser(ctx.user.id)).filter(item => item.status === "approved").sort((a, b) => b.id - a.id)[0];
+      if (!assessment || assessment.status !== "approved") return null;
+      const plan = await getPlanByAssessment(assessment.id);
+      if (plan && plan.stage !== "sessao") return null;
+      return { assessmentId: assessment.id, url, scheduledFor: plan?.sessionScheduledFor ?? null };
+    }),
+    confirmBooking: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), scheduledFor: z.string().datetime({ offset: true }) })).mutation(async ({ ctx, input }) => {
+      if (!planningClientEnabled() && ctx.user.role !== "admin") throw new TRPCError({ code: "NOT_FOUND", message: "Diagnóstico não encontrado." });
+      const assessment = await getAssessmentForUser(input.assessmentId, ctx.user.id);
+      if (!assessment || assessment.status !== "approved") throw new TRPCError({ code: "NOT_FOUND", message: "Diagnóstico não encontrado." });
+      const when = new Date(input.scheduledFor);
+      const now = Date.now();
+      if (when.getTime() < now - 60 * 60 * 1000 || when.getTime() > now + 180 * 86400000) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a data e o horário que você escolheu na agenda." });
+      const planId = await recordBooking(assessment.id, when);
+      return { planId, scheduledFor: when };
     }),
     /** Cliente: escolha do prazo depois da sessão de clareza. */
     offer: protectedProcedure.query(async ({ ctx }) => {

@@ -10,9 +10,17 @@ vi.mock("./planning", async importOriginal => {
     loadDiagnostic: vi.fn(async () => ({ result: { dimensions: [] }, company: { name: "Teste", sector: "x" } })),
     setPlanStatus: vi.fn(async () => undefined),
     isTestPlan: vi.fn(async () => false),
+    getPlanByAssessment: vi.fn(async () => undefined),
+    recordBooking: vi.fn(async () => 7),
     markPlanPaid: vi.fn(async () => true),
     listOffersForUser: vi.fn(async () => [{ id: 7, assessmentId: 3, data: JSON.stringify({ objectives: [{ id: "o", title: "Crescer" }] }), sessionValidatedAt: new Date() }]),
   };
+});
+
+vi.mock("./db", async importOriginal => {
+  const actual = await importOriginal<typeof import("./db")>();
+  const approved = { id: 3, userId: 42, status: "approved" };
+  return { ...actual, getAssessmentForUser: vi.fn(async (id: number, userId: number) => (id === 3 && userId === 42 ? approved : undefined)), getAssessmentsForUser: vi.fn(async (userId: number) => (userId === 42 ? [approved] : [])) };
 });
 
 import { appRouter } from "./routers";
@@ -23,7 +31,7 @@ function ctx(role: "user" | "admin", id = 42): TrpcContext {
 }
 
 describe("Produto 2 em modo teste (somente admin)", () => {
-  afterEach(() => { delete process.env.PLANNING_CLIENT_ENABLED; });
+  afterEach(() => { delete process.env.PLANNING_CLIENT_ENABLED; delete process.env.CLARITY_BOOKING_URL; });
 
   it("cliente não vê o plano nem o cartão enquanto o modo teste estiver ativo", async () => {
     const caller = appRouter.createCaller(ctx("user"));
@@ -61,5 +69,22 @@ describe("Produto 2 em modo teste (somente admin)", () => {
     process.env.PLANNING_CLIENT_ENABLED = "true";
     const caller = appRouter.createCaller(ctx("admin", 1));
     await expect(caller.planning.publish({ planId: 7, published: true })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("agendamento: só com link válido do Google Agenda, só para o dono e fora do modo teste", async () => {
+    const caller = appRouter.createCaller(ctx("user"));
+    process.env.PLANNING_CLIENT_ENABLED = "true";
+    await expect(caller.planning.booking()).resolves.toBeNull(); // sem link configurado
+    process.env.CLARITY_BOOKING_URL = "https://evil.example.com/agenda";
+    await expect(caller.planning.booking()).resolves.toBeNull();
+    process.env.CLARITY_BOOKING_URL = "https://calendar.app.google/abc123";
+    await expect(caller.planning.booking()).resolves.toMatchObject({ assessmentId: 3, url: "https://calendar.app.google/abc123", scheduledFor: null });
+    await expect(appRouter.createCaller(ctx("user", 99)).planning.booking({ assessmentId: 3 })).resolves.toBeNull();
+    const when = new Date(Date.now() + 3 * 86400000).toISOString();
+    await expect(caller.planning.confirmBooking({ assessmentId: 3, scheduledFor: when })).resolves.toMatchObject({ planId: 7 });
+    await expect(caller.planning.confirmBooking({ assessmentId: 3, scheduledFor: "2020-01-01T10:00:00.000Z" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    delete process.env.PLANNING_CLIENT_ENABLED;
+    await expect(caller.planning.booking()).resolves.toBeNull();
+    await expect(appRouter.createCaller(ctx("admin", 42)).planning.booking()).resolves.toMatchObject({ assessmentId: 3 });
   });
 });

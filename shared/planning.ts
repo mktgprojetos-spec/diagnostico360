@@ -776,6 +776,22 @@ export function roadmapMonths(startDate: string, horizonMonths: number) {
   });
 }
 
+/** Último dia do horizonte do plano (início + meses − 1 dia), em AAAA-MM-DD. */
+export function planEndDate(context: Pick<PlanData["context"], "startDate" | "horizonMonths">) {
+  if (!context.startDate) return "";
+  const start = new Date(`${context.startDate}T00:00:00Z`);
+  const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + context.horizonMonths, start.getUTCDate() - 1));
+  return end.toISOString().slice(0, 10);
+}
+
+/** Ações aprovadas que terminam (ou começam) depois do fim do prazo do plano. */
+export function actionsBeyondHorizon(plan: PlanData) {
+  const end = planEndDate(plan.context);
+  if (!end) return [];
+  const approved = new Set(plan.initiatives.filter(i => i.status === "aprovada").map(i => i.id));
+  return plan.actions.filter(a => approved.has(a.initiativeId) && ((a.end && a.end > end) || (a.start && a.start > end)));
+}
+
 /** Posição de uma ação no roadmap (índices de mês, inclusive), ou null sem datas. */
 export function actionSpan(action: Pick<Action, "start" | "end">, months: Array<{ key: string }>) {
   if (!action.start) return null;
@@ -814,6 +830,11 @@ export function planHealth(plan: PlanData, period?: PlanPeriod | null): PlanAler
   const approvedActions = plan.actions.filter(a => approved.some(i => i.id === a.initiativeId));
   const incomplete = approvedActions.filter(a => !a.who || !a.start || !a.end).length;
   if (incomplete) alerts.push({ level: "alto", text: `${incomplete} ação(ões) do 5W2H sem responsável ou prazo.`, tab: "acao" });
+  const beyond = actionsBeyondHorizon(plan);
+  if (beyond.length) {
+    const end = planEndDate(plan.context).split("-").reverse().join("/");
+    alerts.push({ level: "medio", text: `${beyond.length} ação(ões) terminam depois do fim do prazo do plano (${end}). Encurte as ações ou contrate um prazo maior.`, tab: "acao" });
+  }
   const highRisksNoMitigation = plan.risks.filter(r => riskLevel(r).level === "alto" && !r.mitigation).length;
   if (allowed("riscos") && highRisksNoMitigation) alerts.push({ level: "alto", text: `${highRisksNoMitigation} risco(s) alto(s) sem plano de mitigação.`, tab: "acao" });
   if (allowed("riscos") && approved.length && !plan.risks.length) alerts.push({ level: "medio", text: "Nenhum risco mapeado para as iniciativas aprovadas.", tab: "acao" });

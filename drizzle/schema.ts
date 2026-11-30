@@ -99,6 +99,9 @@ export const strategicPlans = mysqlTable("strategic_plans", {
   paymentId: varchar("paymentId", { length: 80 }),
   paidAt: timestamp("paidAt"),
   sessionValidatedAt: timestamp("sessionValidatedAt"),
+  /** Data e hora da sessão de clareza informadas pelo cliente após agendar no Google Agenda. */
+  sessionScheduledFor: timestamp("sessionScheduledFor"),
+  sessionBookedAt: timestamp("sessionBookedAt"),
   publishedAt: timestamp("publishedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

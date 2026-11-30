@@ -325,3 +325,27 @@ export async function markPlanPaid(planId: number, period: PlanPeriod, paymentId
 export async function listOffersForUser(userId: number) {
   return (await db()).select({ id: strategicPlans.id, assessmentId: strategicPlans.assessmentId, data: strategicPlans.data, sessionValidatedAt: strategicPlans.sessionValidatedAt }).from(strategicPlans).where(and(eq(strategicPlans.userId, userId), eq(strategicPlans.stage, "contratacao"), eq(strategicPlans.paymentStatus, "pending")));
 }
+
+/* Agendamento da sessão de clareza ---------------------------------- */
+
+const BOOKING_HOSTS = new Set(["calendar.app.google", "calendar.google.com", "calendly.com", "www.calendly.com"]);
+
+/** Link da página de agendamento do Google Agenda (secret CLARITY_BOOKING_URL). */
+export function clarityBookingUrl() {
+  const raw = process.env.CLARITY_BOOKING_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && BOOKING_HOSTS.has(url.hostname) ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cliente informa a data escolhida na agenda: cria o planejamento (etapa sessão) e registra o horário. */
+export async function recordBooking(assessmentId: number, scheduledFor: Date) {
+  const plan = await openOrCreatePlan(assessmentId);
+  if (plan.stage !== "sessao") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sessão de clareza deste diagnóstico já foi concluída." });
+  await (await db()).update(strategicPlans).set({ sessionScheduledFor: scheduledFor, sessionBookedAt: new Date() }).where(eq(strategicPlans.id, plan.id));
+  return plan.id;
+}

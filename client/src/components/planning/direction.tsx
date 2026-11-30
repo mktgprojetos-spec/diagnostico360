@@ -1,5 +1,5 @@
 import {
-  OBJECTIVE_PERSPECTIVES, OPPORTUNITY_QUADRANTS, PLAN_TIERS, SERVICE_MENU, tierAllows, actionSpan, approveInitiative, collectOpportunitySuggestions, formatBRL, initiativePriority,
+  OBJECTIVE_PERSPECTIVES, OPPORTUNITY_QUADRANTS, PLAN_TIERS, SERVICE_MENU, planEndDate, tierAllows, actionSpan, approveInitiative, collectOpportunitySuggestions, formatBRL, initiativePriority,
   inheritedUrgency, newId, opportunityQuadrant, rankInitiatives, riskLevel, roadmapMonths, unapproveInitiative,
   type Action, type DiagnosticInput, type Initiative, type Opportunity, type OpportunityQuadrant, type PlanData,
 } from "@shared/planning";
@@ -200,6 +200,7 @@ const ACTION_STATUS = [{ value: "nao_iniciada", label: "Não iniciada" }, { valu
 
 export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
   const risksIncluded = period === undefined || tierAllows(period, "riscos");
+  const planEnd = planEndDate(data.context);
   const approved = rankInitiatives(data.initiatives.filter(i => i.status === "aprovada"));
   const addAction = (initiative: Initiative) => update(d => ({ ...d, actions: [...d.actions, { id: newId(), initiativeId: initiative.id, what: "Nova etapa", why: "", where: "", who: "", start: "", end: "", how: "", howMuch: 0, resources: "", status: "nao_iniciada" }] }));
   const total = data.actions.filter(a => approved.some(i => i.id === a.initiativeId)).reduce((s, a) => s + a.howMuch, 0);
@@ -216,7 +217,7 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
                 <div key={initiative.id} className="rounded-2xl border border-[#2a2622]/10 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-serif text-xl">{initiative.title}</p><p className="text-xs text-[#776e68]">Objetivo: {objective?.title ?? "—"} · prioridade {initiativePriority(initiative)}{initiative.execution === "apoio" ? ` · apoio: ${SERVICE_MENU.find(s => s.id === initiative.serviceId)?.name ?? "a definir"}` : ""}</p></div>{!readOnly && <AddButton onClick={() => addAction(initiative)}>Etapa</AddButton>}</div>
                   <div className="mt-3 space-y-3">
-                    {actions.map(action => <ActionRow key={action.id} action={action} update={update} readOnly={readOnly} />)}
+                    {actions.map(action => <ActionRow key={action.id} action={action} update={update} readOnly={readOnly} planEnd={planEnd} />)}
                   </div>
                 </div>
               );
@@ -247,9 +248,10 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
   );
 }
 
-function ActionRow({ action, update, readOnly }: { action: Action; update: TabProps["update"]; readOnly?: boolean }) {
+function ActionRow({ action, update, readOnly, planEnd }: { action: Action; update: TabProps["update"]; readOnly?: boolean; planEnd?: string }) {
   const set = (patch: Partial<Action>) => update(patchItem("actions", action.id, patch));
-  const missing = !action.who || !action.start || !action.end;
+  const beyond = Boolean(planEnd && ((action.end && action.end > planEnd) || (action.start && action.start > planEnd)));
+  const missing = !action.who || !action.start || !action.end || beyond;
   return (
     <div className={`rounded-xl p-3 ${missing ? "bg-amber-50/60 ring-1 ring-amber-200" : "bg-[#faf8f5]"}`}>
       <div className="grid gap-2 md:grid-cols-[1.5fr_1fr_0.8fr_0.8fr_0.8fr_auto]">
@@ -266,6 +268,7 @@ function ActionRow({ action, update, readOnly }: { action: Action; update: TabPr
         <div><Label>Onde (where)</Label><TextField value={action.where} onChange={where => set({ where })} placeholder="Área, canal, unidade" readOnly={readOnly} /><div className="mt-2"><Label>Recursos</Label><TextField value={action.resources} onChange={resources => set({ resources })} readOnly={readOnly} /></div></div>
         <div><Label>Quanto (R$)</Label><NumberField value={action.howMuch} min={0} onChange={howMuch => set({ howMuch })} readOnly={readOnly} /></div>
       </div>
+      {beyond && <p className="mt-2 text-xs font-semibold text-amber-900">Esta ação vai além do fim do prazo do plano ({planEnd!.split("-").reverse().join("/")}). Encurte as datas ou contrate um prazo maior.</p>}
     </div>
   );
 }

@@ -106,7 +106,8 @@ export default function PlanningWorkspace() {
   const alerts = released ? planHealth(data, period) : [];
   const blocking = alerts.filter(a => a.level === "alto").length;
   const props = { data, update, period };
-  const navItems = NAV.map(group => ({ ...group, items: group.items.filter(item => released || PRE_CONTRACT_TABS.has(item.id)) })).filter(group => group.items.length);
+  const risksIncluded = tierAllows(period, "riscos");
+  const navItems = NAV.map(group => ({ ...group, items: group.items.filter(item => released || PRE_CONTRACT_TABS.has(item.id)).map(item => item.id === "acao" && !risksIncluded ? { ...item, label: "Plano 5W2H" } : item) })).filter(group => group.items.length);
   const isLocked = (item?: NavItem) => Boolean(released && item?.tool && !tierAllows(period, item.tool));
   const allItems = NAV.flatMap(group => group.items);
   const fallbackTab = released ? "painel" : plan.stage === "contratacao" ? "contratacao" : "sessao";
@@ -115,7 +116,7 @@ export default function PlanningWorkspace() {
 
   const content: Record<string, ReactNode> = {
     painel: <PlanDashboard data={data} diagnostic={diagnostic} onNavigate={go} period={period} />,
-    contratacao: <ContractTab data={data} update={update} plan={plan} sourcesCount={sources.length} isTest={isTest} clientEnabled={clientEnabled} saveState={saveState} refetch={() => query.refetch()} onNavigate={go} />,
+    contratacao: <ContractTab data={data} update={update} plan={plan} bookingConfigured={query.data.bookingConfigured} sourcesCount={sources.length} isTest={isTest} clientEnabled={clientEnabled} saveState={saveState} refetch={() => query.refetch()} onNavigate={go} />,
     diagnostico: <DiagnosticTab diagnostic={diagnostic} challenge={assessment.contextChallenge} expectation={assessment.contextExpectation} />,
     sessao: <SessionTab {...props} planId={planId} sources={sources} refetch={() => query.refetch()} />,
     objetivos: <ObjectivesTab {...props} diagnostic={diagnostic} />,

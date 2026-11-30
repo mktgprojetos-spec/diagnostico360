@@ -34,9 +34,9 @@ export function TierCards({ selected, onSelect, objectivesCount, disabled }: { s
   );
 }
 
-type PlanInfo = { id: number; stage: PlanStage; period: PlanPeriod | null; paymentStatus: "pending" | "paid"; paymentId: string | null; paidAt: Date | string | null; priceInCents: number | null; sessionValidatedAt: Date | string | null };
+type PlanInfo = { id: number; sessionScheduledFor?: Date | string | null; stage: PlanStage; period: PlanPeriod | null; paymentStatus: "pending" | "paid"; paymentId: string | null; paidAt: Date | string | null; priceInCents: number | null; sessionValidatedAt: Date | string | null };
 
-export function ContractTab({ data, update, plan, sourcesCount, isTest, clientEnabled, saveState, refetch, onNavigate }: { data: PlanData; update: Updater; plan: PlanInfo; sourcesCount: number; isTest: boolean; clientEnabled: boolean; saveState: string; refetch: () => void; onNavigate: (tab: string) => void }) {
+export function ContractTab({ data, update, plan, bookingConfigured, sourcesCount, isTest, clientEnabled, saveState, refetch, onNavigate }: { data: PlanData; update: Updater; plan: PlanInfo; bookingConfigured: boolean; sourcesCount: number; isTest: boolean; clientEnabled: boolean; saveState: string; refetch: () => void; onNavigate: (tab: string) => void }) {
   const [period, setPeriod] = useState<PlanPeriod | null>(plan.period);
   const [link, setLink] = useState<string | null>(null);
   const validate = trpc.planning.validateSession.useMutation({ onSuccess: () => { toast.success("Sessão concluída. Agora é a escolha do prazo e o pagamento."); refetch(); }, onError: e => toast.error(e.message) });
@@ -54,6 +54,13 @@ export function ContractTab({ data, update, plan, sourcesCount, isTest, clientEn
     const ready = checks.every(c => c.done);
     return (
       <Section eyebrow="Contratação · etapa 1 de 3" title="Concluir a sessão de clareza" description="O planejamento só é liberado depois da sessão de clareza: diagnóstico validado, objetivos alinhados e escolha do prazo com pagamento. Nesta fase ficam disponíveis apenas o diagnóstico, a sessão e o alinhamento de objetivos.">
+        <div className={`mb-4 rounded-2xl p-4 text-sm ${plan.sessionScheduledFor ? "bg-emerald-50 text-emerald-900" : "bg-[#faf8f5] text-[#4a433e]"}`}>
+          {plan.sessionScheduledFor
+            ? <>Sessão agendada pelo cliente para <strong>{new Date(plan.sessionScheduledFor).toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" })}</strong>. O evento e o link do Meet estão no seu Google Agenda.</>
+            : bookingConfigured
+              ? "O cliente ainda não informou um horário. Depois do relatório liberado, ele vê o botão para agendar na sua página do Google Agenda."
+              : <>A agenda ainda não está configurada: cadastre no Manus o secret <code className="rounded bg-white px-1">CLARITY_BOOKING_URL</code> com o link da sua página de agendamento do Google Agenda.</>}
+        </div>
         <ul className="space-y-2">
           {checks.map(check => (
             <li key={check.label} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2a2622]/10 p-3">

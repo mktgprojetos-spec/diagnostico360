@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   actionSpan, ansoffStrategy, approveInitiative, bcgQuadrant, collectOpportunitySuggestions, computeRfm, contentCoverage, emptyPlan,
-  PLAN_TIERS, geEvaluation, inheritedUrgency, initiativePriority, minimumTierFor, tierAllows, tierViolations, opportunityQuadrant, parsePlanData, parseRfmCsv, planHealth, planSummary, rankProblems, rfmSegmentFor,
+  PLAN_TIERS, actionsBeyondHorizon, planEndDate, geEvaluation, inheritedUrgency, initiativePriority, minimumTierFor, tierAllows, tierViolations, opportunityQuadrant, parsePlanData, parseRfmCsv, planHealth, planSummary, rankProblems, rfmSegmentFor,
   riskLevel, roadmapMonths, seedPlanFromDiagnostic, unapproveInitiative, type PlanData,
 } from "@shared/planning";
 import { calculateDiagnostic } from "./diagnostic";
@@ -230,5 +230,27 @@ describe("prazos contratáveis", () => {
     p.actions[0] = { ...p.actions[0], who: "Ana", start: "2026-12-01", end: "2027-01-31" };
     expect(planSummary(p, new Date("2026-11-29"), "trimestral").readiness).toBe(100);
     expect(planSummary(p, new Date("2026-11-29"), "semestral").readiness).toBe(85);
+  });
+});
+
+describe("fim do prazo do plano", () => {
+  it("calcula o último dia do horizonte", () => {
+    expect(planEndDate({ startDate: "2026-12-01", horizonMonths: 3 })).toBe("2027-02-28");
+    expect(planEndDate({ startDate: "2026-12-01", horizonMonths: 12 })).toBe("2027-11-30");
+    expect(planEndDate({ startDate: "", horizonMonths: 3 })).toBe("");
+  });
+
+  it("aponta ações aprovadas que passam do prazo", () => {
+    let p = emptyPlan();
+    p.context.startDate = "2026-12-01";
+    p.context.horizonMonths = 3;
+    p.objectives.push({ id: "o", title: "O", description: "", perspective: "clientes", dimensionIds: [], kpis: [] });
+    p.initiatives.push({ id: "i", title: "Plano mensal", description: "", objectiveId: "o", impact: 4, urgency: 3, effort: 3, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "manual" } });
+    p = approveInitiative(p, "i").plan;
+    p.actions[0] = { ...p.actions[0], who: "Ana", start: "2027-01-11", end: "2027-05-31" };
+    expect(actionsBeyondHorizon(p)).toHaveLength(1);
+    expect(planHealth(p, "trimestral").map(a => a.text).join(" ")).toContain("depois do fim do prazo do plano (28/02/2027)");
+    p.actions[0] = { ...p.actions[0], end: "2027-02-26" };
+    expect(actionsBeyondHorizon(p)).toHaveLength(0);
   });
 });
