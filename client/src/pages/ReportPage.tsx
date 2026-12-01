@@ -104,7 +104,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const whatsappUrl = "https://wa.me/5514996755751?text=Ol%C3%A1%2C%20Taynara!%20Quero%20agendar%20meu%20planejamento%20estrat%C3%A9gico%20a%20partir%20do%20meu%20Diagnóstico%20360.";
   const editing = { editable: preview, saving: saveEdits.isPending };
   const profile = getProfile(result.overallScore, dimensions);
-  const planningUrl = `https://wa.me/5514996755751?text=${encodeURIComponent("Olá, Taynara! Li o relatório do meu Diagnóstico 360º e quero transformar o diagnóstico em plano com o Planejamento Estratégico Inteligente.")}`;
+  const planningUrl = `https://wa.me/5514996755751?text=${encodeURIComponent("Olá, Taynara! Li o relatório do meu Diagnóstico 360º e quero agendar a sessão de clareza para transformar o diagnóstico em plano.")}`;
 
   const dimensionCard = (dimension: Dimension) => {
     const band = bandFor(dimension.score);
@@ -216,8 +216,8 @@ export default function ReportPage({ params }: { params: { id: string } }) {
       <section className="print:hidden my-10 overflow-hidden rounded-[2rem] bg-[#1f1b18] p-8 text-white sm:p-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Próximo passo</p>
         <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">Transforme este diagnóstico em um plano para o seu negócio</h2>
-        <p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">No Planejamento Estratégico Inteligente, validamos juntos as prioridades deste relatório na sessão de clareza e construímos objetivos, indicadores e um plano de ação possível para a sua realidade.</p>
-        <a href={planningUrl} target="_blank" rel="noreferrer" className="mt-7 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white transition hover:brightness-110">Quero transformar meu diagnóstico em plano <span aria-hidden>→</span></a>
+        <p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">O primeiro passo é uma sessão de clareza, sem custo para quem fez o diagnóstico. Nela, validamos juntos as prioridades deste relatório e definimos o prazo ideal do seu Planejamento Estratégico Inteligente: objetivos, indicadores e um plano de ação possível para a sua realidade.</p>
+        <a href={planningUrl} target="_blank" rel="noreferrer" className="mt-7 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white transition hover:brightness-110">Quero agendar minha sessão de clareza <span aria-hidden>→</span></a>
       </section>
       <section className="border-b border-[#2a2622]/10 py-10"><div className="flex gap-3"><CircleAlert className="mt-1 h-5 w-5 shrink-0 text-[#a65e3f]" /><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Lacunas e confiança</p><p className="mt-3 leading-7 text-[#776e68]">A confiança considera a quantidade e a consistência das respostas disponíveis. Informações não respondidas permanecem como lacunas e devem ser consideradas antes de decisões relevantes.</p>{result.gaps.length > 0 && <ul className="mt-4 space-y-2 text-sm text-[#776e68]">{result.gaps.map(gap => <li key={gap}>• {gap}</li>)}</ul>}</div></div></section>
 
