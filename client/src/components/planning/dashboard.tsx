@@ -15,7 +15,7 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#eadfd6]">Painel do planejamento</p>
             <h2 className="mt-2 font-serif text-3xl tracking-[-0.02em] sm:text-4xl">{summary.readiness}% pronto para execução</h2>
-            <p className="mt-2 max-w-lg text-sm leading-6 text-[#dfd5ce]">Mede se o plano tem objetivos com indicadores, iniciativas aprovadas, ações com responsável e prazo, e riscos mapeados. Não mede resultado: ele vem da execução.</p>
+            <p className="mt-2 max-w-lg text-sm leading-6 text-[#dfd5ce]">Mede se o plano tem metas com forma de medir, projetos aprovados, ações com responsável e prazo e, quando incluso, riscos mapeados. Não mede resultado: ele vem da execução.</p>
           </div>
           <div>
             <div className="h-2.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={summary.readiness} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-[#eadfd6]" style={{ width: `${summary.readiness}%` }} /></div>
@@ -25,8 +25,8 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Objetivos" value={data.objectives.length} hint={`${summary.kpis} indicador(es)`} />
-        <Stat label="Iniciativas aprovadas" value={summary.approvedInitiatives} hint={`${summary.proposedInitiatives} em avaliação`} />
+        <Stat label="Metas" value={data.objectives.length} hint={`${summary.kpis} forma(s) de medir`} />
+        <Stat label="Projetos prioritários" value={summary.approvedInitiatives} hint={`${summary.proposedInitiatives} em avaliação`} />
         <Stat label="Investimento estimado" value={formatBRL(summary.totalCost)} hint={`${summary.actionsReady}/${summary.actions} ações com responsável e prazo`} />
         {allowed("riscos") ? <Stat label="Riscos altos" value={summary.highRisks} hint={`${data.risks.length} risco(s) mapeado(s)`} /> : <Stat label="Ações no prazo" value={summary.next90.length} hint="começam nos próximos 90 dias" />}
       </div>
@@ -45,7 +45,7 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
       )}
       {showAlerts && !summary.health.length && <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900"><CircleCheck className="h-4 w-4" /> Plano completo: todos os objetivos têm indicadores, iniciativas e ações com responsável e prazo.</div>}
 
-      <Section eyebrow="Fio condutor" title="Objetivos → iniciativas → ações" description="Cada objetivo com suas metas e o que foi aprovado para alcançá-lo.">
+      <Section eyebrow="Do objetivo à ação" title="Metas → projetos → ações" description="Cada meta, como ela será medida e o que foi aprovado para alcançá-la.">
         {!summary.objectives.length ? <Empty>Nenhum objetivo definido ainda.</Empty> : (
           <div className="grid gap-3 md:grid-cols-2">
             {summary.objectives.map((objective, index) => (
@@ -53,9 +53,9 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">O{index + 1}</p>
                 <p className="mt-1 font-serif text-xl leading-tight">{objective.title}</p>
                 <ul className="mt-3 space-y-1">
-                  {objective.kpis.length ? objective.kpis.map(kpi => <li key={kpi.id} className="flex justify-between gap-3 text-sm"><span className="text-[#6b625c]">{kpi.name || "Indicador"}</span><span className="shrink-0 font-mono text-xs">{kpi.baseline || "?"} → <strong>{kpi.target || "?"}</strong>{kpi.unit ? ` ${kpi.unit}` : ""}{kpi.deadline ? ` · ${new Date(`${kpi.deadline}T00:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" })}` : ""}</span></li>) : <li className="text-xs text-amber-800">Sem indicador</li>}
+                  {objective.kpis.length ? objective.kpis.map(kpi => <li key={kpi.id} className="flex justify-between gap-3 text-sm"><span className="text-[#6b625c]">{kpi.name || "Indicador"}</span><span className="shrink-0 font-mono text-xs">{kpi.baseline || "?"} → <strong>{kpi.target || "?"}</strong>{kpi.unit ? ` ${kpi.unit}` : ""}{kpi.deadline ? ` · ${new Date(`${kpi.deadline}T00:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" })}` : ""}</span></li>) : <li className="text-xs text-amber-800">Sem forma de medir definida</li>}
                 </ul>
-                <div className="mt-3 flex flex-wrap gap-2 text-[11px]"><Pill>{objective.initiatives} iniciativa(s)</Pill><Pill>{objective.actions} ação(ões)</Pill><Pill>{formatBRL(objective.cost)}</Pill></div>
+                <div className="mt-3 flex flex-wrap gap-2 text-[11px]"><Pill>{objective.initiatives} projeto(s)</Pill><Pill>{objective.actions} ação(ões)</Pill><Pill>{formatBRL(objective.cost)}</Pill></div>
               </div>
             ))}
           </div>
@@ -63,7 +63,7 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
       </Section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Section eyebrow="Matriz GUT" title="Problemas mais críticos">
+        <Section eyebrow="Prioridade dos problemas · Matriz GUT" title="O que resolver primeiro">
           {!summary.topProblems.length ? <Empty>Sem problemas registrados.</Empty> : (
             <ul className="space-y-3">
               {summary.topProblems.map(problem => (
@@ -87,12 +87,12 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
       </div>
 
       {((allowed("bcg") && data.offerings.length > 0) || topSegment) && (
-        <Section eyebrow="Portfólio e clientes" title="Onde concentrar recursos">
+        <Section eyebrow="Produtos e clientes" title="Onde concentrar recursos">
           <div className="grid gap-3 md:grid-cols-2">
             {(allowed("bcg") ? data.offerings : []).map(offering => { const q = bcgQuadrant(offering, data.bcgGrowthThreshold); const ge = geEvaluation(offering); return (
-              <div key={offering.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#2a2622]/10 p-3 text-sm"><span className="font-semibold">{offering.name}</span><span className="flex flex-wrap justify-end gap-1"><Pill tone={q === "estrela" ? "accent" : "neutral"}>BCG · {BCG_LABELS[q].label}</Pill>{allowed("ge") && ge.strategy && <Pill>GE · {GE_LABELS[ge.strategy].label}</Pill>}</span></div>
+              <div key={offering.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#2a2622]/10 p-3 text-sm"><span className="font-semibold">{offering.name}</span><span className="flex flex-wrap justify-end gap-1"><Pill tone={q === "estrela" ? "accent" : "neutral"}>{BCG_LABELS[q].label}</Pill>{allowed("ge") && ge.strategy && <Pill>{GE_LABELS[ge.strategy].label}</Pill>}</span></div>
             ); })}
-            {topSegment && <div className="rounded-xl border border-[#2a2622]/10 p-3 text-sm md:col-span-2"><span className="font-semibold">RFM:</span> o segmento “{topSegment.label}” concentra {(topSegment.revenueShare * 100).toFixed(0)}% da receita analisada com {(topSegment.customerShare * 100).toFixed(0)}% dos clientes. {topSegment.action}</div>}
+            {topSegment && <div className="rounded-xl border border-[#2a2622]/10 p-3 text-sm md:col-span-2"><span className="font-semibold">Clientes que mais valem:</span> o segmento “{topSegment.label}” concentra {(topSegment.revenueShare * 100).toFixed(0)}% da receita analisada com {(topSegment.customerShare * 100).toFixed(0)}% dos clientes. {topSegment.action}</div>}
           </div>
         </Section>
       )}

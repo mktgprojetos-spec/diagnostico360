@@ -1,4 +1,4 @@
-import { ORIGIN_LABELS, type Origin, type PlanData, type PlanPeriod } from "@shared/planning";
+import { ORIGIN_LABELS, TOOL_GUIDE, type GuideKey, type Origin, type PlanData, type PlanPeriod } from "@shared/planning";
 import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -8,13 +8,18 @@ export type TabProps = { data: PlanData; update: Updater; readOnly?: boolean; pe
 
 export const ink = { text: "#2a2622", muted: "#776e68", accent: "#a65e3f", soft: "#f1e8e1", page: "#faf8f5" };
 
-export function Section({ eyebrow, title, description, actions, children }: { eyebrow?: string; title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+/** guide: usa o glossário — selo do método, nome simples e a pergunta que a ferramenta responde. */
+export function Section({ eyebrow, title, description, actions, children, guide }: { eyebrow?: string; title?: string; description?: ReactNode; actions?: ReactNode; children: ReactNode; guide?: GuideKey }) {
+  const info = guide ? TOOL_GUIDE[guide] : null;
+  eyebrow = eyebrow ?? info?.technical;
+  title = title ?? info?.name ?? "";
   return (
     <section className="rounded-[1.75rem] border border-[#2a2622]/10 bg-white p-5 sm:p-7">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div className="max-w-3xl">
           {eyebrow && <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#a65e3f]">{eyebrow}</p>}
           <h2 className="mt-1 font-serif text-2xl tracking-[-0.02em] sm:text-3xl">{title}</h2>
+          {info && <p className="mt-2 text-sm font-semibold leading-6 text-[#4a433e]">{info.question}</p>}
           {description && <div className="mt-2 text-sm leading-6 text-[#776e68]">{description}</div>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}

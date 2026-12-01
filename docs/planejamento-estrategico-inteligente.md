@@ -1,6 +1,6 @@
 # Planejamento Estratégico Inteligente — especificação do Produto 2
 
-**Versão do método:** p1.2 · **Data:** 30/11/2026
+**Versão do método:** p1.3 · **Data:** 01/12/2026
 
 Produto de maior profundidade da esteira. Transforma um Diagnóstico Estratégico 360º aprovado em um plano estruturado, com matrizes conectadas, plano de ação e relatório. É operado pela consultora (painel administrativo); o cliente recebe um painel simples e o relatório quando o plano é publicado.
 
@@ -65,7 +65,34 @@ Ao abrir o planejamento de um diagnóstico aprovado:
 | Riscos | Probabilidade × impacto (1 a 3). ≥ 6 alto; ≥ 3 médio. |
 | Prontidão | 20 objetivos definidos + 20 todos com indicador + 20 iniciativa aprovada + 25 × % de ações com responsável e datas + 15 riscos mapeados (no Trimestral, sem gestão de riscos, a nota é proporcional aos outros 85 pontos). Mede completude do plano, não resultado. |
 
-## 5. Painel e alertas
+## 5. Linguagem para o cliente
+
+O público é leigo em planejamento. Cada ferramenta aparece com três camadas, definidas num único glossário (`TOOL_GUIDE` em `shared/planning.ts`) que alimenta os cartões de prazo, o painel, o relatório e a área de trabalho:
+
+1. nome simples, que diz o resultado (ex.: "Plano de ação");
+2. a pergunta de negócio que a ferramenta responde (ex.: "Quem faz o quê, onde, como, até quando e com quanto?") e uma linha de "como ler";
+3. o nome técnico como selo do método (ex.: "Método 5W2H").
+
+| Nome simples | Método |
+|---|---|
+| Metas e como medir | Objetivos estratégicos e indicadores (KPIs) |
+| Forças, fraquezas, oportunidades e ameaças | Matriz SWOT / FOFA |
+| Prioridade dos problemas | Matriz GUT |
+| Causas dos problemas | Diagrama de Ishikawa |
+| Desempenho dos produtos e serviços | Matriz BCG |
+| Onde investir | Matriz GE-McKinsey |
+| Caminhos de crescimento | Matriz Ansoff |
+| Clientes que mais valem | Matriz RFM |
+| Plano de conteúdo | Matriz de marketing de conteúdo |
+| Oportunidades priorizadas | Matriz impacto × esforço |
+| Projetos prioritários | Priorização de iniciativas |
+| Plano de ação | Método 5W2H |
+| Cronograma | Roadmap |
+| Riscos e como preveni-los | Matriz de probabilidade × impacto |
+
+Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação. O relatório abre cada seção com a pergunta e o "como ler" e termina com o quadro "Métodos usados neste planejamento". Na área de trabalho, o menu mostra o nome simples com o nome técnico embaixo.
+
+## 5.1 Painel e alertas
 
 O painel mostra prontidão, objetivos, iniciativas, investimento, riscos altos, o fio condutor objetivo → iniciativas → ações, os três problemas mais críticos, o que começa nos próximos 90 dias e a leitura de portfólio e clientes. Para a consultora, lista o que falta para fechar o plano, com atalho para a aba: objetivo sem indicador ou sem meta, objetivo sem iniciativa, mais de cinco objetivos, problema crítico sem causas, iniciativa sem objetivo, ação sem responsável/prazo, risco alto sem mitigação, mais de 12 iniciativas aprovadas e insights pendentes.
 
@@ -95,9 +122,9 @@ Seções montadas a partir dos dados (as vazias não aparecem): resumo executivo
 
 Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano passa a ser o prazo contratado. Ferramentas fora do prazo aparecem com cadeado e indicam o plano que as inclui. Os limites são aplicados na tela, na aprovação de iniciativas e na publicação (o servidor recusa publicar um plano que excede o prazo ou que não foi pago). A sessão de clareza não é cobrada à parte.
 
-**Agendamento da sessão de clareza:** depois do relatório do diagnóstico liberado, o cliente vê na Minha área e no fim do relatório o cartão “Agende sua sessão de clareza”. O botão abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), que mostra só os horários livres, cria o evento com Google Meet e envia os convites. Em seguida o cliente informa na plataforma a data escolhida; isso cria o planejamento na etapa “sessão” e mostra o horário na aba Contratação. Sem o secret configurado, o cartão não aparece.
+**Agendamento da sessão de clareza:** depois do relatório do diagnóstico liberado, o cliente vê na Minha área o cartão “Agende sua sessão de clareza” (o bloco final do relatório usa o mesmo link). O botão abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), que mostra só os horários livres, cria o evento com Google Meet e envia os convites. Em seguida o cliente informa na plataforma a data escolhida; isso cria o planejamento na etapa “sessão” e mostra o horário na aba Contratação. Sem o secret configurado, o cartão não aparece.
 
-**Fim do prazo:** o plano termina no último dia do horizonte (início + 3, 6 ou 12 meses). Ações aprovadas que passam dessa data geram alerta no painel e aviso no 5W2H. No Trimestral, que não inclui gestão de riscos, a aba se chama “Plano 5W2H”.
+**Fim do prazo:** o plano termina no último dia do horizonte (início + 3, 6 ou 12 meses). Ações aprovadas que passam dessa data geram alerta no painel e aviso no 5W2H. A aba se chama “Plano de ação” (ou “Plano de ação e riscos” quando o prazo inclui riscos).
 
 **Quem escolhe:** o cliente escolhe o prazo e paga na Minha área depois que a consultora conclui a sessão; a consultora também pode gerar o link do prazo combinado na aba Contratação. Diagnósticos de teste podem ser liberados sem cobrança. A referência do pagamento é `plano:<id>:<prazo>`; o pagamento é reconsultado na API do Mercado Pago e o valor pago precisa ser igual ou maior que o do prazo.
 
@@ -110,7 +137,7 @@ Enquanto o secret `PLANNING_CLIENT_ENABLED` não existir ou for diferente de `tr
 - `/admin` → botão “Iniciar/Abrir planejamento” nos diagnósticos aprovados.
 - `/admin/planejamento/:id` → área de trabalho da consultora.
 - `/planejamento/:id` → painel e relatório do cliente (ou pré-visualização para administradoras).
-- `/app` e fim do relatório do diagnóstico → cartão “Agende sua sessão de clareza”; `/app` → cartão “Escolha o prazo do seu planejamento” depois da sessão de clareza e cartão “Seu plano estratégico está disponível” quando publicado.
+- `/app` → cartão “Agende sua sessão de clareza” (o fim do relatório do diagnóstico convida para a mesma agenda); `/app` → cartão “Escolha o prazo do seu planejamento” depois da sessão de clareza e cartão “Seu plano estratégico está disponível” quando publicado.
 
 ## 12. Fora desta versão
 

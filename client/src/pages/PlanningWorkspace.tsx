@@ -1,4 +1,4 @@
-import { PLAN_TIERS, PRODUCT2_NAME, minimumTierFor, planHealth, tierAllows, type PlanData, type PlanTool } from "@shared/planning";
+import { PLAN_TIERS, PRODUCT2_NAME, TOOL_GUIDE, minimumTierFor, planHealth, tierAllows, type GuideKey, type PlanData, type PlanTool } from "@shared/planning";
 import { ArrowLeft, Check, CloudOff, Eye, Loader2, Lock, Printer, ShieldAlert, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -13,14 +13,15 @@ import { SessionTab } from "@/components/planning/session";
 import { ContractTab, LockedTool, PeriodPill } from "@/components/planning/contract";
 import { AreaField, GhostButton, Label, Pill, PrimaryButton, Section } from "@/components/planning/ui";
 
-type NavItem = { id: string; label: string; tool?: PlanTool };
+type NavItem = { id: string; label: string; tag?: string; tool?: PlanTool };
+const g = (id: GuideKey & string, tool?: PlanTool): NavItem => ({ id, label: TOOL_GUIDE[id].short, tag: TOOL_GUIDE[id].tag, tool });
 const NAV: Array<{ group: string; items: NavItem[] }> = [
   { group: "Visão geral", items: [{ id: "painel", label: "Painel" }, { id: "diagnostico", label: "Diagnóstico 360º" }, { id: "contratacao", label: "Contratação" }] },
   { group: "1 · Escuta", items: [{ id: "sessao", label: "Sessão de clareza" }] },
-  { group: "2 · Direção", items: [{ id: "objetivos", label: "Objetivos e indicadores" }] },
-  { group: "3 · Análise", items: [{ id: "swot", label: "SWOT / FOFA", tool: "swot" }, { id: "gut", label: "Matriz GUT", tool: "gut" }, { id: "ishikawa", label: "Ishikawa", tool: "ishikawa" }, { id: "bcg", label: "Matriz BCG", tool: "bcg" }, { id: "ge", label: "GE-McKinsey", tool: "ge" }, { id: "ansoff", label: "Ansoff", tool: "ansoff" }, { id: "rfm", label: "RFM", tool: "rfm" }, { id: "conteudo", label: "Conteúdo", tool: "conteudo" }] },
-  { group: "4 · Decisão", items: [{ id: "oportunidades", label: "Mapa de oportunidades", tool: "oportunidades" }, { id: "iniciativas", label: "Iniciativas", tool: "iniciativas" }] },
-  { group: "5 · Execução", items: [{ id: "acao", label: "Plano 5W2H e riscos", tool: "acao" }, { id: "roadmap", label: "Roadmap", tool: "roadmap" }] },
+  { group: "2 · Direção", items: [{ ...g("objetivos"), id: "objetivos" }] },
+  { group: "3 · Análise", items: [g("swot", "swot"), g("gut", "gut"), g("ishikawa", "ishikawa"), g("bcg", "bcg"), g("ge", "ge"), g("ansoff", "ansoff"), g("rfm", "rfm"), g("conteudo", "conteudo")] },
+  { group: "4 · Decisão", items: [g("oportunidades", "oportunidades"), g("iniciativas", "iniciativas")] },
+  { group: "5 · Execução", items: [g("acao", "acao"), g("roadmap", "roadmap")] },
   { group: "Entrega", items: [{ id: "relatorio", label: "Relatório" }] },
 ];
 /** Antes da contratação só ficam abertos o diagnóstico, a sessão de clareza e o alinhamento de objetivos. */
@@ -107,7 +108,7 @@ export default function PlanningWorkspace() {
   const blocking = alerts.filter(a => a.level === "alto").length;
   const props = { data, update, period };
   const risksIncluded = tierAllows(period, "riscos");
-  const navItems = NAV.map(group => ({ ...group, items: group.items.filter(item => released || PRE_CONTRACT_TABS.has(item.id)).map(item => item.id === "acao" && !risksIncluded ? { ...item, label: "Plano 5W2H" } : item) })).filter(group => group.items.length);
+  const navItems = NAV.map(group => ({ ...group, items: group.items.filter(item => released || PRE_CONTRACT_TABS.has(item.id)).map(item => item.id === "acao" && risksIncluded ? { ...item, label: "Plano de ação e riscos" } : item) })).filter(group => group.items.length);
   const isLocked = (item?: NavItem) => Boolean(released && item?.tool && !tierAllows(period, item.tool));
   const allItems = NAV.flatMap(group => group.items);
   const fallbackTab = released ? "painel" : plan.stage === "contratacao" ? "contratacao" : "sessao";
@@ -134,7 +135,7 @@ export default function PlanningWorkspace() {
     roadmap: <RoadmapTab {...props} />,
     relatorio: (
       <div className="space-y-5">
-        <Section eyebrow="Entrega" title="Relatório estratégico" description="O relatório é montado com os dados do plano; seções vazias não aparecem. Escreva ou gere o resumo executivo, revise e publique para o cliente."
+        <Section guide="relatorio" description="O relatório é montado com os dados do plano; seções vazias não aparecem. Escreva ou gere o resumo executivo, revise e publique para o cliente."
           actions={<><GhostButton onClick={() => window.open(`/planejamento/${planId}`, "_blank")}><Eye className="h-3 w-3" /> Pré-visualizar como cliente</GhostButton><GhostButton onClick={() => window.open(`/planejamento/${planId}?aba=relatorio`, "_blank")}><Printer className="h-3 w-3" /> Imprimir / PDF</GhostButton></>}>
           <Label>Resumo executivo</Label>
           <AreaField value={data.context.executiveSummary} onChange={executiveSummary => update(d => ({ ...d, context: { ...d.context, executiveSummary } }))} rows={8} placeholder="Três parágrafos: onde a empresa está, as escolhas e por quê, os próximos 90 dias." />
@@ -178,14 +179,14 @@ export default function PlanningWorkspace() {
                 {group.items.map(item => { const count = alerts.filter(a => a.tab === item.id && a.level !== "info").length; const locked = isLocked(item); return (
                   <button key={item.id} onClick={() => go(item.id)} aria-current={currentTab === item.id ? "page" : undefined} title={locked && item.tool ? `Incluso a partir do plano ${PLAN_TIERS[minimumTierFor(item.tool)].label}` : undefined}
                     className={`flex w-full shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition ${currentTab === item.id ? "bg-[#2a2622] font-semibold text-white" : locked ? "text-[#9b8f87] hover:bg-white" : "text-[#4a433e] hover:bg-white"}`}>
-                    {item.label}{locked && <Lock className="h-3.5 w-3.5" />}{count > 0 && <span className={`rounded-full px-1.5 text-[10px] font-bold ${currentTab === item.id ? "bg-white/20" : "bg-amber-100 text-amber-800"}`}>{count}</span>}
+                    <span className="min-w-0"><span className="block truncate">{item.label}</span>{item.tag && <span className={`block text-[10px] font-normal ${currentTab === item.id ? "text-white/60" : "text-[#9b8f87]"}`}>{item.tag}</span>}</span>{locked && <Lock className="h-3.5 w-3.5 shrink-0" />}{count > 0 && <span className={`rounded-full px-1.5 text-[10px] font-bold ${currentTab === item.id ? "bg-white/20" : "bg-amber-100 text-amber-800"}`}>{count}</span>}
                   </button>
                 ); })}
               </div>
             ))}
           </div>
         </nav>
-        <main className="min-w-0">{!released && plan.stage === "contratacao" && currentTab !== "contratacao" && <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#f8eee8] px-4 py-3 text-sm"><span>Sessão concluída. O planejamento é liberado depois da escolha do prazo e do pagamento.</span><GhostButton onClick={() => go("contratacao")}>Ver contratação</GhostButton></div>}{isLocked(currentItem) && currentItem?.tool ? <LockedTool title={currentItem.label} minimum={minimumTierFor(currentItem.tool)} /> : content[currentTab] ?? content[fallbackTab]}</main>
+        <main className="min-w-0">{!released && plan.stage === "contratacao" && currentTab !== "contratacao" && <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#f8eee8] px-4 py-3 text-sm"><span>Sessão concluída. O planejamento é liberado depois da escolha do prazo e do pagamento.</span><GhostButton onClick={() => go("contratacao")}>Ver contratação</GhostButton></div>}{isLocked(currentItem) && currentItem?.tool ? <LockedTool title={currentItem.label} minimum={minimumTierFor(currentItem.tool)} guide={currentItem.tool} /> : content[currentTab] ?? content[fallbackTab]}</main>
       </div>
     </div>
   );
@@ -204,7 +205,7 @@ function Center({ children }: { children: ReactNode }) {
 
 function DiagnosticTab({ diagnostic, challenge, expectation }: { diagnostic: { overallScore: number | null; confidenceLabel: string; completionPercent: number; dimensions: Array<{ id: string; title: string; score: number | null; label: string }>; priorities: Array<{ dimensionId: string; title: string; score: number; reason: string; nextStep: string }>; gaps: string[] }; challenge: string | null; expectation: string | null }) {
   return (
-    <Section eyebrow="Ponto de partida" title="Diagnóstico Estratégico 360º" description="Base validada que alimentou o plano: dimensões fortes viraram forças na SWOT, as frágeis viraram fraquezas e problemas na GUT, e as lacunas e o desafio declarado entraram no roteiro da sessão de clareza.">
+    <Section guide="diagnostico" description="Base validada que alimentou o plano: dimensões fortes viraram forças na SWOT, as frágeis viraram fraquezas e problemas na GUT, e as lacunas e o desafio declarado entraram no roteiro da sessão de clareza.">
       <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
         <div>
           <p className="font-serif text-5xl">{diagnostic.overallScore ?? "—"}<span className="text-lg text-[#776e68]">/100</span></p>

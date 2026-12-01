@@ -36,15 +36,15 @@ export type Origin = z.infer<typeof originSchema>;
 export const ORIGIN_LABELS: Record<Origin["kind"], string> = {
   diagnostico: "Diagnóstico 360º",
   sessao: "Sessão de clareza",
-  swot: "SWOT/FOFA",
-  gut: "Matriz GUT",
-  ishikawa: "Ishikawa",
-  bcg: "Matriz BCG",
-  ge: "GE-McKinsey",
-  ansoff: "Ansoff",
-  rfm: "RFM",
-  conteudo: "Marketing de conteúdo",
-  oportunidade: "Mapa de oportunidades",
+  swot: "Forças e fraquezas (SWOT)",
+  gut: "Prioridade (GUT)",
+  ishikawa: "Causas (Ishikawa)",
+  bcg: "Produtos (BCG)",
+  ge: "Onde investir (GE)",
+  ansoff: "Crescimento (Ansoff)",
+  rfm: "Clientes (RFM)",
+  conteudo: "Plano de conteúdo",
+  oportunidade: "Oportunidades",
   manual: "Inclusão manual",
 };
 
@@ -288,44 +288,97 @@ export const PLAN_TIERS: Record<PlanPeriod, {
   maxKpisPerObjective: number;
   maxApprovedInitiatives: number;
   roadmap: "mensal" | "trimestral";
-  deliverables: string[];
+  deliverables: Array<{ text: string; guide: GuideKey[] }>;
 }> = {
   trimestral: {
     label: "Trimestral",
     months: 3,
     priceInCents: 159700,
-    headline: "Foco em ganhos rápidos para os próximos 90 dias.",
+    headline: "Foco no que resolver primeiro nos próximos 90 dias.",
     tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap"],
     maxObjectives: 2,
     maxKpisPerObjective: 1,
     maxApprovedInitiatives: 5,
     roadmap: "mensal",
-    deliverables: ["SWOT, Matriz GUT e Diagrama de Ishikawa", "Mapa de oportunidades", "Até 2 objetivos com 1 indicador cada", "Até 5 iniciativas priorizadas", "Plano de ação 5W2H e roadmap mensal", "Relatório estratégico"],
+    deliverables: [
+      { text: "Forças, fraquezas, oportunidades e ameaças", guide: ["swot"] },
+      { text: "Prioridade dos problemas e suas causas", guide: ["gut", "ishikawa"] },
+      { text: "Oportunidades priorizadas", guide: ["oportunidades"] },
+      { text: "Até 2 metas, com 1 forma de medir cada", guide: ["objetivos"] },
+      { text: "Até 5 projetos prioritários", guide: ["iniciativas"] },
+      { text: "Plano de ação com cronograma mês a mês", guide: ["acao", "roadmap"] },
+      { text: "Relatório estratégico", guide: ["relatorio"] },
+    ],
   },
   semestral: {
     label: "Semestral",
     months: 6,
     priceInCents: 269700,
-    headline: "Estrutura de crescimento com portfólio, conteúdo e riscos.",
+    headline: "Crescer com clareza sobre produtos, comunicação e riscos.",
     tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap", "riscos", "bcg", "ansoff", "conteudo"],
     maxObjectives: 3,
     maxKpisPerObjective: 2,
     maxApprovedInitiatives: 8,
     roadmap: "mensal",
-    deliverables: ["Tudo do Trimestral", "Matriz BCG, Matriz Ansoff e Matriz de marketing de conteúdo", "Até 3 objetivos com 2 indicadores cada", "Até 8 iniciativas priorizadas", "Roadmap mensal e gestão de riscos"],
+    deliverables: [
+      { text: "Tudo do Trimestral", guide: [] },
+      { text: "Desempenho dos produtos e serviços", guide: ["bcg"] },
+      { text: "Caminhos de crescimento", guide: ["ansoff"] },
+      { text: "Plano de conteúdo", guide: ["conteudo"] },
+      { text: "Até 3 metas, com 2 formas de medir cada", guide: ["objetivos"] },
+      { text: "Até 8 projetos prioritários", guide: ["iniciativas"] },
+      { text: "Riscos e como preveni-los", guide: ["riscos"] },
+    ],
   },
   anual: {
     label: "Anual",
     months: 12,
     priceInCents: 399700,
-    headline: "Planejamento completo, com portfólio e clientes a fundo.",
+    headline: "Planejamento completo do ano, com investimento e clientes a fundo.",
     tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap", "riscos", "bcg", "ansoff", "conteudo", "ge", "rfm"],
     maxObjectives: 5,
     maxKpisPerObjective: 3,
     maxApprovedInitiatives: 12,
     roadmap: "trimestral",
-    deliverables: ["Tudo do Semestral", "Matriz GE-McKinsey e Matriz RFM de clientes", "Até 5 objetivos com 3 indicadores cada", "Até 12 iniciativas priorizadas", "Roadmap por trimestre e gestão de riscos"],
+    deliverables: [
+      { text: "Tudo do Semestral", guide: [] },
+      { text: "Onde investir", guide: ["ge"] },
+      { text: "Clientes que mais valem", guide: ["rfm"] },
+      { text: "Até 5 metas, com 3 formas de medir cada", guide: ["objetivos"] },
+      { text: "Até 12 projetos prioritários", guide: ["iniciativas"] },
+      { text: "Cronograma por trimestre", guide: ["roadmap"] },
+    ],
   },
+};
+
+/* ------------------------------------------------------------------ */
+/* Glossário: nome simples, nome técnico e pergunta que cada ferramenta responde */
+/* ------------------------------------------------------------------ */
+
+export type GuideKey = PlanTool | "sessao" | "objetivos" | "diagnostico" | "relatorio";
+
+/**
+ * Fonte única dos nomes exibidos. O cliente vê o nome simples e a pergunta; o nome técnico
+ * aparece como selo do método. Mudou aqui, muda em todas as telas e no relatório.
+ */
+export const TOOL_GUIDE: Record<GuideKey, { name: string; short: string; tag: string; technical: string; question: string; howToRead: string }> = {
+  diagnostico: { short: "Diagnóstico 360º", tag: "Ponto de partida", name: "Ponto de partida", technical: "Diagnóstico Estratégico 360º", question: "Como a empresa está hoje em cada área da gestão?", howToRead: "Notas de 0 a 100 por área; quanto maior, mais estruturada." },
+  sessao: { short: "Sessão de clareza", tag: "Entrevista", name: "Sessão de clareza", technical: "Entrevista estratégica", question: "O que não apareceu no questionário e qual é a necessidade real do negócio?", howToRead: "Destaques da conversa, sempre com o trecho que os sustenta." },
+  objetivos: { short: "Metas e como medir", tag: "Objetivos e KPIs", name: "Metas e como medir", technical: "Objetivos estratégicos e indicadores (KPIs)", question: "Aonde queremos chegar e como saber se está dando certo?", howToRead: "Cada meta tem o número de hoje, o número desejado e o prazo." },
+  swot: { short: "Forças e fraquezas", tag: "SWOT", name: "Forças, fraquezas, oportunidades e ameaças", technical: "Matriz SWOT / FOFA", question: "Onde a empresa está forte ou vulnerável, por dentro e por fora?", howToRead: "Forças e fraquezas são internas; oportunidades e ameaças vêm do mercado." },
+  gut: { short: "Prioridade dos problemas", tag: "GUT", name: "Prioridade dos problemas", technical: "Matriz GUT", question: "Qual problema resolver primeiro?", howToRead: "Cada problema recebe nota de gravidade, urgência e tendência; quanto maior o total, mais prioritário." },
+  ishikawa: { short: "Causas dos problemas", tag: "Ishikawa", name: "Causas dos problemas", technical: "Diagrama de Ishikawa (espinha de peixe)", question: "Por que esse problema acontece?", howToRead: "As causas são organizadas por tipo; as marcadas como causa-raiz são as que mais valem a pena atacar." },
+  bcg: { short: "Produtos e serviços", tag: "BCG", name: "Desempenho dos produtos e serviços", technical: "Matriz BCG", question: "Quais produtos sustentam o negócio e quais pedem uma decisão?", howToRead: "Estrela: cresce e lidera. Vaca leiteira: gera caixa. Interrogação: cresce, mas ainda sem liderança. Abacaxi: pouco crescimento e pouca participação." },
+  ge: { short: "Onde investir", tag: "GE-McKinsey", name: "Onde investir", technical: "Matriz GE-McKinsey", question: "Em quais produtos ou mercados vale apostar mais?", howToRead: "Cruza a atratividade do mercado com a força da empresa: investir, ser seletivo ou colher." },
+  ansoff: { short: "Caminhos de crescimento", tag: "Ansoff", name: "Caminhos de crescimento", technical: "Matriz Ansoff", question: "Crescer vendendo mais do mesmo, lançando algo novo ou buscando novos públicos?", howToRead: "Quanto mais longe do produto e do público atuais, maior o risco." },
+  rfm: { short: "Clientes que mais valem", tag: "RFM", name: "Clientes que mais valem", technical: "Matriz RFM (recência, frequência e valor)", question: "Quem são os melhores clientes e quem está se afastando?", howToRead: "Os clientes são agrupados pelo tempo desde a última compra, quantas vezes compram e quanto gastam." },
+  conteudo: { short: "Plano de conteúdo", tag: "Matriz de conteúdo", name: "Plano de conteúdo", technical: "Matriz de marketing de conteúdo", question: "O que comunicar, para quem e em que momento?", howToRead: "Equilibra conteúdos que atraem e que convencem, emocionais e racionais, em cada etapa da compra." },
+  oportunidades: { short: "Oportunidades", tag: "Impacto × esforço", name: "Oportunidades priorizadas", technical: "Matriz impacto × esforço", question: "O que traz mais resultado com menos esforço?", howToRead: "Ganhos rápidos vêm primeiro; grandes apostas pedem recursos planejados." },
+  iniciativas: { short: "Projetos prioritários", tag: "Iniciativas", name: "Projetos prioritários", technical: "Priorização de iniciativas", question: "Em que vale investir tempo e dinheiro agora?", howToRead: "Ordenados por impacto, urgência e facilidade; cada projeto atende a uma meta." },
+  acao: { short: "Plano de ação", tag: "5W2H", name: "Plano de ação", technical: "Método 5W2H", question: "Quem faz o quê, onde, como, até quando e com quanto?", howToRead: "Cada linha responde: o quê, por quê, onde, quem, quando, como e quanto custa." },
+  roadmap: { short: "Cronograma", tag: "Roadmap", name: "Cronograma", technical: "Roadmap", question: "O que acontece em cada mês ou trimestre?", howToRead: "As barras mostram o início e o fim de cada ação, agrupadas por meta." },
+  riscos: { short: "Riscos", tag: "Probabilidade × impacto", name: "Riscos e como preveni-los", technical: "Matriz de probabilidade × impacto", question: "O que pode atrapalhar e o que fazer antes?", howToRead: "Riscos com probabilidade e impacto altos precisam de um plano de prevenção e um responsável." },
+  relatorio: { short: "Relatório", tag: "Documento final", name: "Relatório estratégico", technical: "Documento do planejamento", question: "O que foi decidido e por quê?", howToRead: "Reúne todas as análises, metas e o plano em um documento para consulta." },
 };
 
 /** Menor prazo que inclui a ferramenta (para mostrar o que um upgrade libera). */

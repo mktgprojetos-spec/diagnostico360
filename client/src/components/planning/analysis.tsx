@@ -26,7 +26,7 @@ export function SwotTab({ data, update, readOnly }: TabProps) {
   };
   const toProblem = (item: SwotItem) => update(d => ({ ...d, problems: [...d.problems, { id: newId(), title: item.text.slice(0, 120), description: "", g: item.weight + 2, u: 3, t: 3, validated: false, origin: { kind: "swot", refId: item.id, label: "Fraqueza" } }] }));
   return (
-    <Section eyebrow="Análise" title="Matriz SWOT / FOFA" description="Forças e fraquezas vieram das notas do diagnóstico; complete com o que a sessão de clareza revelou. Peso 3 = muito relevante. Oportunidades alimentam o mapa de oportunidades e fraquezas podem virar problemas na GUT.">
+    <Section guide="swot" description="Forças e fraquezas vieram das notas do diagnóstico; complete com o que a sessão de clareza revelou. Peso 3 = muito relevante. Oportunidades alimentam o mapa de oportunidades e fraquezas podem virar problemas na GUT.">
       <div className="grid gap-4 md:grid-cols-2">
         {SWOT_QUADRANTS.map(quadrant => {
           const items = data.swot.filter(item => item.quadrant === quadrant.id).sort((a, b) => b.weight - a.weight);
@@ -70,7 +70,7 @@ const T_LABELS = ["Não vai piorar", "Piora a longo prazo", "Piora a médio praz
 export function GutTab({ data, update, readOnly }: TabProps) {
   const ranked = rankProblems(data.problems);
   return (
-    <Section eyebrow="Priorização de problemas" title="Matriz GUT" description="Gravidade × Urgência × Tendência (1 a 5). Os problemas iniciais vieram das prioridades do diagnóstico, com gravidade calculada pela nota; urgência e tendência precisam ser validadas na sessão. O mais crítico segue para o Diagrama de Ishikawa."
+    <Section guide="gut" description="Gravidade × Urgência × Tendência (1 a 5). Os problemas iniciais vieram das prioridades do diagnóstico, com gravidade calculada pela nota; urgência e tendência precisam ser validadas na sessão. O mais crítico segue para o Diagrama de Ishikawa."
       actions={!readOnly && <AddButton onClick={() => update(d => ({ ...d, problems: [...d.problems, { id: newId(), title: "Novo problema", description: "", g: 3, u: 3, t: 3, validated: true, origin: { kind: "manual" } }] }))}>Problema</AddButton>}>
       {!ranked.length ? <Empty>Nenhum problema registrado.</Empty> : (
         <div className="space-y-3">
@@ -121,7 +121,7 @@ export function IshikawaTab({ data, update, readOnly }: TabProps) {
     setDrafts(prev => ({ ...prev, [category]: "" }));
   };
 
-  if (!problem) return <Section eyebrow="Causa e efeito" title="Diagrama de Ishikawa"><Empty>Cadastre problemas na Matriz GUT para analisar as causas.</Empty></Section>;
+  if (!problem) return <Section guide="ishikawa"><Empty>Cadastre problemas na Matriz GUT para analisar as causas.</Empty></Section>;
   const top = ISHIKAWA_CATEGORIES.slice(0, 3);
   const bottom = ISHIKAWA_CATEGORIES.slice(3);
   const column = (category: (typeof ISHIKAWA_CATEGORIES)[number]) => (
@@ -143,7 +143,7 @@ export function IshikawaTab({ data, update, readOnly }: TabProps) {
   );
   const roots = causes.filter(c => c.isRoot).length;
   return (
-    <Section eyebrow="Causa e efeito" title="Diagrama de Ishikawa" description="Distribua as causas nos 6M e marque as causas-raiz (pergunte “por quê?” até chegar a algo sobre o qual a empresa pode agir). Causas-raiz aparecem como sugestão no mapa de oportunidades."
+    <Section guide="ishikawa" description="Distribua as causas nos 6M e marque as causas-raiz (pergunte “por quê?” até chegar a algo sobre o qual a empresa pode agir). Causas-raiz aparecem como sugestão no mapa de oportunidades."
       actions={<SelectField value={problemId} onChange={setSelected} options={ranked.map((p, i) => ({ value: p.id, label: `${i + 1}º · ${p.title} (GUT ${p.score})` }))} className="max-w-xs" />}>
       <div className="grid gap-3 md:grid-cols-3">{top.map(column)}</div>
       <div className="my-3 flex items-center gap-3" aria-hidden>
@@ -164,7 +164,7 @@ function newOffering(): Offering {
 
 export function OfferingsEditor({ data, update, readOnly }: TabProps) {
   return (
-    <Section eyebrow="Portfólio" title="Produtos e serviços" description="Cadastro único que alimenta a BCG e a GE-McKinsey. Use estimativas da sessão e registre a fonte nas observações. Participação relativa = sua participação ÷ a do maior concorrente (1,0 = empate)."
+    <Section eyebrow="Base para produtos e investimentos" title="Seus produtos e serviços" description="Cadastro único que alimenta a BCG e a GE-McKinsey. Use estimativas da sessão e registre a fonte nas observações. Participação relativa = sua participação ÷ a do maior concorrente (1,0 = empate)."
       actions={!readOnly && <AddButton onClick={() => update(d => ({ ...d, offerings: [...d.offerings, newOffering()] }))}>Produto/serviço</AddButton>}>
       {!data.offerings.length ? <Empty>Cadastre as linhas de produto ou serviço que a sessão revelou.</Empty> : (
         <div className="space-y-3">
@@ -199,7 +199,7 @@ export function BcgTab(props: TabProps) {
   return (
     <div className="space-y-5">
       <OfferingsEditor {...props} />
-      <Section eyebrow="Portfólio" title="Matriz BCG" description={<>Crescimento do mercado × participação relativa (escala logarítmica, liderança à esquerda). Tamanho da bolha = receita. Limite de crescimento alto:{" "}
+      <Section guide="bcg" description={<>Crescimento do mercado × participação relativa (escala logarítmica, liderança à esquerda). Tamanho da bolha = receita. Limite de crescimento alto:{" "}
         <input type="number" value={threshold} disabled={readOnly} onChange={e => update(d => ({ ...d, bcgGrowthThreshold: Number(e.target.value) || 0 }))} className="mx-1 w-16 rounded-lg border border-[#2a2622]/15 px-2 py-0.5 text-sm" />% a.a.</>}>
         {!data.offerings.length ? <Empty>Cadastre produtos e serviços acima.</Empty> : (
           <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -249,7 +249,7 @@ export function GeTab(props: TabProps) {
   return (
     <div className="space-y-5">
       {!data.offerings.length && <OfferingsEditor {...props} />}
-      <Section eyebrow="Portfólio" title="Matriz GE-McKinsey" description="Atratividade do mercado × força competitiva, pela média de quatro fatores de 1 a 5 cada. Usa os mesmos produtos e serviços da BCG e indica onde investir, ser seletivo ou colher.">
+      <Section guide="ge" description="Atratividade do mercado × força competitiva, pela média de quatro fatores de 1 a 5 cada. Usa os mesmos produtos e serviços da BCG e indica onde investir, ser seletivo ou colher.">
         {!data.offerings.length ? <Empty>Cadastre produtos e serviços para avaliar.</Empty> : (
           <div className="grid gap-6 xl:grid-cols-[1fr_1.1fr]">
             <div>
@@ -294,7 +294,7 @@ export function AnsoffTab({ data, update, readOnly }: TabProps) {
   const cells: Array<{ product: AnsoffMove["product"]; market: AnsoffMove["market"] }> = [{ product: "atual", market: "atual" }, { product: "novo", market: "atual" }, { product: "atual", market: "novo" }, { product: "novo", market: "novo" }];
   const add = (product: AnsoffMove["product"], market: AnsoffMove["market"]) => update(d => ({ ...d, ansoff: [...d.ansoff, { id: newId(), title: "Novo movimento de crescimento", product, market, notes: "" }] }));
   return (
-    <Section eyebrow="Crescimento" title="Matriz Ansoff" description="Onde crescer: com quais produtos e para quais mercados. Quanto mais distante de “produto atual + mercado atual”, maior o risco. Cada movimento aparece como sugestão no mapa de oportunidades.">
+    <Section guide="ansoff" description="Onde crescer: com quais produtos e para quais mercados. Quanto mais distante de “produto atual + mercado atual”, maior o risco. Cada movimento aparece como sugestão no mapa de oportunidades.">
       <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-2 text-xs">
         <span /><span className="text-center font-semibold uppercase tracking-wider text-[#776e68]">Produto atual</span><span className="text-center font-semibold uppercase tracking-wider text-[#776e68]">Produto novo</span>
         {(["atual", "novo"] as const).map(market => (
@@ -334,7 +334,7 @@ export function RfmTab({ data, update, readOnly }: TabProps) {
     setRaw("");
   };
   return (
-    <Section eyebrow="Clientes" title="Matriz RFM" description="Recência (dias desde a última compra), Frequência (nº de compras) e Valor (total gasto) recebem nota de 1 a 5 por quintis da própria base e formam segmentos com ação recomendada. Use códigos de cliente, nunca nomes, CPF ou e-mail (LGPD).">
+    <Section guide="rfm" description="Recência (dias desde a última compra), Frequência (nº de compras) e Valor (total gasto) recebem nota de 1 a 5 por quintis da própria base e formam segmentos com ação recomendada. Use códigos de cliente, nunca nomes, CPF ou e-mail (LGPD).">
       {!readOnly && (
         <div className="rounded-2xl border border-[#2a2622]/10 bg-[#faf8f5] p-4">
           <Label>Cole da planilha ou envie um CSV · colunas: código ; dias desde a última compra ; nº de compras ; valor total</Label>
@@ -381,7 +381,7 @@ export function ContentTab({ data, update, readOnly }: TabProps) {
   const objectiveOptions = [{ value: "", label: "Sem objetivo" }, ...data.objectives.map(o => ({ value: o.id, label: o.title }))];
   const segmentOptions = [{ value: "", label: "Todos os clientes" }, ...(segments.length ? segments.map(s => ({ value: s.id, label: s.label })) : Object.entries(RFM_SEGMENTS).map(([id, s]) => ({ value: id, label: s.label })))];
   return (
-    <Section eyebrow="Marketing" title="Matriz de marketing de conteúdo" description="Equilibra conteúdos emocionais e racionais, de atração e de conversão. Cada formato deve servir a um objetivo e, quando houver base RFM, a um segmento de clientes."
+    <Section guide="conteudo" description="Equilibra conteúdos emocionais e racionais, de atração e de conversão. Cada formato deve servir a um objetivo e, quando houver base RFM, a um segmento de clientes."
       actions={<>{coverage.missingQuadrants.length > 0 && <Pill tone="warn">Sem conteúdo em: {coverage.missingQuadrants.join(", ")}</Pill>}{coverage.missingStages.length > 0 && data.content.length > 0 && <Pill tone="warn">Funil sem: {coverage.missingStages.join(", ")}</Pill>}</>}>
       <div className="grid gap-3 md:grid-cols-2">
         {CONTENT_QUADRANTS.map(quadrant => (

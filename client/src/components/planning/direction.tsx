@@ -26,7 +26,7 @@ export function ObjectivesTab({ data, update, readOnly, diagnostic, period }: Ta
         </div>
       </Section>
 
-      <Section eyebrow="Direção" title="Objetivos estratégicos e indicadores" description={tier ? `Plano ${tier.label}: até ${tier.maxObjectives} objetivo(s), com até ${tier.maxKpisPerObjective} indicador(es) cada, com linha de base, meta e prazo. Toda iniciativa aprovada precisa estar ligada a um objetivo.` : "Na sessão de clareza, alinhe os objetivos com o cliente (até cinco). Os indicadores e metas são detalhados depois da contratação, dentro do limite do prazo escolhido."}
+      <Section guide="objetivos" description={tier ? `Plano ${tier.label}: até ${tier.maxObjectives} objetivo(s), com até ${tier.maxKpisPerObjective} indicador(es) cada, com linha de base, meta e prazo. Toda iniciativa aprovada precisa estar ligada a um objetivo.` : "Na sessão de clareza, alinhe os objetivos com o cliente (até cinco). Os indicadores e metas são detalhados depois da contratação, dentro do limite do prazo escolhido."}
         actions={!readOnly && <AddButton onClick={addObjective} disabled={data.objectives.length >= maxObjectives}>Objetivo</AddButton>}>
         {objectiveInsights.length > 0 && (
           <div className="mb-4 rounded-2xl bg-[#f8eee8] p-4 text-sm">
@@ -97,7 +97,7 @@ export function OpportunitiesTab({ data, update, readOnly, period }: TabProps) {
   return (
     <div className="space-y-5">
       {!readOnly && (
-        <Section eyebrow="Conexões" title="Sugestões das matrizes" description="Oportunidades da SWOT, estrelas e interrogações da BCG, “investir” da GE, movimentos da Ansoff, segmentos RFM relevantes e causas-raiz do Ishikawa. Revise o impacto e o esforço ao adicionar.">
+        <Section eyebrow="Conexões" title="Sugestões vindas das análises" description="Oportunidades da SWOT, estrelas e interrogações da BCG, “investir” da GE, movimentos da Ansoff, segmentos RFM relevantes e causas-raiz do Ishikawa. Revise o impacto e o esforço ao adicionar.">
           {!suggestions.length ? <Empty>Nenhuma sugestão nova. Preencha as matrizes para gerar candidatos.</Empty> : (
             <ul className="grid gap-2 md:grid-cols-2">
               {suggestions.map(s => (
@@ -110,7 +110,7 @@ export function OpportunitiesTab({ data, update, readOnly, period }: TabProps) {
           )}
         </Section>
       )}
-      <Section eyebrow="Decisão" title="Mapa de oportunidades" description="Impacto × esforço. Comece pelos ganhos rápidos, planeje as grandes apostas com recursos e adie o que tem baixo impacto e alto esforço. Promova as escolhidas a iniciativas."
+      <Section guide="oportunidades" description="Impacto × esforço. Comece pelos ganhos rápidos, planeje as grandes apostas com recursos e adie o que tem baixo impacto e alto esforço. Promova as escolhidas a iniciativas."
         actions={!readOnly && <AddButton onClick={() => update(d => ({ ...d, opportunities: [...d.opportunities, { id: newId(), title: "Nova oportunidade", description: "", impact: 3, effort: 3, origin: { kind: "manual" } }] }))}>Oportunidade</AddButton>}>
         <div className="grid gap-3 md:grid-cols-2">
           {quadrants.map(q => (
@@ -153,7 +153,7 @@ export function InitiativesTab({ data, update, readOnly, period }: TabProps) {
     toast.success("Aprovada: a ação foi criada no Plano 5W2H.");
   };
   return (
-    <Section eyebrow="Priorização" title="Iniciativas" description={`Prioridade = impacto × urgência × facilidade (6 − esforço), de 1 a 125. Só aprove iniciativas ligadas a um objetivo: ao aprovar, a iniciativa vira uma ação no Plano 5W2H. Marque “apoio especializado” para conectar ao cardápio de serviços.${tier ? ` Plano ${tier.label}: ${approvedCount} de ${tier.maxApprovedInitiatives} iniciativas aprovadas.` : ""}`}
+    <Section guide="iniciativas" description={`Prioridade = impacto × urgência × facilidade (6 − esforço), de 1 a 125. Só aprove iniciativas ligadas a um objetivo: ao aprovar, a iniciativa vira uma ação no Plano 5W2H. Marque “apoio especializado” para conectar ao cardápio de serviços.${tier ? ` Plano ${tier.label}: ${approvedCount} de ${tier.maxApprovedInitiatives} iniciativas aprovadas.` : ""}`}
       actions={!readOnly && <AddButton onClick={() => update(d => ({ ...d, initiatives: [...d.initiatives, { id: newId(), title: "Nova iniciativa", description: "", objectiveId: "", impact: 3, urgency: 3, effort: 3, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "manual" } }] }))}>Iniciativa</AddButton>}>
       {!ranked.length ? <Empty>Promova oportunidades do mapa ou cadastre iniciativas.</Empty> : (
         <div className="space-y-3">
@@ -207,7 +207,7 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
   const initiativeOptions = [{ value: "", label: "Plano geral" }, ...approved.map(i => ({ value: i.id, label: i.title }))];
   return (
     <div className="space-y-5">
-      <Section eyebrow="Execução" title="Plano de ação 5W2H" description={<>O quê, por quê, onde, quem, quando, como e quanto. Cada iniciativa aprovada gera a primeira ação; divida em etapas quando necessário. Investimento estimado total: <strong className="text-[#2a2622]">{formatBRL(total)}</strong>.</>}>
+      <Section guide="acao" description={<>O quê, por quê, onde, quem, quando, como e quanto. Cada iniciativa aprovada gera a primeira ação; divida em etapas quando necessário. Investimento estimado total: <strong className="text-[#2a2622]">{formatBRL(total)}</strong>.</>}>
         {!approved.length ? <Empty>Aprove iniciativas na aba Iniciativas para montar o plano de ação.</Empty> : (
           <div className="space-y-5">
             {approved.map(initiative => {
@@ -226,7 +226,7 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
         )}
       </Section>
 
-      {risksIncluded && <Section eyebrow="Execução" title="Riscos" description="Probabilidade × impacto (1 a 3). Riscos altos (6 ou mais) precisam de mitigação e responsável."
+      {risksIncluded && <Section guide="riscos" description="Probabilidade × impacto (1 a 3). Riscos altos (6 ou mais) precisam de mitigação e responsável."
         actions={!readOnly && <AddButton onClick={() => update(d => ({ ...d, risks: [...d.risks, { id: newId(), initiativeId: "", text: "", probability: 2, impact: 2, mitigation: "", owner: "" }] }))}>Risco</AddButton>}>
         {!data.risks.length ? <Empty>Registre o que pode impedir as iniciativas (capacidade, dinheiro, dependências, mercado).</Empty> : (
           <div className="space-y-2">
@@ -282,7 +282,7 @@ export function RoadmapTab({ data }: TabProps) {
   const undated = data.actions.filter(a => approved.some(i => i.id === a.initiativeId) && !a.start).length;
   const statusColor: Record<Action["status"], string> = { nao_iniciada: "bg-[#c48a6c]", em_andamento: "bg-[#a65e3f]", concluida: "bg-[#2a2622]", bloqueada: "bg-red-700" };
   return (
-    <Section eyebrow="Tempo" title="Cronograma e roadmap" description={`Ações do 5W2H distribuídas no horizonte de ${data.context.horizonMonths} meses, agrupadas por objetivo.${undated ? ` ${undated} ação(ões) sem data não aparecem.` : ""}`}>
+    <Section guide="roadmap" description={`Ações do 5W2H distribuídas no horizonte de ${data.context.horizonMonths} meses, agrupadas por objetivo.${undated ? ` ${undated} ação(ões) sem data não aparecem.` : ""}`}>
       {!rows.length ? <Empty>Preencha as datas das ações no Plano 5W2H para montar o roadmap.</Empty> : (
         <div className="overflow-x-auto">
           <div className="min-w-[760px]">

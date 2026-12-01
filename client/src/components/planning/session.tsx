@@ -11,8 +11,8 @@ const KIND_LABEL = { transcript: "Transcrição", note: "Anotação solta", docu
 
 /** Para onde cada tipo de insight vai quando aceito. */
 const DESTINATION: Partial<Record<Insight["type"], string>> = {
-  forca: "SWOT · Força", fraqueza: "SWOT · Fraqueza", oportunidade: "SWOT · Oportunidade", ameaca: "SWOT · Ameaça",
-  problema: "Matriz GUT", dor: "Matriz GUT", causa: "Ishikawa", objetivo: "Objetivos", oferta: "Portfólio (BCG/GE)", restricao: "Riscos", contradicao: "Pergunta de confirmação",
+  forca: "Forças (SWOT)", fraqueza: "Fraquezas (SWOT)", oportunidade: "Oportunidades (SWOT)", ameaca: "Ameaças (SWOT)",
+  problema: "Prioridade dos problemas (GUT)", dor: "Prioridade dos problemas (GUT)", causa: "Causas dos problemas (Ishikawa)", objetivo: "Metas", oferta: "Produtos e serviços", restricao: "Riscos", contradicao: "Pergunta de confirmação",
 };
 
 export function applyInsight(data: PlanData, insight: Insight, problemId?: string): PlanData {
@@ -80,7 +80,7 @@ export function SessionTab({ data, update, readOnly, planId, sources, refetch }:
 
   return (
     <div className="space-y-5">
-      <Section eyebrow="Etapa 1" title="Sessão de clareza" description="Reunião online com transcrição para levantar o que não aparece no questionário. Suba a transcrição e as anotações soltas (prints de conversas, áudios transcritos, observações). A IA organiza o material em insights; você decide o que entra nas matrizes.">
+      <Section guide="sessao" description="Reunião online com transcrição para levantar o que não aparece no questionário. Suba a transcrição e as anotações soltas (prints de conversas, áudios transcritos, observações). A IA organiza o material em insights; você decide o que entra nas matrizes.">
         <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
           {!readOnly && (
             <form className="space-y-3 rounded-2xl border border-[#2a2622]/10 bg-[#faf8f5] p-4" onSubmit={event => { event.preventDefault(); if (!content.trim()) return; addSource.mutate({ planId, kind, title: title.trim() || `${KIND_LABEL[kind]} ${new Date().toLocaleDateString("pt-BR")}`, content }); }}>

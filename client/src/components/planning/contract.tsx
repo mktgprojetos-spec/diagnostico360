@@ -1,9 +1,10 @@
-import { PLAN_PERIODS, PLAN_TIERS, formatBRL, tierViolations, type PlanData, type PlanPeriod, type PlanStage } from "@shared/planning";
+import { PLAN_PERIODS, PLAN_TIERS, TOOL_GUIDE, formatBRL, tierViolations, type GuideKey, type PlanData, type PlanPeriod, type PlanStage } from "@shared/planning";
 import { Check, CheckCircle2, Circle, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { GhostButton, Pill, PrimaryButton, Section, type Updater } from "./ui";
+import { DeliverableList } from "./glossary";
 
 /** Cartões dos três prazos, usados pela consultora e pelo cliente. */
 export function TierCards({ selected, onSelect, objectivesCount, disabled }: { selected: PlanPeriod | null; onSelect: (period: PlanPeriod) => void; objectivesCount?: number; disabled?: boolean }) {
@@ -14,8 +15,8 @@ export function TierCards({ selected, onSelect, objectivesCount, disabled }: { s
         const active = selected === period;
         const tooMany = objectivesCount !== undefined && objectivesCount > tier.maxObjectives;
         return (
-          <button key={period} type="button" role="radio" aria-checked={active} disabled={disabled} onClick={() => onSelect(period)}
-            className={`flex h-full flex-col rounded-2xl border p-5 text-left transition ${active ? "border-[#a65e3f] bg-[#f8eee8] ring-2 ring-[#a65e3f]/20" : "border-[#2a2622]/10 bg-white hover:border-[#a65e3f]/40"} disabled:cursor-default`}>
+          <div key={period} role="radio" aria-checked={active} aria-disabled={disabled} tabIndex={disabled ? -1 : 0} onClick={() => !disabled && onSelect(period)} onKeyDown={event => { if (!disabled && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelect(period); } }}
+            className={`flex h-full cursor-pointer flex-col rounded-2xl border p-5 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-[#a65e3f]/40 ${active ? "border-[#a65e3f] bg-[#f8eee8] ring-2 ring-[#a65e3f]/20" : "border-[#2a2622]/10 bg-white hover:border-[#a65e3f]/40"} ${disabled ? "cursor-default" : ""}`}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#a65e3f]">{tier.label} · {tier.months} meses</span>
               {active ? <CheckCircle2 className="h-5 w-5 text-[#a65e3f]" /> : <Circle className="h-5 w-5 text-[#2a2622]/20" />}
@@ -23,11 +24,9 @@ export function TierCards({ selected, onSelect, objectivesCount, disabled }: { s
             <p className="mt-3 font-serif text-3xl tracking-[-0.02em]">{formatBRL(tier.priceInCents / 100)}</p>
             <p className="mt-1 text-xs text-[#776e68]">em até 3x sem juros no cartão ou Pix</p>
             <p className="mt-3 text-sm leading-6">{tier.headline}</p>
-            <ul className="mt-3 space-y-1.5 text-sm text-[#4a433e]">
-              {tier.deliverables.map(item => <li key={item} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#a65e3f]" />{item}</li>)}
-            </ul>
+            <div className="mt-3"><DeliverableList items={tier.deliverables} /></div>
             {tooMany && <p className="mt-3 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">Foram alinhados {objectivesCount} objetivos; este prazo comporta {tier.maxObjectives}. Será preciso priorizar.</p>}
-          </button>
+          </div>
         );
       })}
     </div>
@@ -110,7 +109,7 @@ export function ContractTab({ data, update, plan, bookingConfigured, sourcesCoun
         </dl>
         <div className="rounded-2xl bg-[#faf8f5] p-4">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">Incluso</p>
-          <ul className="mt-2 space-y-1 text-sm">{tier?.deliverables.map(item => <li key={item} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#a65e3f]" />{item}</li>)}</ul>
+          <div className="mt-2">{tier && <DeliverableList items={tier.deliverables} />}</div>
         </div>
       </div>
       {issues.length > 0 && <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-semibold">Ajuste o plano ao prazo contratado</p><ul className="mt-1 list-disc pl-5">{issues.map(i => <li key={i}>{i}</li>)}</ul></div>}
@@ -119,9 +118,10 @@ export function ContractTab({ data, update, plan, bookingConfigured, sourcesCoun
 }
 
 /** Tela para ferramentas fora do prazo contratado. */
-export function LockedTool({ title, minimum }: { title: string; minimum: PlanPeriod }) {
+export function LockedTool({ title, minimum, guide }: { title: string; minimum: PlanPeriod; guide?: GuideKey }) {
   return (
-    <Section eyebrow="Não incluso neste prazo" title={title}>
+    <Section eyebrow="Não incluso neste prazo" title={guide ? TOOL_GUIDE[guide].name : title}>
+      {guide && <p className="mb-4 text-sm leading-6 text-[#4a433e]"><strong>{TOOL_GUIDE[guide].question}</strong> {TOOL_GUIDE[guide].howToRead} <span className="text-[#776e68]">Método: {TOOL_GUIDE[guide].technical}.</span></p>}
       <div className="flex items-start gap-3 rounded-2xl bg-[#faf8f5] p-5 text-sm leading-6 text-[#4a433e]">
         <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#a65e3f]" />
         <p>Esta ferramenta faz parte do plano <strong>{PLAN_TIERS[minimum].label}</strong> ou superior ({formatBRL(PLAN_TIERS[minimum].priceInCents / 100)}). Para incluí-la, é preciso contratar um prazo maior.</p>

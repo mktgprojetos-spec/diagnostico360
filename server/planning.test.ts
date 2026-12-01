@@ -254,3 +254,18 @@ describe("fim do prazo do plano", () => {
     expect(actionsBeyondHorizon(p)).toHaveLength(0);
   });
 });
+
+describe("glossário em linguagem simples", () => {
+  it("toda ferramenta tem nome simples, método, pergunta e como ler", async () => {
+    const { TOOL_GUIDE, PLAN_TIERS } = await import("@shared/planning");
+    for (const [key, guide] of Object.entries(TOOL_GUIDE)) {
+      expect(guide.name, key).toBeTruthy();
+      expect(guide.technical, key).toBeTruthy();
+      expect(guide.question.endsWith("?"), key).toBe(true);
+      expect(guide.howToRead.length, key).toBeGreaterThan(20);
+    }
+    for (const tier of Object.values(PLAN_TIERS)) for (const item of tier.deliverables) for (const key of item.guide) expect(TOOL_GUIDE[key], key).toBeDefined();
+    expect(TOOL_GUIDE.acao.name).toBe("Plano de ação");
+    expect(TOOL_GUIDE.acao.technical).toContain("5W2H");
+  });
+});
