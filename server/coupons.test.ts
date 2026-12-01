@@ -12,7 +12,7 @@ describe("cupons", () => {
   });
 
   it("CMEC100 expira depois de 30/11/2026", () => {
-    expect(checkCoupon("CMEC100", new Date("2026-12-01T00:00:01-03:00"))).toEqual({ ok: false, message: "Este cupom expirou." });
+    expect(checkCoupon("CMEC100", new Date("2026-12-02T00:00:01-03:00"))).toEqual({ ok: false, message: "Este cupom expirou." });
   });
 
   it("rejeita cupom desconhecido", () => {

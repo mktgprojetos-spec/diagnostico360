@@ -1,4 +1,4 @@
-export const REVIEW_SLA_HOURS = 48;
+export const REVIEW_SLA_HOURS = 72;
 export const PRICE_IN_CENTS = 49700;
 /** Máximo de parcelas no cartão. */
 export const MAX_INSTALLMENTS = 12;
@@ -10,5 +10,5 @@ export const PRODUCT_OFFER = {
   priceLabel: "R$ 497",
   priceNote: "em até 3x sem juros no cartão ou Pix",
   renewalNote: "Uma nova avaliação é um documento independente, com novo pagamento, recomendada após 90 dias. Esse é o tempo para a estratégia amadurecer: as ações definidas a partir do diagnóstico precisam ser executadas e gerar efeitos mensuráveis. Uma nova leitura antes disso tende a repetir o mesmo cenário.",
-  delivery: "Relatório personalizado liberado em até 48h após o pagamento, depois da revisão do diagnóstico",
+  delivery: "Relatório personalizado liberado em até 72h após o pagamento, depois da revisão do diagnóstico",
 };

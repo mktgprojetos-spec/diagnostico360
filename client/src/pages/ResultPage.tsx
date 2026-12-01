@@ -85,7 +85,7 @@ function PaymentGate({ assessmentId, preview, onCheckout, pending, processing, o
     `${preview?.lockedPriorities ?? 4} prioridades seguintes, com impacto e urgência`,
     "O que tratar em cada uma das 8 dimensões: leitura, por onde começar, ações e sinal de avanço",
     "Perguntas estratégicas para decidir os próximos passos",
-    "Revisão especializada: um especialista confere cada recomendação antes da liberação, em até 48h",
+    "Revisão especializada: um especialista confere cada recomendação antes da liberação, em até 72h",
     "Leitura especializada do seu diagnóstico em vídeo, salva na sua área",
   ];
 
