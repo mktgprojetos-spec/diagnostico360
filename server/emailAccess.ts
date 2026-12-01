@@ -4,7 +4,7 @@ import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { ENV } from "./_core/env";
 import { sdk } from "./_core/sdk";
-import { createEmailUser, getUserById, getUsersByEmail, normalizeEmail } from "./db";
+import { accountHasProtectedData, createEmailUser, getUserById, getUsersByEmail, normalizeEmail } from "./db";
 import { appUrl, sendLoginLinkEmail } from "./email";
 
 /*
@@ -45,7 +45,7 @@ async function readLoginToken(token: string) {
   return payload.uid;
 }
 
-export type StartResult = { status: "ready" } | { status: "check_email"; email: string } | { status: "wait"; seconds: number };
+export type StartResult = { status: "ready" } | { status: "check_email"; email: string } | { status: "wait"; seconds: number } | { status: "send_failed"; email: string };
 
 /** Começa (ou retoma) o acesso de quem informou o e-mail. */
 export async function startEmailAccess(req: Request, res: Response, currentUser: { id: number; email: string | null } | null, rawEmail: string, marketingConsent: boolean, next?: string): Promise<StartResult> {
@@ -59,6 +59,18 @@ export async function startEmailAccess(req: Request, res: Response, currentUser:
     return { status: "ready" };
   }
 
+  // Conta criada só com o e-mail e ainda sem dados pessoais (ex.: a pessoa começou e saiu,
+  // ou voltou por outro aparelho): segue direto, sem depender do link por e-mail.
+  const emailOnly = existing.filter(user => user.loginMethod === "email" && user.role !== "admin");
+  if (emailOnly.length === existing.length) {
+    const flags = await Promise.all(existing.map(user => accountHasProtectedData(user.id)));
+    if (!flags.some(Boolean)) {
+      const target = existing[existing.length - 1];
+      await setSession(res, req, target.openId, target.name);
+      return { status: "ready" };
+    }
+  }
+
   const elapsed = (Date.now() - (lastSent.get(email) ?? 0)) / 1000;
   if (elapsed < RESEND_SECONDS) return { status: "wait", seconds: Math.ceil(RESEND_SECONDS - elapsed) };
   lastSent.set(email, Date.now());
@@ -67,7 +79,11 @@ export async function startEmailAccess(req: Request, res: Response, currentUser:
   const target = existing[0];
   const token = await signLoginToken(target.id);
   const link = `${appUrl(req.get("origin"))}/api/auth/email?token=${encodeURIComponent(token)}&next=${encodeURIComponent(safeNext(next))}`;
-  await sendLoginLinkEmail({ to: email, link, minutes: LINK_MINUTES });
+  const sent = await sendLoginLinkEmail({ to: email, link, minutes: LINK_MINUTES });
+  if (!sent) {
+    lastSent.delete(email);
+    return { status: "send_failed", email };
+  }
   return { status: "check_email", email };
 }
 

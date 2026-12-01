@@ -243,6 +243,20 @@ export async function createEmailUser(email: string, marketingConsent: boolean) 
   return created;
 }
 
+/**
+ * A conta ainda não guarda nada pessoal a proteger: nenhum diagnóstico enviado ou pago
+ * e nenhum telefone ou nome de empresa cadastrado. Nesse caso, quem informa o e-mail
+ * pode continuar direto, como se fosse uma conta nova.
+ */
+export async function accountHasProtectedData(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const owned = await db.select({ status: assessments.status, paymentStatus: assessments.paymentStatus }).from(assessments).where(eq(assessments.userId, userId));
+  if (owned.some(row => row.status !== "draft" || row.paymentStatus !== "pending")) return true;
+  const company = await getCompanyForUser(userId);
+  return Boolean(company && (company.phone?.trim() || company.name?.trim()));
+}
+
 export async function setMarketingConsent(userId: number, consent: boolean) {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");

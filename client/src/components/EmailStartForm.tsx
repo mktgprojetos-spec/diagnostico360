@@ -18,6 +18,7 @@ export function EmailStartForm({ next = "/comecar", cta = "Começar diagnóstico
     onSuccess: async result => {
       if (result.status === "ready") { await utils.auth.me.invalidate(); setLocation(next); }
       else if (result.status === "check_email") setSentTo(result.email);
+      else if (result.status === "send_failed") setMessage("Não conseguimos enviar o link agora. Tente de novo em instantes ou fale comigo pelo WhatsApp que eu libero seu acesso.");
       else setMessage(`Enviamos um link há pouco. Aguarde ${result.seconds}s para pedir outro.`);
     },
     onError: () => setMessage("Confira o e-mail digitado e tente de novo."),
@@ -27,7 +28,7 @@ export function EmailStartForm({ next = "/comecar", cta = "Começar diagnóstico
 
   if (sentTo) return <div className={`rounded-2xl border p-5 ${dark ? "border-white/15 bg-white/5" : "border-[#a65e3f]/20 bg-white"}`}>
     <p className="flex items-center gap-2 font-semibold"><MailCheck className="h-5 w-5 text-[#a65e3f]" /> Este e-mail já tem cadastro.</p>
-    <p className={`mt-2 text-sm leading-6 ${muted}`}>Enviamos um link de acesso para <strong>{sentTo}</strong>. Abra seu e-mail (confira também o spam) e clique em “Acessar meu diagnóstico”.</p>
+    <p className={`mt-2 text-sm leading-6 ${muted}`}>Enviamos um link de acesso para <strong>{sentTo}</strong>. Abra seu e-mail e clique em “Acessar meu diagnóstico”. Não chegou em 2 minutos? Procure no spam ou lixo eletrônico (no Hotmail e Outlook ele costuma cair lá).</p>
     <button type="button" onClick={() => { setSentTo(null); setMessage(null); }} className="mt-3 text-sm font-semibold text-[#a65e3f] underline underline-offset-4">Usar outro e-mail</button>
   </div>;
 
