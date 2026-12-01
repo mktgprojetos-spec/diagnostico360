@@ -13,6 +13,7 @@ vi.mock("./planning", async importOriginal => {
     getPlanByAssessment: vi.fn(async () => undefined),
     recordBooking: vi.fn(async () => 7),
     markPlanPaid: vi.fn(async () => true),
+    planQuotes: vi.fn(async () => ({ trimestral: { priceInCents: 159700 } })),
     listOffersForUser: vi.fn(async () => [{ id: 7, assessmentId: 3, data: JSON.stringify({ objectives: [{ id: "o", title: "Crescer" }] }), sessionValidatedAt: new Date() }]),
   };
 });
@@ -62,7 +63,7 @@ describe("Produto 2 em modo teste (somente admin)", () => {
     const caller = appRouter.createCaller(ctx("user"));
     await expect(caller.planning.offer()).resolves.toBeNull();
     process.env.PLANNING_CLIENT_ENABLED = "true";
-    await expect(caller.planning.offer()).resolves.toEqual({ planId: 7, objectives: ["Crescer"] });
+    await expect(caller.planning.offer()).resolves.toMatchObject({ planId: 7, objectives: ["Crescer"], quotes: { trimestral: { priceInCents: 159700 } } });
   });
 
   it("não publica plano ainda não contratado", async () => {

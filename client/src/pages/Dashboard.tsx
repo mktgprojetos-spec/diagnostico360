@@ -113,7 +113,7 @@ function PlanOfferCard() {
       <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Planejamento Estratégico Inteligente</p>
       <h2 className="mt-2 font-serif text-3xl">Escolha o prazo do seu planejamento</h2>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-[#6b625c]">A sessão de clareza foi concluída{offer.data.objectives.length ? ` e alinhou ${offer.data.objectives.length === 1 ? "o objetivo" : "os objetivos"}: ${offer.data.objectives.join("; ")}` : ""}. Cada prazo traz entregáveis proporcionais ao período. O planejamento é liberado assim que o pagamento for confirmado.</p>
-      <div className="mt-5"><TierCards selected={period} onSelect={setPeriod} objectivesCount={offer.data.objectives.length} /></div>
+      <div className="mt-5"><TierCards selected={period} onSelect={setPeriod} objectivesCount={offer.data.objectives.length} quotes={offer.data.quotes} /></div>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <Button disabled={!period || checkout.isPending} onClick={() => period && checkout.mutate({ planId: offer.data!.planId, period })} className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]">{checkout.isPending ? "Abrindo pagamento…" : "Contratar e pagar"} <ArrowRight className="ml-2 h-4 w-4" /></Button>
         <span className="text-xs text-[#776e68]">Pagamento seguro pelo Mercado Pago · até 3x sem juros no cartão ou Pix. Nenhuma etapa garante resultado: a eficácia depende da execução.</span>

@@ -3,8 +3,8 @@ import type { Request, Response } from "express";
 import { MAX_INSTALLMENTS, PRICE_IN_CENTS } from "@shared/product";
 import { getAssessmentById, getCompanyById, markAssessmentPaid as markAssessmentPaidInDb } from "./db";
 import { appUrl, sendPaymentReceivedOwnerEmail } from "./email";
-import { PLAN_PERIODS, PLAN_TIERS, PRODUCT2_NAME, type PlanPeriod } from "@shared/planning";
-import { markPlanPaid } from "./planning";
+import { PLAN_PERIODS, PLAN_TIERS, PRODUCT2_NAME, type PlanPeriod, type PlanPriceQuote } from "@shared/planning";
+import { getPlanById, markPlanPaid, planQuote } from "./planning";
 
 /**
  * Pagamento via Mercado Pago Checkout Pro.
@@ -72,13 +72,15 @@ export async function createAssessmentCheckout(req: Request, user: { id: number;
 }
 
 /** Checkout do Planejamento Estratégico Inteligente no prazo escolhido. */
-export async function createPlanCheckout(req: Request, payer: { email?: string | null; name?: string | null }, planId: number, period: PlanPeriod, backPath: string) {
+/** O preço vem sempre de planQuote (servidor), nunca do navegador. */
+export async function createPlanCheckout(req: Request, payer: { email?: string | null; name?: string | null }, planId: number, quote: PlanPriceQuote, backPath: string) {
   const origin = browserOrigin(req);
+  const period = quote.period;
   const tier = PLAN_TIERS[period];
   const back = `${origin}${backPath}${backPath.includes("?") ? "&" : "?"}plano=${planId}`;
   const preference = await new Preference(config()).create({
     body: {
-      items: [{ id: `planejamento-${period}`, title: `${PRODUCT2_NAME} · ${tier.label}`, description: `Planejamento estratégico de ${tier.months} meses`, quantity: 1, unit_price: tier.priceInCents / 100, currency_id: "BRL" }],
+      items: [{ id: `planejamento-${period}`, title: `${PRODUCT2_NAME} · ${tier.label}`, description: `Planejamento estratégico de ${tier.months} meses${quote.label ? ` · ${quote.label}` : ""}`.slice(0, 250), quantity: 1, unit_price: quote.priceInCents / 100, currency_id: "BRL" }],
       payer: payer.email ? { email: payer.email, name: payer.name ?? undefined } : undefined,
       external_reference: `plano:${planId}:${period}`,
       metadata: { plan_id: String(planId), period },
@@ -109,8 +111,12 @@ async function syncPayment(paymentId: string, expectedAssessmentId?: number, exp
     if (expectedAssessmentId !== undefined) return false;
     if (payment.status !== "approved" || !PLAN_PERIODS.includes(planRef.period)) return false;
     const paidCents = Math.round(Number(payment.transaction_amount ?? 0) * 100);
-    // Recusa valor menor que o do prazo (o preço vem do servidor; isto é uma checagem extra).
-    if (paidCents < PLAN_TIERS[planRef.period].priceInCents) return false;
+    // Recusa valor menor que o preço do prazo na data do pagamento (lançamento ou desconto do diagnóstico inclusos).
+    const plan = await getPlanById(planRef.planId);
+    if (!plan) return false;
+    const paidOn = payment.date_created ? new Date(payment.date_created) : new Date();
+    const quote = await planQuote(plan, planRef.period, paidOn);
+    if (paidCents < quote.priceInCents) return false;
     await markPlanPaid(planRef.planId, planRef.period, String(payment.id), paidCents);
     return true;
   }

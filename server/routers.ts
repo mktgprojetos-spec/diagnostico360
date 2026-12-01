@@ -17,7 +17,7 @@ import { startEmailAccess } from "./emailAccess";
 import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
 import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations } from "@shared/planning";
-import { clarityBookingUrl, recordBooking, getPlanByAssessment, isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
+import { clarityBookingUrl, planQuote, planQuotes, recordBooking, getPlanByAssessment, isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
 
 const companyInput = z.object({
   name: z.string().min(2).max(180),
@@ -311,7 +311,7 @@ export const appRouter = router({
       const plan = await requirePlan(input.planId);
       const { assessment, result, company } = await loadDiagnostic(plan.assessmentId);
       const [sources, usage] = await Promise.all([listSources(plan.id), aiUsage(plan.id)]);
-      return { clientEnabled: planningClientEnabled(), bookingConfigured: Boolean(clarityBookingUrl()), isTest: await isTestPlan(plan), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
+      return { clientEnabled: planningClientEnabled(), bookingConfigured: Boolean(clarityBookingUrl()), isTest: await isTestPlan(plan), quotes: await planQuotes(plan), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
     }),
     source: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceId: z.number().int().positive() })).query(async ({ input }) => {
       const source = (await listSources(input.planId)).find(item => item.id === input.sourceId);
@@ -353,7 +353,7 @@ export const appRouter = router({
       const { company } = await loadDiagnostic(plan.assessmentId);
       const owner = await getUserById(plan.userId);
       try {
-        return await createPlanCheckout(ctx.req, { email: company?.email || owner?.email, name: company?.responsibleName ?? owner?.name }, plan.id, input.period, "/app");
+        return await createPlanCheckout(ctx.req, { email: company?.email || owner?.email, name: company?.responsibleName ?? owner?.name }, plan.id, await planQuote(plan, input.period), "/app");
       } catch (error) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Não foi possível gerar o pagamento." });
       }
@@ -397,14 +397,14 @@ export const appRouter = router({
       const offer = (await listOffersForUser(ctx.user.id))[0];
       if (!offer) return null;
       const data = parsePlanData(JSON.parse(offer.data || "{}"));
-      return { planId: offer.id, objectives: data.objectives.map(o => o.title) };
+      return { planId: offer.id, objectives: data.objectives.map(o => o.title), quotes: await planQuotes(offer) };
     }),
     checkout: protectedProcedure.input(z.object({ planId: z.number().int().positive(), period: z.enum(PLAN_PERIODS) })).mutation(async ({ ctx, input }) => {
       const plan = await getPlanById(input.planId);
       if (!planningClientEnabled() || !plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
       if (plan.stage !== "contratacao" || plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Este planejamento não está aguardando contratação." });
       try {
-        return await createPlanCheckout(ctx.req, ctx.user, plan.id, input.period, "/app");
+        return await createPlanCheckout(ctx.req, ctx.user, plan.id, await planQuote(plan, input.period), "/app");
       } catch (error) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Não foi possível iniciar o pagamento." });
       }

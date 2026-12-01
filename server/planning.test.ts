@@ -186,9 +186,9 @@ describe("prazos contratáveis", () => {
   }
 
   it("preços e entregáveis crescem com o prazo", () => {
-    expect(PLAN_TIERS.trimestral.priceInCents).toBe(159700);
-    expect(PLAN_TIERS.semestral.priceInCents).toBe(269700);
-    expect(PLAN_TIERS.anual.priceInCents).toBe(399700);
+    expect(PLAN_TIERS.trimestral.priceInCents).toBe(199700);
+    expect(PLAN_TIERS.semestral.priceInCents).toBe(329700);
+    expect(PLAN_TIERS.anual.priceInCents).toBe(499700);
     expect(PLAN_TIERS.trimestral.tools.length).toBeLessThan(PLAN_TIERS.semestral.tools.length);
     expect(PLAN_TIERS.semestral.tools.length).toBeLessThan(PLAN_TIERS.anual.tools.length);
     expect(PLAN_TIERS.trimestral.maxApprovedInitiatives).toBeLessThan(PLAN_TIERS.anual.maxApprovedInitiatives);
@@ -267,5 +267,36 @@ describe("glossário em linguagem simples", () => {
     for (const tier of Object.values(PLAN_TIERS)) for (const item of tier.deliverables) for (const key of item.guide) expect(TOOL_GUIDE[key], key).toBeDefined();
     expect(TOOL_GUIDE.acao.name).toBe("Plano de ação");
     expect(TOOL_GUIDE.acao.technical).toContain("5W2H");
+  });
+});
+
+describe("preço do planejamento", () => {
+  it("dezembro de 2026 usa o preço de lançamento, sem somar o desconto do diagnóstico", async () => {
+    const { quotePlanPrice } = await import("@shared/planning");
+    const quote = quotePlanPrice("anual", { now: new Date("2026-12-31T23:00:00-03:00"), diagnosticReleasedAt: new Date("2026-12-20T10:00:00-03:00") });
+    expect(quote.priceInCents).toBe(399700);
+    expect(quote.regularInCents).toBe(499700);
+    expect(quote.reason).toBe("lancamento");
+    expect(quote.monthlyInCents).toBe(33308);
+  });
+  it("a partir de janeiro: preço cheio, ou R$ 197 a menos até 30 dias depois do diagnóstico liberado", async () => {
+    const { quotePlanPrice } = await import("@shared/planning");
+    const released = new Date("2026-12-20T10:00:00-03:00");
+    const credit = quotePlanPrice("trimestral", { now: new Date("2027-01-10T10:00:00-03:00"), diagnosticReleasedAt: released });
+    expect(credit.priceInCents).toBe(180000);
+    expect(credit.reason).toBe("credito_diagnostico");
+    expect(credit.label).toContain("19/01/2027");
+    const late = quotePlanPrice("trimestral", { now: new Date("2027-01-20T10:00:00-03:00"), diagnosticReleasedAt: released });
+    expect(late.priceInCents).toBe(199700);
+    expect(late.reason).toBeNull();
+    expect(quotePlanPrice("semestral", { now: new Date("2027-02-01T10:00:00-03:00") }).priceInCents).toBe(329700);
+  });
+  it("o preço por mês cai conforme o prazo aumenta", async () => {
+    const { quoteAllPeriods } = await import("@shared/planning");
+    for (const now of [new Date("2026-12-10T10:00:00-03:00"), new Date("2027-03-01T10:00:00-03:00")]) {
+      const q = quoteAllPeriods({ now });
+      expect(q.trimestral.monthlyInCents).toBeGreaterThan(q.semestral.monthlyInCents);
+      expect(q.semestral.monthlyInCents).toBeGreaterThan(q.anual.monthlyInCents);
+    }
   });
 });

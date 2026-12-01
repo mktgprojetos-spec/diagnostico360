@@ -1,4 +1,4 @@
-import { PLAN_PERIODS, PLAN_TIERS, TOOL_GUIDE, formatBRL, tierViolations, type GuideKey, type PlanData, type PlanPeriod, type PlanStage } from "@shared/planning";
+import { PLAN_HIGHLIGHT, PLAN_PERIODS, PLAN_TIERS, TOOL_GUIDE, quoteAllPeriods, type PlanPriceQuote, formatBRL, tierViolations, type GuideKey, type PlanData, type PlanPeriod, type PlanStage } from "@shared/planning";
 import { Check, CheckCircle2, Circle, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,7 +7,9 @@ import { GhostButton, Pill, PrimaryButton, Section, type Updater } from "./ui";
 import { DeliverableList } from "./glossary";
 
 /** Cartões dos três prazos, usados pela consultora e pelo cliente. */
-export function TierCards({ selected, onSelect, objectivesCount, disabled }: { selected: PlanPeriod | null; onSelect: (period: PlanPeriod) => void; objectivesCount?: number; disabled?: boolean }) {
+export function TierCards({ selected, onSelect, objectivesCount, disabled, quotes }: { selected: PlanPeriod | null; onSelect: (period: PlanPeriod) => void; objectivesCount?: number; disabled?: boolean; quotes?: Record<PlanPeriod, PlanPriceQuote> }) {
+  // O valor cobrado vem do servidor; sem cotação, mostra a regra da data de hoje (sem desconto do diagnóstico).
+  const prices = quotes ?? quoteAllPeriods();
   return (
     <div className="grid gap-3 md:grid-cols-3" role="radiogroup" aria-label="Prazo do planejamento">
       {PLAN_PERIODS.map(period => {
@@ -21,8 +23,12 @@ export function TierCards({ selected, onSelect, objectivesCount, disabled }: { s
               <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#a65e3f]">{tier.label} · {tier.months} meses</span>
               {active ? <CheckCircle2 className="h-5 w-5 text-[#a65e3f]" /> : <Circle className="h-5 w-5 text-[#2a2622]/20" />}
             </div>
-            <p className="mt-3 font-serif text-3xl tracking-[-0.02em]">{formatBRL(tier.priceInCents / 100)}</p>
+            {period === PLAN_HIGHLIGHT && <span className="mt-3 inline-flex w-fit rounded-full bg-[#a65e3f] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-white">Mais escolhido</span>}
+            {prices[period].priceInCents < prices[period].regularInCents && <p className="mt-3 text-sm text-[#776e68]"><span className="line-through">{formatBRL(prices[period].regularInCents / 100)}</span></p>}
+            <p className={`${prices[period].priceInCents < prices[period].regularInCents ? "mt-0.5" : "mt-3"} font-serif text-3xl tracking-[-0.02em]`}>{formatBRL(prices[period].priceInCents / 100)}</p>
+            <p className="mt-1 text-xs font-semibold text-[#4a433e]">equivale a {formatBRL(prices[period].monthlyInCents / 100)}/mês</p>
             <p className="mt-1 text-xs text-[#776e68]">em até 3x sem juros no cartão ou Pix</p>
+            {prices[period].label && <p className="mt-2 rounded-lg bg-[#f8eee8] px-2.5 py-1.5 text-xs font-semibold text-[#86472f]">{prices[period].label}</p>}
             <p className="mt-3 text-sm leading-6">{tier.headline}</p>
             <div className="mt-3"><DeliverableList items={tier.deliverables} /></div>
             {tooMany && <p className="mt-3 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">Foram alinhados {objectivesCount} objetivos; este prazo comporta {tier.maxObjectives}. Será preciso priorizar.</p>}
@@ -35,7 +41,7 @@ export function TierCards({ selected, onSelect, objectivesCount, disabled }: { s
 
 type PlanInfo = { id: number; sessionScheduledFor?: Date | string | null; stage: PlanStage; period: PlanPeriod | null; paymentStatus: "pending" | "paid"; paymentId: string | null; paidAt: Date | string | null; priceInCents: number | null; sessionValidatedAt: Date | string | null };
 
-export function ContractTab({ data, update, plan, bookingConfigured, sourcesCount, isTest, clientEnabled, saveState, refetch, onNavigate }: { data: PlanData; update: Updater; plan: PlanInfo; bookingConfigured: boolean; sourcesCount: number; isTest: boolean; clientEnabled: boolean; saveState: string; refetch: () => void; onNavigate: (tab: string) => void }) {
+export function ContractTab({ data, update, plan, bookingConfigured, sourcesCount, isTest, clientEnabled, saveState, refetch, onNavigate, quotes }: { data: PlanData; update: Updater; plan: PlanInfo; quotes?: Record<PlanPeriod, PlanPriceQuote>; bookingConfigured: boolean; sourcesCount: number; isTest: boolean; clientEnabled: boolean; saveState: string; refetch: () => void; onNavigate: (tab: string) => void }) {
   const [period, setPeriod] = useState<PlanPeriod | null>(plan.period);
   const [link, setLink] = useState<string | null>(null);
   const validate = trpc.planning.validateSession.useMutation({ onSuccess: () => { toast.success("Sessão concluída. Agora é a escolha do prazo e o pagamento."); refetch(); }, onError: e => toast.error(e.message) });
@@ -80,7 +86,7 @@ export function ContractTab({ data, update, plan, bookingConfigured, sourcesCoun
     return (
       <Section eyebrow="Contratação · etapa 2 de 3" title="Escolha do prazo e pagamento" description={<>Cada prazo libera um conjunto de entregáveis proporcional ao período. {clientEnabled ? "O cliente também vê esta escolha na Minha área e pode pagar por lá; o plano é liberado assim que o pagamento é confirmado." : "Modo teste: o cliente ainda não vê esta escolha. Gere o link ou, se for um diagnóstico de teste, libere sem cobrança."}</>}
         actions={<GhostButton onClick={() => { if (window.confirm("Reabrir a sessão de clareza? A escolha do prazo volta a ficar bloqueada.")) reopen.mutate({ planId: plan.id }); }}>Reabrir sessão</GhostButton>}>
-        <TierCards selected={period} onSelect={p => { setPeriod(p); setLink(null); }} objectivesCount={data.objectives.length} />
+        <TierCards selected={period} onSelect={p => { setPeriod(p); setLink(null); }} objectivesCount={data.objectives.length} quotes={quotes} />
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <PrimaryButton disabled={!period || checkout.isPending} onClick={() => period && checkout.mutate({ planId: plan.id, period })}>{checkout.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />} Gerar link de pagamento</PrimaryButton>
           {isTest && <GhostButton disabled={!period || release.isPending} onClick={() => period && release.mutate({ planId: plan.id, period })}>Liberar como teste (sem cobrança)</GhostButton>}

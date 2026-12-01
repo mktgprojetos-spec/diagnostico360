@@ -114,13 +114,21 @@ Seções montadas a partir dos dados (as vazias não aparecem): resumo executivo
 
 **Sequência obrigatória:** diagnóstico aprovado → sessão de clareza (validar o diagnóstico com o cliente, alinhar objetivos e registrar a conversa) → escolha do prazo → pagamento → planejamento liberado. Antes do pagamento ficam abertos apenas o diagnóstico, a sessão de clareza, o alinhamento de objetivos e a aba Contratação.
 
-| Prazo | Preço | Ferramentas | Objetivos | Indicadores por objetivo | Iniciativas aprovadas | Roadmap |
+| Prazo | Preço (lançamento até 31/12/2026) | Ferramentas | Objetivos | Indicadores por objetivo | Iniciativas aprovadas | Roadmap |
 |---|---|---|---|---|---|---|
-| Trimestral (3 meses) | R$ 1.597 | SWOT, GUT, Ishikawa, mapa de oportunidades, 5W2H | até 2 | 1 | até 5 | mensal |
-| Semestral (6 meses) | R$ 2.697 | + BCG, Ansoff, marketing de conteúdo e gestão de riscos | até 3 | 2 | até 8 | mensal |
-| Anual (12 meses) | R$ 3.997 | + GE-McKinsey e RFM | até 5 | 3 | até 12 | por trimestre |
+| Trimestral (3 meses) | R$ 1.997 (R$ 1.597) | SWOT, GUT, Ishikawa, mapa de oportunidades, 5W2H | até 2 | 1 | até 5 | mensal |
+| Semestral (6 meses) | R$ 3.297 (R$ 2.697) | + BCG, Ansoff, marketing de conteúdo e gestão de riscos | até 3 | 2 | até 8 | mensal |
+| Anual (12 meses) | R$ 4.997 (R$ 3.997) | + GE-McKinsey e RFM | até 5 | 3 | até 12 | por trimestre |
 
 Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano passa a ser o prazo contratado. Ferramentas fora do prazo aparecem com cadeado e indicam o plano que as inclui. Os limites são aplicados na tela, na aprovação de iniciativas e na publicação (o servidor recusa publicar um plano que excede o prazo ou que não foi pago). A sessão de clareza não é cobrada à parte.
+
+**Regras de preço** (`quotePlanPrice` em `shared/planning.ts`, sempre calculadas no servidor):
+- Até 31/12/2026 23h59 (Brasília) vale o preço de lançamento: R$ 1.597 / R$ 2.697 / R$ 3.997.
+- A partir de 01/01/2027, quem contrata até 30 dias depois da liberação do diagnóstico (primeira aprovação registrada) tem desconto de R$ 197 em qualquer prazo: R$ 1.800 / R$ 3.100 / R$ 4.800.
+- Os benefícios não se somam: vale o lançamento enquanto ele durar.
+- Os cartões mostram o preço cheio riscado quando há benefício, o valor equivalente por mês, o motivo e a data-limite, e destacam o Semestral como “Mais escolhido”.
+- O pagamento é aceito se o valor pago for igual ou maior que o preço calculado na data de criação do pagamento.
+- O plano premium com acompanhamento mensal fica para o Produto 3.
 
 **Agendamento da sessão de clareza:** depois do relatório do diagnóstico liberado, o cliente vê na Minha área o cartão “Agende sua sessão de clareza” (o bloco final do relatório usa o mesmo link). O botão abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), que mostra só os horários livres, cria o evento com Google Meet e envia os convites. Em seguida o cliente informa na plataforma a data escolhida; isso cria o planejamento na etapa “sessão” e mostra o horário na aba Contratação. Sem o secret configurado, o cartão não aparece.
 

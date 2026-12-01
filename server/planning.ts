@@ -1,7 +1,7 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, sql } from "drizzle-orm";
-import { planAiRuns, planSources, strategicPlans, type PlanSource, type StrategicPlan } from "../drizzle/schema";
-import { INSIGHT_TYPES, PLAN_TIERS, PRODUCT2_NAME, formatBRL, newId, parsePlanData, planDataSchema, seedPlanFromDiagnostic, type Insight, type PlanData, type PlanPeriod, type SessionQuestion } from "@shared/planning";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { assessmentReviews, planAiRuns, planSources, strategicPlans, type PlanSource, type StrategicPlan } from "../drizzle/schema";
+import { INSIGHT_TYPES, PLAN_TIERS, PRODUCT2_NAME, formatBRL, newId, parsePlanData, planDataSchema, quoteAllPeriods, quotePlanPrice, seedPlanFromDiagnostic, type Insight, type PlanData, type PlanPeriod, type SessionQuestion } from "@shared/planning";
 import { getAnswers, getAssessmentById, getCompanyById, getDb, getUserById } from "./db";
 import { appUrl, sendPlanPaidOwnerEmail } from "./email";
 import { calculateDiagnostic, type DiagnosticResult } from "./diagnostic";
@@ -319,6 +319,25 @@ export async function markPlanPaid(planId: number, period: PlanPeriod, paymentId
     await sendPlanPaidOwnerEmail({ planId, companyName: company?.name, periodLabel: tier.label, priceLabel: formatBRL((amountInCents ?? tier.priceInCents) / 100), paymentId, baseUrl: appUrl() });
   }
   return first;
+}
+
+/* Preço ------------------------------------------------------------- */
+
+/** Quando o diagnóstico foi liberado ao cliente: a primeira aprovação registrada. */
+export async function diagnosticReleasedAt(assessmentId: number) {
+  const [row] = await (await db()).select({ createdAt: assessmentReviews.createdAt }).from(assessmentReviews)
+    .where(and(eq(assessmentReviews.assessmentId, assessmentId), eq(assessmentReviews.status, "approved")))
+    .orderBy(asc(assessmentReviews.createdAt)).limit(1);
+  return row?.createdAt ?? null;
+}
+
+/** Preço dos três prazos para este planejamento agora (lançamento ou desconto de quem fez o diagnóstico). */
+export async function planQuotes(plan: Pick<StrategicPlan, "assessmentId">, now = new Date()) {
+  return quoteAllPeriods({ now, diagnosticReleasedAt: await diagnosticReleasedAt(plan.assessmentId) });
+}
+
+export async function planQuote(plan: Pick<StrategicPlan, "assessmentId">, period: PlanPeriod, now = new Date()) {
+  return quotePlanPrice(period, { now, diagnosticReleasedAt: await diagnosticReleasedAt(plan.assessmentId) });
 }
 
 /** Planos do cliente aguardando a escolha do prazo e o pagamento. */

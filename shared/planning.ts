@@ -293,7 +293,7 @@ export const PLAN_TIERS: Record<PlanPeriod, {
   trimestral: {
     label: "Trimestral",
     months: 3,
-    priceInCents: 159700,
+    priceInCents: 199700,
     headline: "Foco no que resolver primeiro nos próximos 90 dias.",
     tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap"],
     maxObjectives: 2,
@@ -313,7 +313,7 @@ export const PLAN_TIERS: Record<PlanPeriod, {
   semestral: {
     label: "Semestral",
     months: 6,
-    priceInCents: 269700,
+    priceInCents: 329700,
     headline: "Crescer com clareza sobre produtos, comunicação e riscos.",
     tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap", "riscos", "bcg", "ansoff", "conteudo"],
     maxObjectives: 3,
@@ -333,7 +333,7 @@ export const PLAN_TIERS: Record<PlanPeriod, {
   anual: {
     label: "Anual",
     months: 12,
-    priceInCents: 399700,
+    priceInCents: 499700,
     headline: "Planejamento completo do ano, com investimento e clientes a fundo.",
     tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap", "riscos", "bcg", "ansoff", "conteudo", "ge", "rfm"],
     maxObjectives: 5,
@@ -350,6 +350,57 @@ export const PLAN_TIERS: Record<PlanPeriod, {
     ],
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* Preço: tabela, lançamento e crédito de quem fez o diagnóstico         */
+/* ------------------------------------------------------------------ */
+
+/** Preço de lançamento (dezembro de 2026). Último instante válido no horário de Brasília. */
+export const PLAN_LAUNCH = {
+  endsAt: new Date("2026-12-31T23:59:59-03:00"),
+  priceInCents: { trimestral: 159700, semestral: 269700, anual: 399700 } as Record<PlanPeriod, number>,
+};
+
+/** Desconto para quem contrata o planejamento até 30 dias depois de receber o diagnóstico. Não soma com o lançamento. */
+export const DIAGNOSTIC_CREDIT = { amountInCents: 19700, days: 30 };
+
+/** Prazo destacado nos cartões. */
+export const PLAN_HIGHLIGHT: PlanPeriod = "semestral";
+
+export type PlanPriceQuote = {
+  period: PlanPeriod;
+  priceInCents: number;
+  regularInCents: number;
+  monthlyInCents: number;
+  reason: "lancamento" | "credito_diagnostico" | null;
+  label: string | null;
+  validUntil: Date | null;
+};
+
+const fmtDay = (date: Date) => date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
+
+/** Preço de um prazo num instante: lançamento > crédito do diagnóstico > tabela (o maior benefício, sem somar). */
+export function quotePlanPrice(period: PlanPeriod, options: { now?: Date; diagnosticReleasedAt?: Date | string | null } = {}): PlanPriceQuote {
+  const now = options.now ?? new Date();
+  const tier = PLAN_TIERS[period];
+  const regularInCents = tier.priceInCents;
+  const build = (priceInCents: number, reason: PlanPriceQuote["reason"], label: string | null, validUntil: Date | null): PlanPriceQuote =>
+    ({ period, priceInCents, regularInCents, monthlyInCents: Math.round(priceInCents / tier.months), reason, label, validUntil });
+  if (now.getTime() <= PLAN_LAUNCH.endsAt.getTime()) {
+    return build(PLAN_LAUNCH.priceInCents[period], "lancamento", `Preço de lançamento até ${fmtDay(PLAN_LAUNCH.endsAt)}`, PLAN_LAUNCH.endsAt);
+  }
+  if (options.diagnosticReleasedAt) {
+    const until = new Date(new Date(options.diagnosticReleasedAt).getTime() + DIAGNOSTIC_CREDIT.days * 86400000);
+    if (now.getTime() <= until.getTime()) {
+      return build(regularInCents - DIAGNOSTIC_CREDIT.amountInCents, "credito_diagnostico", `Desconto de ${formatBRL(DIAGNOSTIC_CREDIT.amountInCents / 100)} por ter feito o Diagnóstico 360º, até ${fmtDay(until)}`, until);
+    }
+  }
+  return build(regularInCents, null, null, null);
+}
+
+export function quoteAllPeriods(options: { now?: Date; diagnosticReleasedAt?: Date | string | null } = {}) {
+  return Object.fromEntries(PLAN_PERIODS.map(period => [period, quotePlanPrice(period, options)])) as Record<PlanPeriod, PlanPriceQuote>;
+}
 
 /* ------------------------------------------------------------------ */
 /* Glossário: nome simples, nome técnico e pergunta que cada ferramenta responde */
