@@ -36,7 +36,7 @@ export function ClientDataCard({ company, owner, assessment }: { company: Compan
     ["Telefone", company?.phone ? <a href={`https://wa.me/${waNumber}`} target="_blank" rel="noreferrer" className="text-[#a65e3f] underline-offset-2 hover:underline">{company.phone}</a> : "—"],
     ["Instagram / LinkedIn", social ? <a href={socialHref} target="_blank" rel="noreferrer" className="break-all text-[#a65e3f] underline-offset-2 hover:underline">{social}</a> : "—"],
     ["Setor", company?.sector || "—"],
-    ["Porte", company?.size || "—"],
+    ["Como trabalha", company?.size || "—"],
     ["Estágio", company?.stage || "—"],
     ["Conta de acesso", [owner?.name, owner?.email].filter(Boolean).join(" · ") || "—"],
     ["Liberação", origin],

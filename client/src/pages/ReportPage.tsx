@@ -7,8 +7,8 @@ import { ReviewPending } from "@/components/ReviewPending";
 import { AdminScoringPanel } from "@/components/AdminScoringPanel";
 import { ClientDataCard } from "@/components/ClientDataCard";
 import { EditableText, toLines } from "@/components/EditableText";
-import { DEFAULT_STRATEGIC_QUESTIONS, REPORT_CONTENT, bandFor, parseReportEdits, type ReportEdits } from "@shared/reportContent";
-import { getDiagnosticDimensions } from "@shared/diagnostic";
+import { DEFAULT_STRATEGIC_QUESTIONS, bandFor, contentFor, parseReportEdits, type ReportEdits } from "@shared/reportContent";
+import { getDiagnosticDimensions, questionText } from "@shared/diagnostic";
 
 type Dimension = {
   id: string;
@@ -69,7 +69,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   if (preview) {
     if (previewQuery.isLoading) return loading;
     if (previewQuery.isError || !previewQuery.data) return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6 text-center">Pré-visualização indisponível. Entre com a conta administradora e tente de novo.</div>;
-    data = { result: previewQuery.data.result, assessment: previewQuery.data.assessment, answers: previewQuery.data.answers, companyName: previewQuery.data.company?.name ?? null };
+    data = { result: previewQuery.data.result, assessment: previewQuery.data.assessment, answers: previewQuery.data.answers, companyName: previewQuery.data.company?.name ?? null, workMode: previewQuery.data.workMode };
   } else {
     if (statusQuery.isLoading) return loading;
     if (statusQuery.data?.paymentStatus !== "paid") return <Redirect to={`/resultado/${id}`} />;
@@ -79,7 +79,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
     data = query.data;
   }
 
-  const { result, assessment } = data;
+  const { result, assessment, workMode } = data;
   const dimensions = result.dimensions as Dimension[];
   const priorities = result.priorities as Priority[];
   const edits: ReportEdits = parseReportEdits((assessment as { reportEdits?: string | null }).reportEdits);
@@ -96,14 +96,14 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const weakPointsFor = (dimensionId: string) => {
     const questions = definition.find(item => item.id === dimensionId)?.questions ?? [];
     return questions.filter(question => { const value = answers.find(answer => answer.questionId === question.id)?.value; return typeof value === "number" && value <= 1; })
-      .map(question => REPORT_CONTENT[dimensionId]?.weakPoints[question.id] ?? question.text);
+      .map(question => contentFor(dimensionId, "initial", workMode)?.weakPoints[question.id] ?? questionText(question, workMode, assessment.version));
   };
   const whatsappUrl = "https://wa.me/5514996755751?text=Ol%C3%A1%2C%20Taynara!%20Quero%20agendar%20meu%20planejamento%20estrat%C3%A9gico%20a%20partir%20do%20meu%20Diagnóstico%20360.";
   const editing = { editable: preview, saving: saveEdits.isPending };
 
   return <div className="min-h-screen bg-[#eeeae5] text-[#2a2622]">
     {preview && <div className="print:hidden sticky top-0 z-20 border-b border-[#a65e3f]/20 bg-[#2a2622] px-5 py-3 text-white"><div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Pré-visualização para aprovação</p><p className="text-sm text-white/80">{assessment.status === "approved" ? "Este relatório já está liberado. Edições salvas aparecem para o cliente na hora." : "O cliente ainda não vê este relatório. Revise, edite o que precisar e aprove para liberar."}</p></div>{assessment.status !== "approved" && assessment.status !== "draft" && <Button size="sm" disabled={approve.isPending} onClick={() => approve.mutate({ assessmentId: id, status: "approved", note: "Aprovado na pré-visualização." })} className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]">{approve.isPending ? "Liberando…" : "Aprovar e liberar"}</Button>}</div></div>}
-    {preview && previewQuery.data && <div className="pt-6"><ClientDataCard company={previewQuery.data.company} owner={previewQuery.data.owner} assessment={assessment} /><AdminScoringPanel result={result} answers={answers} version={assessment.version} /></div>}
+    {preview && previewQuery.data && <div className="pt-6"><ClientDataCard company={previewQuery.data.company} owner={previewQuery.data.owner} assessment={assessment} /><AdminScoringPanel result={result} answers={answers} version={assessment.version} workMode={workMode} /></div>}
     <div className="print:hidden mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-5 py-5">
       <div className="flex flex-wrap gap-2">
         {!preview && <a href={`mailto:taynaracampos@hotmail.com?subject=${encodeURIComponent("Solicitação de correção | Diagnóstico Estratégico 360º")}&body=${encodeURIComponent(`Olá, Taynara.\n\nGostaria de solicitar uma correção no meu relatório.\n\nMotivo:\n`)}`} className="rounded-full border border-[#a65e3f] px-4 py-2 text-sm font-semibold text-[#a65e3f]">Solicitar correção</a>}
@@ -158,19 +158,19 @@ export default function ReportPage({ params }: { params: { id: string } }) {
         <h2 className="mt-3 font-serif text-3xl">O que tratar em cada dimensão</h2>
         <p className="mt-3 leading-7 text-[#776e68]">As dimensões aparecem da menor para a maior nota. Para cada uma: a leitura do momento atual, os pontos que pediram atenção nas respostas, por onde começar, as ações recomendadas e o sinal que indica avanço.</p>
         <div className="mt-8 space-y-8">{ordered.map(dimension => {
-          const content = REPORT_CONTENT[dimension.id];
-          if (!content) return null;
           const band = bandFor(dimension.score);
+          const content = contentFor(dimension.id, band, workMode);
+          if (!content) return null;
           const dimEdits = edits.dimensions?.[dimension.id] ?? {};
           const rank = priorityRank.get(dimension.id);
           const tag = rank ? `Prioridade ${rank}` : strengthTitles.has(dimension.title) ? "Ponto forte" : null;
           const weak = weakPointsFor(dimension.id);
           return <div key={dimension.id} className="break-inside-avoid rounded-2xl border border-[#2a2622]/10 p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-3"><h3 className="font-serif text-2xl">{dimension.title}</h3><div className="flex items-center gap-2 text-sm">{tag && <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${rank ? "bg-[#a65e3f] text-white" : "bg-[#e6efe6] text-[#3d6b45]"}`}>{tag}</span>}<span className="font-mono text-[#a65e3f]">{dimension.score ?? "—"}/100</span><span className="text-xs text-[#776e68]">{dimension.label}</span></div></div>
-            <div className="mt-4"><EditableText {...editing} value={dimEdits.reading} fallback={content.reading[band]} onSave={value => saveDimension(dimension.id, "reading", value)} render={text => <p className="leading-7 text-[#514943]">{text}</p>} /></div>
+            <div className="mt-4"><EditableText {...editing} value={dimEdits.reading} fallback={content.reading} onSave={value => saveDimension(dimension.id, "reading", value)} render={text => <p className="leading-7 text-[#514943]">{text}</p>} /></div>
             {weak.length > 0 && <div className="mt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Pontos que pediram atenção nas respostas</p><ul className="mt-2 space-y-1 text-sm leading-6 text-[#625851]">{weak.map(point => <li key={point}>• {point}</li>)}</ul></div>}
-            <div className="mt-5 rounded-xl bg-[#f1e8e1] p-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Comece por</p><EditableText {...editing} value={dimEdits.firstStep} fallback={content.firstStep[band]} onSave={value => saveDimension(dimension.id, "firstStep", value)} rows={3} render={text => <p className="mt-1 text-sm font-semibold leading-6 text-[#2a2622]">{text}</p>} /></div>
-            <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Ações recomendadas</p><EditableText {...editing} value={dimEdits.actions} fallback={content.actions[band].join("\n")} onSave={value => saveDimension(dimension.id, "actions", value)} rows={5} hint="Uma ação por linha." render={text => <ol className="mt-2 space-y-2 text-sm leading-6 text-[#514943]">{toLines(text).map((action, index) => <li key={index} className="flex gap-3"><span className="font-mono text-[#a65e3f]">{index + 1}.</span><span className="flex-1 text-justify">{action}</span></li>)}</ol>} /></div>
+            <div className="mt-5 rounded-xl bg-[#f1e8e1] p-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Comece por</p><EditableText {...editing} value={dimEdits.firstStep} fallback={content.firstStep} onSave={value => saveDimension(dimension.id, "firstStep", value)} rows={3} render={text => <p className="mt-1 text-sm font-semibold leading-6 text-[#2a2622]">{text}</p>} /></div>
+            <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Ações recomendadas</p><EditableText {...editing} value={dimEdits.actions} fallback={content.actions.join("\n")} onSave={value => saveDimension(dimension.id, "actions", value)} rows={5} hint="Uma ação por linha." render={text => <ol className="mt-2 space-y-2 text-sm leading-6 text-[#514943]">{toLines(text).map((action, index) => <li key={index} className="flex gap-3"><span className="font-mono text-[#a65e3f]">{index + 1}.</span><span className="flex-1 text-justify">{action}</span></li>)}</ol>} /></div>
             <div className="mt-5 border-t border-[#2a2622]/10 pt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Como saber que avançou</p><EditableText {...editing} value={dimEdits.signal} fallback={content.signal} onSave={value => saveDimension(dimension.id, "signal", value)} rows={2} render={text => <p className="mt-1 text-sm leading-6 text-[#514943]">{text}</p>} /></div>
           </div>;
         })}</div>

@@ -1,4 +1,4 @@
-import { DIAGNOSTIC_SCALE, SCORE_BANDS, getDiagnosticDimensions } from "@shared/diagnostic";
+import { DIAGNOSTIC_SCALE, SCORE_BANDS, getDiagnosticDimensions, questionText, type WorkMode } from "@shared/diagnostic";
 
 type Answer = { questionId: string; value: number | null };
 type Dim = { id: string; title: string; score: number | null; label: string; answered: number; total: number };
@@ -18,7 +18,7 @@ const scaleLabel = (value: number | null | undefined) =>
  * Parâmetros das notas, visível somente na pré-visualização da administradora.
  * Mostra como cada número do relatório foi calculado, para revisar antes de aprovar.
  */
-export function AdminScoringPanel({ result, answers, version }: { result: Result; answers: Answer[]; version?: string | null }) {
+export function AdminScoringPanel({ result, answers, version, workMode = "team" }: { result: Result; answers: Answer[]; version?: string | null; workMode?: WorkMode }) {
   const definition = getDiagnosticDimensions(version ?? undefined);
   const answerOf = (id: string) => answers.find(answer => answer.questionId === id)?.value;
   const scored = result.dimensions.filter(dim => dim.score !== null);
@@ -36,7 +36,7 @@ export function AdminScoringPanel({ result, answers, version }: { result: Result
 
   return <section className="print:hidden mx-auto mb-6 max-w-4xl px-5">
     <details open className="rounded-[1.5rem] border-2 border-dashed border-[#a65e3f]/40 bg-white p-6">
-      <summary className="cursor-pointer select-none text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Parâmetros das notas · visível só para administradoras</summary>
+      <summary className="cursor-pointer select-none text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Parâmetros das notas · visível só para administradoras · {workMode === "solo" ? "perguntas para quem trabalha sozinho" : "perguntas para empresas com equipe"}</summary>
 
       <div className="mt-5 grid gap-3 sm:grid-cols-4">
         <div className="rounded-2xl bg-[#faf8f5] p-4"><p className="text-xs text-[#776e68]">Nota geral</p><p className="mt-1 font-mono text-2xl font-semibold">{result.overallScore ?? "—"}</p></div>
@@ -82,7 +82,7 @@ export function AdminScoringPanel({ result, answers, version }: { result: Result
             const role = rank ? `Prioridade ${rank}` : strengthTitles.has(dim.title) ? "Ponto forte" : "—";
             return <tr key={dim.id} className="border-b border-[#2a2622]/10 align-top">
               <td className="py-3 pr-3 font-semibold">{dim.title}</td>
-              <td className="py-3 pr-3"><div className="space-y-1">{questions.map(q => <div key={q.id} className="text-xs leading-5 text-[#6b625c]" title={q.text}><span className="font-mono font-semibold text-[#a65e3f]">{q.id}</span> {answerOf(q.id) ?? "N/I"} · {scaleLabel(answerOf(q.id))}</div>)}</div></td>
+              <td className="py-3 pr-3"><div className="space-y-1">{questions.map(q => <div key={q.id} className="text-xs leading-5 text-[#6b625c]" title={questionText(q, workMode, version ?? undefined)}><span className="font-mono font-semibold text-[#a65e3f]">{q.id}</span> {answerOf(q.id) ?? "N/I"} · {scaleLabel(answerOf(q.id))}</div>)}</div></td>
               <td className="py-3 pr-3 font-mono text-xs text-[#6b625c]">{formula}</td>
               <td className="py-3 pr-3 font-mono text-base font-semibold">{dim.score ?? "—"}</td>
               <td className="py-3 pr-3 text-xs">{dim.label}</td>

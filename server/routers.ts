@@ -1,3 +1,5 @@
+import { getDiagnosticDimensions, labelForScore, workModeFromSize } from "@shared/diagnostic";
+import { bandFor, contentFor } from "@shared/reportContent";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
@@ -88,7 +90,8 @@ export const appRouter = router({
     get: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
       const assessment = await requireAssessmentOwner(ctx.user.id, input.id);
       const answers = await getAnswers(assessment.id);
-      return { assessment, answers };
+      const company = await getCompanyById(assessment.companyId);
+      return { assessment, answers, workMode: workModeFromSize(company?.size) };
     }),
     save: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), answers: answersInput, currentStep: z.number().int().min(0).max(9), contextMoments: z.array(z.string().min(1).max(120)).max(3), contextChallenge: z.string().min(10).max(2000), contextExpectation: z.string().min(10).max(1000) })).mutation(async ({ ctx, input }) => {
       const assessment = await requireAssessmentOwner(ctx.user.id, input.assessmentId);
@@ -149,7 +152,31 @@ export const appRouter = router({
       const { calculateDiagnostic } = await import("./diagnostic");
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
       const company = await getCompanyById(assessment.companyId);
-      return { assessment, answers, companyName: company?.name ?? null, result: calculateDiagnostic(answerMap, assessment.version) };
+      return { assessment, answers, companyName: company?.name ?? null, workMode: workModeFromSize(company?.size), result: calculateDiagnostic(answerMap, assessment.version) };
+    }),
+    /** Resultado inicial gratuito: nota geral, gráfico das dimensões e a prioridade nº 1. O restante fica no relatório pago. */
+    preview: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
+      const assessment = await requireAssessmentOwner(ctx.user.id, input.id);
+      if (assessment.status === "draft") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Finalize o questionário para ver seu resultado inicial." });
+      const answers = await getAnswers(assessment.id);
+      const { calculateDiagnostic } = await import("./diagnostic");
+      const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
+      const result = calculateDiagnostic(answerMap, assessment.version);
+      const company = await getCompanyById(assessment.companyId);
+      const mode = workModeFromSize(company?.size);
+      const top = result.priorities[0];
+      const topDimension = top ? result.dimensions.find(dimension => dimension.id === top.dimensionId) : undefined;
+      const content = topDimension ? contentFor(topDimension.id, bandFor(topDimension.score), mode) : null;
+      const questions = topDimension ? getDiagnosticDimensions(assessment.version).find(item => item.id === topDimension.id)?.questions ?? [] : [];
+      const weakPoints = questions.filter(question => { const value = answerMap[question.id]; return typeof value === "number" && value <= 1; }).map(question => content?.weakPoints[question.id] ?? question.text);
+      return {
+        overallScore: result.overallScore,
+        overallLabel: labelForScore(result.overallScore),
+        confidenceLabel: result.confidenceLabel,
+        dimensions: result.dimensions.map(dimension => ({ id: dimension.id, title: dimension.title, score: dimension.score, label: dimension.label })),
+        topPriority: topDimension && content ? { title: topDimension.title, score: topDimension.score, label: topDimension.label, reading: content.reading, firstStep: content.firstStep, weakPoints } : null,
+        lockedPriorities: Math.max(0, result.priorities.length - 1),
+      };
     }),
   }),
   admin: router({
@@ -168,7 +195,7 @@ export const appRouter = router({
       const { calculateDiagnostic } = await import("./diagnostic");
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
       const owner = await getUserById(assessment.userId);
-      return { assessment, answers, company, owner: owner ? { name: owner.name, email: owner.email } : null, result: calculateDiagnostic(answerMap, assessment.version) };
+      return { assessment, answers, company, workMode: workModeFromSize(company?.size), owner: owner ? { name: owner.name, email: owner.email } : null, result: calculateDiagnostic(answerMap, assessment.version) };
     }),
     testEmail: adminProcedure.input(z.object({ to: z.string().email().max(320) })).mutation(async ({ input }) => sendTestEmail(input.to)),
     saveReportEdits: adminProcedure.input(z.object({

@@ -19,6 +19,14 @@ export type DimensionContent = {
   signal: string;
   /** Frase curta para cada pergunta com resposta baixa (0 ou 1). */
   weakPoints: Record<string, string>;
+  /** Ajustes para quem trabalha sozinho ou com ajuda eventual. */
+  solo?: {
+    reading?: Partial<Record<Band, string>>;
+    firstStep?: Partial<Record<Band, string>>;
+    actions?: Partial<Record<Band, string[]>>;
+    signal?: string;
+    weakPoints?: Record<string, string>;
+  };
 };
 
 export const REPORT_CONTENT: Record<string, DimensionContent> = {
@@ -327,4 +335,137 @@ export function parseReportEdits(raw: string | null | undefined): ReportEdits {
   } catch {
     return {};
   }
+}
+
+/* Versão para quem trabalha sozinho ------------------------------------- */
+const SOLO: Record<string, NonNullable<DimensionContent["solo"]>> = {
+  strategy: {
+    reading: {
+      initial: "Os objetivos do negócio ainda não estão definidos de forma que orientem o seu dia a dia. Quem trabalha sozinho divide a atenção entre atender, entregar, divulgar e administrar; sem uma referência clara, a agenda é tomada pelo que é urgente, e o que faria o negócio crescer fica para depois.",
+      developing: "Você tem uma direção, mas ela ainda não funciona como filtro para a sua agenda. Os objetivos existem de forma geral, porém nem sempre estão escritos, em ordem de prioridade e ligados ao que você faz em cada semana.",
+      structured: "A direção do negócio está clara e orienta suas escolhas. O cuidado agora é revisar os objetivos quando o contexto mudar e avaliar novas oportunidades por esse mesmo critério, para não assumir mais do que o seu tempo comporta.",
+    },
+    actions: {
+      initial: [
+        "Definir até três objetivos para 12 meses, com resultado esperado e prazo.",
+        "Listar tudo o que ocupa o seu tempo hoje e marcar o que contribui para esses objetivos.",
+        "Escolher uma atividade que não contribui e reduzir ou parar por 30 dias.",
+      ],
+      developing: [
+        "Transformar cada objetivo em uma meta com número e prazo.",
+        "Usar os objetivos como filtro antes de aceitar novos projetos, parcerias ou convites.",
+        "Deixar as prioridades visíveis (agenda, quadro ou celular) e revisá-las toda segunda-feira, em 15 minutos.",
+      ],
+      structured: [
+        "Revisar os objetivos a cada trimestre com base nos resultados.",
+        "Anotar as decisões de prioridade e os motivos, para consultar em decisões futuras.",
+        "Conferir se o seu tempo, energia e dinheiro estão indo para as prioridades na mesma proporção.",
+      ],
+    },
+    signal: "A sua agenda da semana reflete os objetivos definidos, e você consegue dizer não ao que não contribui para eles.",
+    weakPoints: { A2: "As prioridades não estão anotadas nem traduzidas no que fazer a cada semana." },
+  },
+  sales: {
+    actions: {
+      structured: [
+        "Criar uma previsão de vendas simples com base nas oportunidades abertas e na conversão dos últimos meses.",
+        "Transformar a abordagem que mais converte em um roteiro seu, para repetir sem depender de improviso.",
+        "Revisar o processo quando a conversão de alguma etapa cair.",
+      ],
+    },
+  },
+  operations: {
+    reading: {
+      initial: "Tudo passa por você, e as rotinas de atender, entregar e cobrar dependem da sua memória e da disponibilidade do momento. Sem prazos e espaço reservado na agenda para as prioridades, o trabalho do dia consome a energia que seria usada para melhorar o negócio.",
+      developing: "As rotinas funcionam, mas parte delas ainda depende de lembrar e improvisar. Nem todas as prioridades têm prazo e um horário garantido na sua agenda, o que faz o que é importante disputar espaço com o que é urgente.",
+      structured: "Suas rotinas principais estão organizadas e as prioridades têm espaço na agenda. O cuidado é proteger esse tempo quando a demanda aumentar e decidir o que pode ser simplificado, automatizado ou terceirizado.",
+    },
+    firstStep: {
+      initial: "Reserve na agenda dois blocos fixos por semana, de uma hora cada, só para a sua principal prioridade.",
+      developing: "Escreva um passo a passo simples para a rotina que mais consome sua atenção (atendimento, entrega ou cobrança).",
+      structured: "Liste as tarefas repetitivas da semana e escolha uma para automatizar, simplificar ou terceirizar.",
+    },
+    actions: {
+      initial: [
+        "Listar as rotinas que, se pararem, impedem a entrega ao cliente (atender, entregar, cobrar).",
+        "Dar prazo e um horário na agenda para cada prioridade, em vez de encaixar quando sobra tempo.",
+        "Separar o que só você pode fazer do que pode ser simplificado, automatizado ou feito por outra pessoa.",
+      ],
+      developing: [
+        "Criar modelos prontos para o que se repete (mensagens, propostas, orçamentos, contratos).",
+        "Usar ferramentas gratuitas de agenda, lembretes ou cobrança automática para reduzir o esforço manual.",
+        "Revisar a agenda toda semana para proteger os blocos das prioridades.",
+      ],
+      structured: [
+        "Rever as rotinas para eliminar etapas que não geram valor ao cliente.",
+        "Avaliar quando faz sentido contratar ajuda pontual para crescer sem sobrecarga.",
+        "Acompanhar prazos de entrega e satisfação dos clientes.",
+      ],
+    },
+    signal: "As prioridades avançam toda semana em horários reservados, e as rotinas funcionam mesmo em dias corridos.",
+    weakPoints: {
+      F1: "As rotinas principais dependem da sua memória e não estão organizadas.",
+      F2: "O tempo disponível não comporta as prioridades assumidas.",
+      F3: "As prioridades não têm prazo nem espaço reservado na agenda.",
+    },
+  },
+  metrics: {
+    actions: {
+      developing: [
+        "Estabelecer metas para cada número e comparar o realizado com a meta.",
+        "Anotar o que você vai fazer quando um número sair do esperado.",
+        "Reservar 30 minutos por mês, sempre na mesma data, para olhar os números e decidir um ajuste.",
+      ],
+    },
+  },
+  evolution: {
+    reading: {
+      initial: "Não existe um momento reservado para olhar o negócio de fora. As decisões são tomadas no meio da rotina, sem registro, e as prioridades raramente são revistas quando o contexto muda.",
+      developing: "Você revisa o negócio de vez em quando, mas sem um momento fixo nem registro das decisões. Com isso, aprendizados se perdem e ajustes importantes demoram a acontecer.",
+      structured: "Você acompanha e ajusta o negócio com regularidade. O cuidado é manter o registro de decisões e aprendizados, para que eles orientem os próximos passos.",
+    },
+    firstStep: {
+      initial: "Marque na agenda um encontro fixo com você mesma(o), de 30 minutos por semana, para revisar prioridades e anotar decisões.",
+      developing: "Use sempre o mesmo roteiro na sua revisão semanal: números, andamento das prioridades, riscos e decisões.",
+      structured: "Faça uma revisão semestral dos aprendizados anotados e use-os para atualizar as prioridades.",
+    },
+    actions: {
+      initial: [
+        "Reservar um momento semanal fixo para revisar o negócio, protegido como um compromisso com cliente.",
+        "Anotar em cada revisão: o que foi decidido e até quando.",
+        "Listar os principais riscos do negócio (depender de um único cliente, canal ou da sua saúde) e uma forma de reduzir cada um.",
+      ],
+      developing: [
+        "Seguir um roteiro fixo na revisão semanal.",
+        "Rever as prioridades sempre que houver mudança relevante (novo cliente grande, queda de vendas, mudança pessoal).",
+        "Começar cada revisão retomando as decisões da anterior.",
+      ],
+      structured: [
+        "Registrar os aprendizados de cada iniciativa concluída ou interrompida.",
+        "Antecipar riscos com base no histórico de decisões e resultados.",
+        "Manter a revisão curta e útil, ajustando o roteiro quando necessário.",
+      ],
+    },
+    signal: "Toda semana termina com decisões anotadas e prazos definidos, mesmo nas semanas mais corridas.",
+    weakPoints: {
+      H1: "Não há um momento fixo para revisar o negócio e anotar decisões.",
+      H2: "Os riscos e as dependências do negócio não são conhecidos.",
+    },
+  },
+};
+
+export type ResolvedContent = { reading: string; firstStep: string; actions: string[]; signal: string; weakPoints: Record<string, string> };
+
+/** Conteúdo final de uma dimensão para a faixa e o modo de trabalho. */
+export function contentFor(dimensionId: string, band: Band, mode: "solo" | "team"): ResolvedContent | null {
+  const base = REPORT_CONTENT[dimensionId];
+  if (!base) return null;
+  const solo = mode === "solo" ? SOLO[dimensionId] : undefined;
+  return {
+    reading: solo?.reading?.[band] ?? base.reading[band],
+    firstStep: solo?.firstStep?.[band] ?? base.firstStep[band],
+    actions: solo?.actions?.[band] ?? base.actions[band],
+    signal: solo?.signal ?? base.signal,
+    weakPoints: { ...base.weakPoints, ...(solo?.weakPoints ?? {}) },
+  };
 }
