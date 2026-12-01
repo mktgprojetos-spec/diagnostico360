@@ -318,6 +318,8 @@ export type ReportEdits = {
   dimensions?: Record<string, { reading?: string; firstStep?: string; actions?: string; signal?: string }>;
   questions?: string;
   specialistNote?: string;
+  /** Link do vídeo de devolutiva gravado pela especialista (incluído no diagnóstico). */
+  videoUrl?: string;
 };
 
 export const DEFAULT_STRATEGIC_QUESTIONS = [

@@ -1,5 +1,6 @@
 import { getDiagnosticDimensions, labelForScore, workModeFromSize } from "@shared/diagnostic";
-import { bandFor, contentFor } from "@shared/reportContent";
+import { bandFor, contentFor, parseReportEdits } from "@shared/reportContent";
+import { isHttpsUrl } from "@shared/video";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
@@ -75,7 +76,11 @@ export const appRouter = router({
       const answers = await getAnswers(assessment.id);
       return { assessment, answers };
     }),
-    list: protectedProcedure.query(({ ctx }) => getAssessmentsForUser(ctx.user.id)),
+    list: protectedProcedure.query(async ({ ctx }) => {
+      const rows = await getAssessmentsForUser(ctx.user.id);
+      // Edições da especialista (incluindo o vídeo) só chegam ao cliente depois da liberação.
+      return rows.map(({ reportEdits, ...row }) => ({ ...row, hasVideo: row.status === "approved" && row.paymentStatus === "paid" && Boolean(parseReportEdits(reportEdits).videoUrl) }));
+    }),
     create: protectedProcedure.mutation(async ({ ctx }) => {
       const company = await getCompanyForUser(ctx.user.id);
       if (!company) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Cadastre a empresa antes de iniciar." });
@@ -210,6 +215,7 @@ export const appRouter = router({
         })).optional(),
         questions: z.string().max(4000).optional(),
         specialistNote: z.string().max(6000).optional(),
+        videoUrl: z.string().max(500).refine(value => value.trim() === "" || isHttpsUrl(value), "Cole um link que comece com https://").optional(),
       }),
     })).mutation(async ({ input }) => {
       const assessment = await getAssessmentById(input.assessmentId);
@@ -250,7 +256,7 @@ export const appRouter = router({
       const company = await getCompanyById(before.companyId);
       const owner = await getUserById(before.userId);
       const emailTo = company?.email || owner?.email || null;
-      const emailSent = emailTo ? await sendReportReleasedEmail({ to: emailTo, responsibleName: company?.responsibleName ?? owner?.name, assessmentId: before.id, baseUrl: appUrl(ctx.req.get("origin")) }) : false;
+      const emailSent = emailTo ? await sendReportReleasedEmail({ to: emailTo, responsibleName: company?.responsibleName ?? owner?.name, assessmentId: before.id, hasVideo: Boolean(parseReportEdits(before.reportEdits).videoUrl), baseUrl: appUrl(ctx.req.get("origin")) }) : false;
       return { approved: true, emailSent, emailTo, emailError: emailSent ? null : lastEmailError() };
     }),
   }),

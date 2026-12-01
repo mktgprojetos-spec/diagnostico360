@@ -96,7 +96,7 @@ ${cta ? `<p style="margin:28px 0"><a href="${cta.url}" style="background:#a65e3f
 }
 
 /** E-mail para o cliente quando o relatório é aprovado. */
-export function sendReportReleasedEmail(input: { to: string; responsibleName?: string | null; assessmentId: number; baseUrl: string }) {
+export function sendReportReleasedEmail(input: { to: string; responsibleName?: string | null; assessmentId: number; baseUrl: string; hasVideo?: boolean }) {
   const reportUrl = `${input.baseUrl}/relatorio/${input.assessmentId}`;
   const firstName = firstNameOf(input.responsibleName);
   const greeting = firstName ? `Olá, ${escape(firstName)}!` : "Olá!";
@@ -104,8 +104,9 @@ export function sendReportReleasedEmail(input: { to: string; responsibleName?: s
   const html = layout("Seu relatório final está liberado.", `
 <p>${greeting}</p>
 <p>A revisão do seu Diagnóstico Estratégico 360º foi concluída. Conferimos a coerência entre suas respostas, o contexto informado e as prioridades sugeridas, e o relatório final já está disponível na sua área.</p>
+${input.hasVideo ? "<p><strong>Gravei um vídeo comentando o seu resultado.</strong> Ele está logo no início do relatório e fica salvo na sua área para você rever quando quiser.</p>" : ""}
 <p>Uma sugestão: leia o relatório com calma e reserve um momento para discutir as perguntas estratégicas do final com quem participa das decisões do negócio. É ali que a análise começa a virar decisão.</p>`, { label: "Ver meu relatório", url: reportUrl });
-  const text = `${greeting}\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado:\n${reportUrl}\n`;
+  const text = `${greeting}\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado:\n${reportUrl}\n${input.hasVideo ? "\nGravei um vídeo comentando o seu resultado. Ele está no início do relatório.\n" : ""}`;
   return sendEmail(input.to, subject, html, text);
 }
 

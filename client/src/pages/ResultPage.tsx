@@ -61,6 +61,7 @@ function PaymentGate({ preview, onCheckout, pending, processing, onApplyCoupon, 
     "O que tratar em cada uma das 8 dimensões: leitura, por onde começar, ações e sinal de avanço",
     "Perguntas estratégicas para decidir os próximos passos",
     "Revisão humana: uma pessoa confere o relatório antes da liberação, em até 48h",
+    "Vídeo com o meu comentário sobre o seu resultado, salvo na sua área",
   ];
 
   const offer = <div className="rounded-2xl border border-[#a65e3f]/20 bg-[#f1e8e1] p-5">

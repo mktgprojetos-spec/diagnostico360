@@ -6,6 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { ReviewPending } from "@/components/ReviewPending";
 import { AdminScoringPanel } from "@/components/AdminScoringPanel";
 import { ClientDataCard } from "@/components/ClientDataCard";
+import { SpecialistVideo } from "@/components/SpecialistVideo";
 import { EditableText, toLines } from "@/components/EditableText";
 import { DEFAULT_STRATEGIC_QUESTIONS, bandFor, contentFor, parseReportEdits, type ReportEdits } from "@shared/reportContent";
 import { getDiagnosticDimensions, questionText } from "@shared/diagnostic";
@@ -126,6 +127,8 @@ export default function ReportPage({ params }: { params: { id: string } }) {
           <Metric label="Completude" value={`${result.completionPercent}%`} />
         </div>
       </header>
+
+      <SpecialistVideo url={edits.videoUrl} editable={preview} saving={saveEdits.isPending} onSave={value => save({ ...edits, videoUrl: value })} />
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Contexto informado</p>
