@@ -24,7 +24,7 @@ export function TierCards({ selected, onSelect, objectivesCount, disabled, quote
               {active ? <CheckCircle2 className="h-5 w-5 text-[#a65e3f]" /> : <Circle className="h-5 w-5 text-[#2a2622]/20" />}
             </div>
             {period === PLAN_HIGHLIGHT && <span className="mt-3 inline-flex w-fit rounded-full bg-[#a65e3f] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-white">Mais escolhido</span>}
-            {prices[period].priceInCents < prices[period].regularInCents && <p className="mt-3 text-sm text-[#776e68]"><span className="line-through">{formatBRL(prices[period].regularInCents / 100)}</span></p>}
+            {prices[period].priceInCents < prices[period].regularInCents && <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#776e68]"><span className="line-through">{formatBRL(prices[period].regularInCents / 100)}</span>{prices[period].percentOff > 0 && <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white">{prices[period].percentOff}% OFF</span>}<span className="text-xs font-semibold text-emerald-800">economize {formatBRL(prices[period].savingsInCents / 100)}</span></p>}
             <p className={`${prices[period].priceInCents < prices[period].regularInCents ? "mt-0.5" : "mt-3"} font-serif text-3xl tracking-[-0.02em]`}>{formatBRL(prices[period].priceInCents / 100)}</p>
             <p className="mt-1 text-xs font-semibold text-[#4a433e]">equivale a {formatBRL(prices[period].monthlyInCents / 100)}/mês</p>
             <p className="mt-1 text-xs text-[#776e68]">em até 3x sem juros no cartão ou Pix</p>

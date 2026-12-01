@@ -126,7 +126,7 @@ Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano pass
 - Até 31/12/2026 23h59 (Brasília) vale o preço de lançamento: R$ 1.597 / R$ 2.697 / R$ 3.997.
 - A partir de 01/01/2027, quem contrata até 30 dias depois da liberação do diagnóstico (primeira aprovação registrada) tem desconto de R$ 197 em qualquer prazo: R$ 1.800 / R$ 3.100 / R$ 4.800.
 - Os benefícios não se somam: vale o lançamento enquanto ele durar.
-- Os cartões mostram o preço cheio riscado quando há benefício, o valor equivalente por mês, o motivo e a data-limite, e destacam o Semestral como “Mais escolhido”.
+- Os cartões mostram o preço cheio riscado quando há benefício, com o selo de % OFF (arredondado para baixo: 20% / 18% / 20% no lançamento; 9% / 5% / 3% com o desconto do diagnóstico) e o valor economizado, o valor equivalente por mês, o motivo e a data-limite, e destacam o Semestral como “Mais escolhido”.
 - O pagamento é aceito se o valor pago for igual ou maior que o preço calculado na data de criação do pagamento.
 - O plano premium com acompanhamento mensal fica para o Produto 3.
 

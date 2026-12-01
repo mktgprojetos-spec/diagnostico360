@@ -278,6 +278,9 @@ describe("preço do planejamento", () => {
     expect(quote.regularInCents).toBe(499700);
     expect(quote.reason).toBe("lancamento");
     expect(quote.monthlyInCents).toBe(33308);
+    expect(quote.percentOff).toBe(20);
+    expect(quote.savingsInCents).toBe(100000);
+    expect(quotePlanPrice("semestral", { now: new Date("2026-12-10T10:00:00-03:00") }).percentOff).toBe(18);
   });
   it("a partir de janeiro: preço cheio, ou R$ 197 a menos até 30 dias depois do diagnóstico liberado", async () => {
     const { quotePlanPrice } = await import("@shared/planning");
@@ -285,10 +288,12 @@ describe("preço do planejamento", () => {
     const credit = quotePlanPrice("trimestral", { now: new Date("2027-01-10T10:00:00-03:00"), diagnosticReleasedAt: released });
     expect(credit.priceInCents).toBe(180000);
     expect(credit.reason).toBe("credito_diagnostico");
+    expect(credit.percentOff).toBe(9);
     expect(credit.label).toContain("19/01/2027");
     const late = quotePlanPrice("trimestral", { now: new Date("2027-01-20T10:00:00-03:00"), diagnosticReleasedAt: released });
     expect(late.priceInCents).toBe(199700);
     expect(late.reason).toBeNull();
+    expect(late.percentOff).toBe(0);
     expect(quotePlanPrice("semestral", { now: new Date("2027-02-01T10:00:00-03:00") }).priceInCents).toBe(329700);
   });
   it("o preço por mês cai conforme o prazo aumenta", async () => {

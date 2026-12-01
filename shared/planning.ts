@@ -372,6 +372,9 @@ export type PlanPriceQuote = {
   priceInCents: number;
   regularInCents: number;
   monthlyInCents: number;
+  /** Desconto sobre o preço cheio, arredondado para baixo (nunca anuncia mais do que o real). */
+  percentOff: number;
+  savingsInCents: number;
   reason: "lancamento" | "credito_diagnostico" | null;
   label: string | null;
   validUntil: Date | null;
@@ -385,7 +388,7 @@ export function quotePlanPrice(period: PlanPeriod, options: { now?: Date; diagno
   const tier = PLAN_TIERS[period];
   const regularInCents = tier.priceInCents;
   const build = (priceInCents: number, reason: PlanPriceQuote["reason"], label: string | null, validUntil: Date | null): PlanPriceQuote =>
-    ({ period, priceInCents, regularInCents, monthlyInCents: Math.round(priceInCents / tier.months), reason, label, validUntil });
+    ({ period, priceInCents, regularInCents, monthlyInCents: Math.round(priceInCents / tier.months), percentOff: Math.floor(((regularInCents - priceInCents) * 100) / regularInCents), savingsInCents: regularInCents - priceInCents, reason, label, validUntil });
   if (now.getTime() <= PLAN_LAUNCH.endsAt.getTime()) {
     return build(PLAN_LAUNCH.priceInCents[period], "lancamento", `Preço de lançamento até ${fmtDay(PLAN_LAUNCH.endsAt)}`, PLAN_LAUNCH.endsAt);
   }
