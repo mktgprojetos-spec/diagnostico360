@@ -366,6 +366,8 @@ export const appRouter = router({
       await markPlanPaid(plan.id, input.period, "teste-admin", 0);
       return { ok: true as const };
     }),
+    /** Link público da agenda da sessão de clareza (mesmo link em todo o site). */
+    bookingUrl: publicProcedure.query(() => clarityBookingUrl()),
     /** Cliente: agendamento da sessão de clareza depois do relatório liberado (administradoras veem em modo teste). */
     booking: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive().optional() }).optional()).query(async ({ ctx, input }) => {
       if (!planningClientEnabled() && ctx.user.role !== "admin") return null;

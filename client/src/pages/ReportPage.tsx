@@ -1,4 +1,3 @@
-import { ClaritySessionCard } from "@/components/planning/booking";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, CircleAlert, Printer, Target } from "lucide-react";
 import { Redirect, useLocation, useSearch } from "wouter";
@@ -65,6 +64,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const preview = new URLSearchParams(useSearch()).get("revisao") === "1";
   const statusQuery = trpc.assessment.paymentStatus.useQuery({ id }, { retry: false, enabled: !preview });
   const approved = statusQuery.data?.paymentStatus === "paid" && statusQuery.data?.status === "approved";
+  const bookingUrl = trpc.planning.bookingUrl.useQuery(undefined, { retry: false, staleTime: 3600000 });
   const query = trpc.assessment.result.useQuery({ id }, { retry: false, enabled: !preview && approved });
   const previewQuery = trpc.admin.detail.useQuery({ assessmentId: id }, { retry: false, enabled: preview });
   const approve = trpc.admin.approve.useMutation({ onSuccess: result => { previewQuery.refetch(); if (!result.approved) return; if (result.emailSent) toast.success(`Relatório liberado. E-mail enviado para ${result.emailTo}.`); else toast.warning(result.emailTo ? `Relatório liberado, mas o e-mail para ${result.emailTo} não foi enviado. Avise pelo WhatsApp no painel.${result.emailError ? ` Motivo: ${result.emailError}` : ""}` : "Relatório liberado. Cliente sem e-mail cadastrado: avise pelo WhatsApp no painel.", { duration: 15000 }); }, onError: error => toast.error(error.message) });
@@ -105,7 +105,8 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const whatsappUrl = "https://wa.me/5514996755751?text=Ol%C3%A1%2C%20Taynara!%20Quero%20agendar%20meu%20planejamento%20estrat%C3%A9gico%20a%20partir%20do%20meu%20Diagnóstico%20360.";
   const editing = { editable: preview, saving: saveEdits.isPending };
   const profile = getProfile(result.overallScore, dimensions);
-  const planningUrl = "https://calendar.app.google/wssMYSfNUkYopJpRA";
+  // Agenda configurada no secret CLARITY_BOOKING_URL; o link fixo é só a reserva para quando não houver configuração.
+  const planningUrl = bookingUrl.data ?? "https://calendar.app.google/wssMYSfNUkYopJpRA";
 
   const dimensionCard = (dimension: Dimension) => {
     const band = bandFor(dimension.score);
@@ -223,7 +224,6 @@ export default function ReportPage({ params }: { params: { id: string } }) {
       </section>
       <section className="border-b border-[#2a2622]/10 py-10"><div className="flex gap-3"><CircleAlert className="mt-1 h-5 w-5 shrink-0 text-[#a65e3f]" /><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Lacunas e confiança</p><p className="mt-3 leading-7 text-[#776e68]">A confiança considera a quantidade e a consistência das respostas disponíveis. Informações não respondidas permanecem como lacunas e devem ser consideradas antes de decisões relevantes.</p>{result.gaps.length > 0 && <ul className="mt-4 space-y-2 text-sm text-[#776e68]">{result.gaps.map(gap => <li key={gap}>• {gap}</li>)}</ul>}</div></div></section>
 
-      {!preview && <div className="py-10 print:hidden"><ClaritySessionCard assessmentId={id} /></div>}
 
       <section className="py-10"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Metodologia e critérios da análise</p><p className="mt-4 leading-7 text-[#776e68]">As notas foram calculadas por média das respostas pontuadas em cada dimensão. A pontuação geral utiliza as dimensões com informação suficiente. A classificação é própria deste instrumento e não representa benchmark de mercado, auditoria, certificação ou parecer profissional personalizado; esses aprofundamentos fazem parte do Planejamento Estratégico Inteligente. O relatório tem como objetivo organizar prioridades e orientar ações. Nenhuma etapa garante resultado, pois a eficácia da análise depende da execução e da gestão das ações.</p></section>
       <footer className="border-t border-[#2a2622]/10 pt-6 text-xs text-[#776e68]">Diagnóstico Estratégico 360º · Clareza para decidir, prioridade para agir.</footer>
