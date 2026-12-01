@@ -82,14 +82,14 @@ function PaymentGate({ preview, onCheckout, pending, processing, onApplyCoupon, 
     "O que tratar em cada uma das 8 dimensões: leitura, por onde começar, ações e sinal de avanço",
     "Perguntas estratégicas para decidir os próximos passos",
     "Revisão humana: uma pessoa confere o relatório antes da liberação, em até 48h",
-    "Vídeo com o meu comentário sobre o seu resultado, salvo na sua área",
+    "Leitura especializada do seu diagnóstico em vídeo, salva na sua área",
   ];
 
   const offer = <div className="rounded-2xl border border-[#a65e3f]/20 bg-[#f1e8e1] p-5">
-    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#a65e3f]">Relatório completo</p>
+    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#a65e3f]">Relatório completo + leitura especializada em vídeo</p>
     <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">{couponPrice !== null && <span className="text-lg text-[#776e68] line-through">R$ 497</span>}<span className="font-serif text-4xl text-[#a65e3f]">{priceLabel}</span><span className="text-sm text-[#776e68]">em até 3x sem juros no cartão ou Pix</span></div>
     {processing && <p className="mt-4 rounded-xl bg-white/70 p-3 text-sm leading-6 text-[#514943]">Seu pagamento está em processamento. Se você escolheu Pix, conclua o pagamento no app do seu banco. Esta página se atualiza sozinha assim que o Mercado Pago confirmar.</p>}
-    <Button onClick={onCheckout} disabled={pending} className="mt-5 h-12 w-full rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f] sm:w-auto sm:px-7">{pending ? "Abrindo pagamento…" : "Quero o relatório completo"}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+    <Button onClick={onCheckout} disabled={pending} className="mt-5 h-12 w-full rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f] sm:w-auto sm:px-7">{pending ? "Abrindo pagamento…" : "Quero a leitura especializada do meu diagnóstico"}<ArrowRight className="ml-2 h-4 w-4" /></Button>
     <p className="mt-3 text-xs text-[#776e68]">Pagamento seguro pelo Mercado Pago</p>
     <div className="mt-4 border-t border-[#a65e3f]/15 pt-4">{!showCoupon ? <button type="button" onClick={() => setShowCoupon(true)} className="text-sm font-semibold text-[#a65e3f] underline underline-offset-4">Tenho um cupom de desconto</button> : <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (code.trim()) onApplyCoupon(code.trim()); }}><input value={code} onChange={event => setCode(event.target.value.toUpperCase())} placeholder="Código do cupom" aria-label="Código do cupom" className="h-11 min-w-0 flex-1 rounded-full border border-[#2a2622]/15 bg-white px-4 text-sm uppercase tracking-wide outline-none focus:border-[#a65e3f]" /><Button type="submit" disabled={couponPending || !code.trim()} variant="outline" className="h-11 rounded-full border-[#a65e3f] px-5 text-[#a65e3f]">{couponPending ? "Aplicando…" : "Aplicar cupom"}</Button></form>}</div>
   </div>;

@@ -18,8 +18,8 @@ export function SpecialistVideo({ url, editable, saving, onSave }: { url?: strin
   if (!url && !editable) return null;
 
   return <section id="video" className="scroll-mt-24 border-b border-[#2a2622]/10 py-10">
-    <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Devolutiva em vídeo</p>
-    <h2 className="mt-3 font-serif text-3xl">Meu comentário sobre o seu resultado</h2>
+    <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Leitura especializada</p>
+    <h2 className="mt-3 font-serif text-3xl">A leitura especializada do seu diagnóstico</h2>
     <p className="mt-3 leading-7 text-[#776e68]">Gravei este vídeo depois de revisar o seu relatório. Assista quando puder; ele fica salvo aqui para você rever sempre que quiser.</p>
 
     {editable && <div className="print:hidden mt-5 rounded-2xl border-2 border-dashed border-[#a65e3f]/40 bg-[#fffaf6] p-4">
