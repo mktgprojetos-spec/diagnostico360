@@ -25,7 +25,7 @@ const MOMENTS = [
 ];
 
 export default function AssessmentPage() {
-  const { user, loading } = useAuth({ redirectOnUnauthenticated: true });
+  const { user, loading } = useAuth({ redirectOnUnauthenticated: true, redirectPath: `/entrar?next=${encodeURIComponent(typeof window === "undefined" ? "/app" : window.location.pathname + window.location.search)}` });
   const [, setLocation] = useLocation();
   const id = Number(new URLSearchParams(window.location.search).get("id"));
   const query = trpc.assessment.get.useQuery({ id }, { enabled: Boolean(user && id), retry: false });

@@ -14,7 +14,7 @@ export function ReviewPending({ assessmentId, paidAt }: { assessmentId: number; 
   const deadline = formatDeadline(paidAt);
   const reasons = [
     { icon: <FileCheck2 className="h-5 w-5" />, title: "Coerência da análise", text: "Conferimos se pontuações, contexto informado e prioridades contam a mesma história antes de virarem recomendação." },
-    { icon: <UserCheck className="h-5 w-5" />, title: "Revisão humana", text: "Uma pessoa confere o relatório antes da liberação, para que nenhuma recomendação incoerente chegue até você." },
+    { icon: <UserCheck className="h-5 w-5" />, title: "Revisão especializada", text: "Um especialista confere o relatório antes da liberação, para que nenhuma recomendação incoerente chegue até você, e grava a leitura em vídeo do seu diagnóstico." },
     { icon: <ShieldCheck className="h-5 w-5" />, title: "Segurança para os dois lados", text: "Você recebe uma análise consistente para orientar decisões, e nós asseguramos o mesmo padrão de qualidade em cada entrega." },
   ];
 
