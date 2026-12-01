@@ -5,7 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
-import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent } from "./db";
+import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { assessments, companies, users } from "../drizzle/schema";
@@ -63,6 +63,18 @@ export const appRouter = router({
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
+    }),
+  }),
+  share: router({
+    /** Resumo público: perfil, nota geral e dimensões. Sem respostas, nomes ou contexto. */
+    get: publicProcedure.input(z.object({ token: z.string().min(10).max(40) })).query(async ({ input }) => {
+      const assessment = await getAssessmentByShareToken(input.token);
+      if (!assessment || assessment.status === "draft") throw new TRPCError({ code: "NOT_FOUND", message: "Resultado não encontrado." });
+      const answers = await getAnswers(assessment.id);
+      const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
+      const result = calculateDiagnostic(answerMap, assessment.version);
+      const company = await getCompanyById(assessment.companyId);
+      return { overallScore: result.overallScore, sector: company?.sector ?? null, dimensions: result.dimensions.map(dimension => ({ id: dimension.id, title: dimension.title, score: dimension.score })) };
     }),
   }),
   access: router({
@@ -180,6 +192,12 @@ export const appRouter = router({
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
       const company = await getCompanyById(assessment.companyId);
       return { assessment, answers, companyName: company?.name ?? null, workMode: workModeFromSize(company?.size), result: calculateDiagnostic(answerMap, assessment.version) };
+    }),
+    /** Gera (ou reaproveita) o link público com o resumo do resultado. */
+    share: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      const assessment = await requireAssessmentOwner(ctx.user.id, input.id);
+      if (assessment.status === "draft") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Finalize o questionário para compartilhar." });
+      return { token: await ensureShareToken(assessment.id) };
     }),
     /** Resultado inicial gratuito: nota geral, gráfico das dimensões e a prioridade nº 1. O restante fica no relatório pago. */
     preview: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {

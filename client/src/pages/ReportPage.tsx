@@ -7,6 +7,9 @@ import { ReviewPending } from "@/components/ReviewPending";
 import { AdminScoringPanel } from "@/components/AdminScoringPanel";
 import { ClientDataCard } from "@/components/ClientDataCard";
 import { SpecialistVideo } from "@/components/SpecialistVideo";
+import { ShareResult } from "@/components/ShareResult";
+import { GaugeChart, LevelChip, PillarBar, RadarChart } from "@/components/ScoreCharts";
+import { LEVELS, PILLARS, getProfile, levelFor, pillarScore } from "@shared/profiles";
 import { EditableText, toLines } from "@/components/EditableText";
 import { DEFAULT_STRATEGIC_QUESTIONS, bandFor, contentFor, parseReportEdits, type ReportEdits } from "@shared/reportContent";
 import { getDiagnosticDimensions, questionText } from "@shared/diagnostic";
@@ -93,7 +96,6 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const definition = getDiagnosticDimensions(assessment.version);
   const priorityRank = new Map(priorities.map((priority, index) => [priority.dimensionId, index + 1]));
   const strengthTitles = new Set((result.strengths as Array<{ title: string }>).map(strength => strength.title));
-  const ordered = [...dimensions].sort((a, b) => (a.score ?? -1) - (b.score ?? -1));
   const weakPointsFor = (dimensionId: string) => {
     const questions = definition.find(item => item.id === dimensionId)?.questions ?? [];
     return questions.filter(question => { const value = answers.find(answer => answer.questionId === question.id)?.value; return typeof value === "number" && value <= 1; })
@@ -101,6 +103,26 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   };
   const whatsappUrl = "https://wa.me/5514996755751?text=Ol%C3%A1%2C%20Taynara!%20Quero%20agendar%20meu%20planejamento%20estrat%C3%A9gico%20a%20partir%20do%20meu%20Diagnóstico%20360.";
   const editing = { editable: preview, saving: saveEdits.isPending };
+  const profile = getProfile(result.overallScore, dimensions);
+  const planningUrl = `https://wa.me/5514996755751?text=${encodeURIComponent("Olá, Taynara! Li o relatório do meu Diagnóstico 360º e quero transformar o diagnóstico em plano com o Planejamento Estratégico Inteligente.")}`;
+
+  const dimensionCard = (dimension: Dimension) => {
+    const band = bandFor(dimension.score);
+    const content = contentFor(dimension.id, band, workMode);
+    if (!content) return null;
+    const dimEdits = edits.dimensions?.[dimension.id] ?? {};
+    const rank = priorityRank.get(dimension.id);
+    const tag = rank ? `Prioridade ${rank}` : strengthTitles.has(dimension.title) ? "Ponto forte" : null;
+    const weak = weakPointsFor(dimension.id);
+    return <div key={dimension.id} className="break-inside-avoid rounded-2xl border border-[#2a2622]/10 p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-3"><h3 className="font-serif text-2xl">{dimension.title}</h3><div className="flex flex-wrap items-center gap-3 text-sm">{tag && <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${rank ? "bg-[#2a2622] text-white" : "bg-[#e4ede2] text-[#4c6a48]"}`}>{tag}</span>}<LevelChip score={dimension.score} /></div></div>
+      <div className="mt-4"><EditableText {...editing} value={dimEdits.reading} fallback={content.reading} onSave={value => saveDimension(dimension.id, "reading", value)} render={text => <p className="leading-7 text-[#514943]">{text}</p>} /></div>
+      {weak.length > 0 && <div className="mt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Pontos que pediram atenção nas respostas</p><ul className="mt-2 space-y-1 text-sm leading-6 text-[#625851]">{weak.map(point => <li key={point}>• {point}</li>)}</ul></div>}
+      <div className="mt-5 rounded-xl bg-[#f1e8e1] p-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Comece por</p><EditableText {...editing} value={dimEdits.firstStep} fallback={content.firstStep} onSave={value => saveDimension(dimension.id, "firstStep", value)} rows={3} render={text => <p className="mt-1 text-sm font-semibold leading-6 text-[#2a2622]">{text}</p>} /></div>
+      <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Ações recomendadas</p><EditableText {...editing} value={dimEdits.actions} fallback={content.actions.join("\n")} onSave={value => saveDimension(dimension.id, "actions", value)} rows={5} hint="Uma ação por linha." render={text => <ol className="mt-2 space-y-2 text-sm leading-6 text-[#514943]">{toLines(text).map((action, index) => <li key={index} className="flex gap-3"><span className="font-mono text-[#a65e3f]">{index + 1}.</span><span className="flex-1 text-justify">{action}</span></li>)}</ol>} /></div>
+      <div className="mt-5 border-t border-[#2a2622]/10 pt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Como saber que avançou</p><EditableText {...editing} value={dimEdits.signal} fallback={content.signal} onSave={value => saveDimension(dimension.id, "signal", value)} rows={2} render={text => <p className="mt-1 text-sm leading-6 text-[#514943]">{text}</p>} /></div>
+    </div>;
+  };
 
   return <div className="min-h-screen bg-[#eeeae5] text-[#2a2622]">
     {preview && <div className="print:hidden sticky top-0 z-20 border-b border-[#a65e3f]/20 bg-[#2a2622] px-5 py-3 text-white"><div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Pré-visualização para aprovação</p><p className="text-sm text-white/80">{assessment.status === "approved" ? "Este relatório já está liberado. Edições salvas aparecem para o cliente na hora." : "O cliente ainda não vê este relatório. Revise, edite o que precisar e aprove para liberar."}</p></div>{assessment.status !== "approved" && assessment.status !== "draft" && <Button size="sm" disabled={approve.isPending} onClick={() => approve.mutate({ assessmentId: id, status: "approved", note: "Aprovado na pré-visualização." })} className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]">{approve.isPending ? "Liberando…" : "Aprovar e liberar"}</Button>}</div></div>}
@@ -110,7 +132,8 @@ export default function ReportPage({ params }: { params: { id: string } }) {
         {!preview && <a href={`mailto:taynaracampos@hotmail.com?subject=${encodeURIComponent("Solicitação de correção | Diagnóstico Estratégico 360º")}&body=${encodeURIComponent(`Olá, Taynara.\n\nGostaria de solicitar uma correção no meu relatório.\n\nMotivo:\n`)}`} className="rounded-full border border-[#a65e3f] px-4 py-2 text-sm font-semibold text-[#a65e3f]">Solicitar correção</a>}
         {!preview && <Button variant="outline" onClick={() => setLocation(`/resultado/${id}`)} className="rounded-full"><ArrowLeft className="mr-2 h-4 w-4" /> Resultado</Button>}
         {!preview && <a href={whatsappUrl} target="_blank" rel="noreferrer" className="rounded-full border border-[#a65e3f] px-4 py-2 text-sm font-semibold text-[#a65e3f]">Agendar planejamento</a>}
-        <Button onClick={() => window.print()} className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]"><Printer className="mr-2 h-4 w-4" /> Imprimir / salvar PDF</Button>
+        <Button onClick={() => window.print()} className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]"><Printer className="mr-2 h-4 w-4" /> Salvar em PDF</Button>
+        {!preview && <ShareResult assessmentId={id} compact />}
       </div>
       {preview && <p className="text-xs text-[#776e68]">Passe o mouse sobre um texto e clique em <strong>Editar</strong> para ajustar.</p>}
     </div>
@@ -118,13 +141,13 @@ export default function ReportPage({ params }: { params: { id: string } }) {
     <article lang="pt-BR" className="mx-auto max-w-4xl bg-white px-8 py-12 shadow-sm [hyphens:auto] sm:px-14 sm:py-16 print:max-w-none print:shadow-none [&_li]:text-justify [&_p]:text-justify">
       <header className="border-b-2 border-[#a65e3f] pb-10">
         <div className="flex items-start justify-between gap-6">
-          <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Diagnóstico Estratégico 360º</p><h1 className="mt-5 max-w-2xl font-serif text-5xl tracking-[-0.04em]">Relatório de diagnóstico</h1></div>
+          <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Diagnóstico Estratégico 360º</p><h1 className="mt-4 font-serif text-4xl tracking-[-0.03em] sm:text-5xl">Relatório de diagnóstico</h1></div>
           <div className="text-right text-sm text-[#776e68]"><p className="!text-right">Concluído em</p><p className="!text-right font-semibold text-[#2a2622]">{new Date(assessment.submittedAt ?? assessment.updatedAt).toLocaleDateString("pt-BR")}</p></div>
         </div>
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
-          <Metric label="Visão geral" value={`${result.overallScore ?? "Não definida"}${result.overallScore !== null ? "/100" : ""}`} />
-          <Metric label="Confiança" value={result.confidenceLabel} />
-          <Metric label="Completude" value={`${result.completionPercent}%`} />
+        <div className="mt-10 text-center"><span className="rounded-full border border-[#2a2622]/10 bg-[#faf8f5] px-4 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#776e68]">Seu perfil</span><h2 className="mt-4 font-serif text-4xl tracking-[-0.02em] sm:text-5xl" style={{ color: LEVELS[levelFor(result.overallScore)].text }}>{profile.name}</h2></div>
+        <div className="mt-8 grid gap-5 md:grid-cols-[.9fr_1.1fr]">
+          <div className="break-inside-avoid rounded-[1.5rem] border border-[#2a2622]/10 p-6"><p className="font-semibold">Índice geral</p><div className="mt-3 flex justify-center"><GaugeChart score={result.overallScore} /></div><p className="mt-3 leading-7 text-[#514943]">{profile.summary}</p><div className="mt-4 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-[#faf8f5] px-3 py-1 text-[#776e68]">Confiança {String(result.confidenceLabel).toLowerCase()}</span><span className="rounded-full bg-[#faf8f5] px-3 py-1 text-[#776e68]">{result.completionPercent}% respondido</span></div></div>
+          <div className="break-inside-avoid rounded-[1.5rem] border border-[#2a2622]/10 p-6"><p className="font-semibold">Seu negócio em 8 dimensões</p><div className="mt-2"><RadarChart dimensions={dimensions} /></div></div>
         </div>
       </header>
 
@@ -136,6 +159,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
         <div className="mt-6 grid gap-5 sm:grid-cols-3"><div className="rounded-2xl bg-[#f1e8e1] p-5"><p className="text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">Momento atual</p><div className="mt-3 space-y-2 text-sm leading-6 text-[#625851]">{contextMoments.length > 0 ? contextMoments.map(moment => <p key={moment} className="!text-left">• {moment}</p>) : <p>Não informado.</p>}</div></div><div className="rounded-2xl border border-[#2a2622]/10 p-5 sm:col-span-2"><p className="text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">Desafio declarado</p><p className="mt-3 text-sm leading-6 text-[#625851]">{assessment.contextChallenge || "Não informado."}</p><p className="mt-5 text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">O que espera compreender</p><p className="mt-3 text-sm leading-6 text-[#625851]">{assessment.contextExpectation || "Não informado."}</p></div></div>
       </section>
 
+
       <section className="border-b border-[#2a2622]/10 py-10">
         <div className="rounded-[1.5rem] bg-[#2a2622] p-7 text-[#faf8f5]">
           <div className="flex items-start gap-4"><Target className="mt-1 h-6 w-6 shrink-0 text-[#eadfd6]" /><div className="flex-1"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#eadfd6]">Padrão central identificado</p><h2 className="mt-3 font-serif text-3xl">O que merece atenção primeiro</h2>
@@ -144,39 +168,36 @@ export default function ReportPage({ params }: { params: { id: string } }) {
         </div>
       </section>
 
-      <section className="border-b border-[#2a2622]/10 py-10">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Resultado por dimensão</p>
-        <div className="mt-6 grid gap-x-10 gap-y-6 sm:grid-cols-2">{dimensions.map(dimension => <div key={dimension.id}><div className="flex justify-between gap-3 text-sm"><span className="font-semibold">{dimension.title}</span><span className="font-mono text-[#a65e3f]">{dimension.score ?? "Não informado"}</span></div><div className="mt-2 h-2 rounded-full bg-[#e8e3de]"><div className="h-2 rounded-full bg-[#a65e3f]" style={{ width: `${dimension.score ?? 0}%` }} /></div><p className="mt-1 !text-left text-xs text-[#776e68]">{dimension.label} · {dimension.answered}/{dimension.total} respostas</p></div>)}</div>
-      </section>
 
       <section className="border-b border-[#2a2622]/10 py-10">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Matriz de prioridades</p>
-        <h2 className="mt-3 font-serif text-3xl">Onde concentrar atenção</h2>
+        <h2 className="font-serif text-3xl">Por onde começar, em ordem de impacto</h2>
         <p className="mt-3 leading-7 text-[#776e68]">O contexto amplia a interpretação da análise, e as prioridades identificadas representam hipóteses estratégicas fundamentadas nas respostas e informações levantadas. Essas hipóteses orientam a definição dos próximos passos, direcionando a construção das estratégias e a priorização das ações. Os critérios de impacto e urgência contribuem para organizar as prioridades, que deverão ser aprofundadas e validadas durante o processo de planejamento estratégico, com o apoio de um especialista.</p>
-        <div className="mt-6 overflow-hidden rounded-2xl border border-[#2a2622]/10"><div className="grid grid-cols-[.3fr_1.4fr_.55fr_.55fr] gap-3 bg-[#f1e8e1] px-4 py-3 text-xs font-bold uppercase tracking-wide text-[#6b625c]"><span>Nº</span><span>Prioridade</span><span>Impacto</span><span>Urgência</span></div>{priorities.map((priority, index) => { const meta = getPriorityMeta(priority, priorities[0]?.score ?? priority.score); return <div key={priority.dimensionId} className="grid grid-cols-[.3fr_1.4fr_.55fr_.55fr] gap-3 border-t border-[#2a2622]/10 px-4 py-4 text-sm"><span className="font-mono text-[#a65e3f]">0{index + 1}</span><span className="font-semibold">{priority.title}</span><span className="text-[#a65e3f]">{meta.impact}</span><span className="text-[#a65e3f]">{meta.urgency}</span></div>; })}</div>
+        <div className="mt-8 grid gap-4 md:grid-cols-3">{priorities.slice(0, 3).map((priority, index) => {
+          const dimension = dimensions.find(item => item.id === priority.dimensionId);
+          const content = contentFor(priority.dimensionId, bandFor(priority.score), workMode);
+          const meta = getPriorityMeta(priority, priorities[0]?.score ?? priority.score);
+          const pillar = PILLARS.find(item => (item.dimensions as readonly string[]).includes(priority.dimensionId));
+          const firstStep = edits.dimensions?.[priority.dimensionId]?.firstStep || content?.firstStep;
+          return <div key={priority.dimensionId} className="relative break-inside-avoid rounded-2xl border border-[#2a2622]/10 p-5">
+            <span className="absolute right-4 top-2 font-serif text-6xl text-[#eee7e0]">{index + 1}</span>
+            <p className="relative text-[11px] font-bold uppercase tracking-[0.18em] text-[#776e68]">{pillar?.title}</p>
+            <span className="relative mt-3 inline-block rounded-lg bg-[#2a2622] px-3 py-1.5 text-sm font-semibold text-white">{dimension?.title ?? priority.title}</span>
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-full bg-[#f6e1d6] px-2.5 py-0.5 text-[#8a3d1d]">Impacto {meta.impact.toLowerCase()}</span><span className="rounded-full bg-[#f8ecd2] px-2.5 py-0.5 text-[#8a6214]">Urgência {meta.urgency.toLowerCase()}</span></div>
+            {firstStep && <p className="mt-4 !text-left text-sm leading-6 text-[#514943]"><strong className="text-[#2a2622]">Próximo passo:</strong> {firstStep}</p>}
+          </div>;
+        })}</div>
       </section>
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Recomendações por dimensão</p>
         <h2 className="mt-3 font-serif text-3xl">O que tratar em cada dimensão</h2>
-        <p className="mt-3 leading-7 text-[#776e68]">As dimensões aparecem da menor para a maior nota. Para cada uma: a leitura do momento atual, os pontos que pediram atenção nas respostas, por onde começar, as ações recomendadas e o sinal que indica avanço.</p>
-        <div className="mt-8 space-y-8">{ordered.map(dimension => {
-          const band = bandFor(dimension.score);
-          const content = contentFor(dimension.id, band, workMode);
-          if (!content) return null;
-          const dimEdits = edits.dimensions?.[dimension.id] ?? {};
-          const rank = priorityRank.get(dimension.id);
-          const tag = rank ? `Prioridade ${rank}` : strengthTitles.has(dimension.title) ? "Ponto forte" : null;
-          const weak = weakPointsFor(dimension.id);
-          return <div key={dimension.id} className="break-inside-avoid rounded-2xl border border-[#2a2622]/10 p-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-3"><h3 className="font-serif text-2xl">{dimension.title}</h3><div className="flex items-center gap-2 text-sm">{tag && <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${rank ? "bg-[#a65e3f] text-white" : "bg-[#e6efe6] text-[#3d6b45]"}`}>{tag}</span>}<span className="font-mono text-[#a65e3f]">{dimension.score ?? "—"}/100</span><span className="text-xs text-[#776e68]">{dimension.label}</span></div></div>
-            <div className="mt-4"><EditableText {...editing} value={dimEdits.reading} fallback={content.reading} onSave={value => saveDimension(dimension.id, "reading", value)} render={text => <p className="leading-7 text-[#514943]">{text}</p>} /></div>
-            {weak.length > 0 && <div className="mt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Pontos que pediram atenção nas respostas</p><ul className="mt-2 space-y-1 text-sm leading-6 text-[#625851]">{weak.map(point => <li key={point}>• {point}</li>)}</ul></div>}
-            <div className="mt-5 rounded-xl bg-[#f1e8e1] p-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Comece por</p><EditableText {...editing} value={dimEdits.firstStep} fallback={content.firstStep} onSave={value => saveDimension(dimension.id, "firstStep", value)} rows={3} render={text => <p className="mt-1 text-sm font-semibold leading-6 text-[#2a2622]">{text}</p>} /></div>
-            <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Ações recomendadas</p><EditableText {...editing} value={dimEdits.actions} fallback={content.actions.join("\n")} onSave={value => saveDimension(dimension.id, "actions", value)} rows={5} hint="Uma ação por linha." render={text => <ol className="mt-2 space-y-2 text-sm leading-6 text-[#514943]">{toLines(text).map((action, index) => <li key={index} className="flex gap-3"><span className="font-mono text-[#a65e3f]">{index + 1}.</span><span className="flex-1 text-justify">{action}</span></li>)}</ol>} /></div>
-            <div className="mt-5 border-t border-[#2a2622]/10 pt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Como saber que avançou</p><EditableText {...editing} value={dimEdits.signal} fallback={content.signal} onSave={value => saveDimension(dimension.id, "signal", value)} rows={2} render={text => <p className="mt-1 text-sm leading-6 text-[#514943]">{text}</p>} /></div>
-          </div>;
-        })}</div>
+        <p className="mt-3 leading-7 text-[#776e68]">As 8 dimensões estão organizadas em 4 pilares. Para cada uma: a leitura do momento atual, os pontos que pediram atenção nas respostas, por onde começar, as ações recomendadas e o sinal que indica avanço.</p>
+        <div className="mt-10 space-y-14">{PILLARS.map(pillar => <div key={pillar.id}>
+          <h3 className="font-serif text-2xl">{pillar.title}</h3>
+          <p className="mt-1 text-sm leading-6 text-[#776e68]">{pillar.description}</p>
+          <div className="mt-4"><PillarBar score={pillarScore(pillar.dimensions, dimensions)} /></div>
+          <div className="mt-5 space-y-5">{pillar.dimensions.map(id => dimensions.find(item => item.id === id)).filter((item): item is Dimension => Boolean(item)).map(dimension => <div key={dimension.id}>{dimensionCard(dimension)}</div>)}</div>
+        </div>)}</div>
       </section>
 
       {(edits.specialistNote || preview) && <section className="border-b border-[#2a2622]/10 py-10">
@@ -192,6 +213,12 @@ export default function ReportPage({ params }: { params: { id: string } }) {
         <div className="mt-6"><EditableText {...editing} value={edits.questions} fallback={DEFAULT_STRATEGIC_QUESTIONS.join("\n")} onSave={value => save({ ...edits, questions: value })} rows={6} hint="Uma pergunta por linha." render={text => <div className="space-y-3">{toLines(text).map(question => <div key={question} className="flex gap-3 rounded-xl bg-[#faf8f5] p-4 text-sm leading-6"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#a65e3f]" /><span className="flex-1 text-justify">{question}</span></div>)}</div>} /></div>
       </section>
 
+      <section className="print:hidden my-10 overflow-hidden rounded-[2rem] bg-[#1f1b18] p-8 text-white sm:p-10">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Próximo passo</p>
+        <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">Transforme este diagnóstico em um plano para o seu negócio</h2>
+        <p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">No Planejamento Estratégico Inteligente, validamos juntos as prioridades deste relatório na sessão de clareza e construímos objetivos, indicadores e um plano de ação possível para a sua realidade.</p>
+        <a href={planningUrl} target="_blank" rel="noreferrer" className="mt-7 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white transition hover:brightness-110">Quero transformar meu diagnóstico em plano <span aria-hidden>→</span></a>
+      </section>
       <section className="border-b border-[#2a2622]/10 py-10"><div className="flex gap-3"><CircleAlert className="mt-1 h-5 w-5 shrink-0 text-[#a65e3f]" /><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Lacunas e confiança</p><p className="mt-3 leading-7 text-[#776e68]">A confiança considera a quantidade e a consistência das respostas disponíveis. Informações não respondidas permanecem como lacunas e devem ser consideradas antes de decisões relevantes.</p>{result.gaps.length > 0 && <ul className="mt-4 space-y-2 text-sm text-[#776e68]">{result.gaps.map(gap => <li key={gap}>• {gap}</li>)}</ul>}</div></div></section>
 
       <section className="py-10"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Metodologia e critérios da análise</p><p className="mt-4 leading-7 text-[#776e68]">As notas foram calculadas por média das respostas pontuadas em cada dimensão. A pontuação geral utiliza as dimensões com informação suficiente. A classificação é própria deste instrumento e não representa benchmark de mercado, auditoria, certificação ou parecer profissional personalizado; esses aprofundamentos fazem parte do Planejamento Estratégico Inteligente. O relatório tem como objetivo organizar prioridades e orientar ações. Nenhuma etapa garante resultado, pois a eficácia da análise depende da execução e da gestão das ações.</p></section>

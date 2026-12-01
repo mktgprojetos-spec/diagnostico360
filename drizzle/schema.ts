@@ -49,6 +49,7 @@ export const assessments = mysqlTable("assessments", {
   /** Marcado manualmente no admin: fica fora das métricas do dashboard. */
   isTest: boolean("isTest").default(false).notNull(),
   reportEdits: text("reportEdits"),
+  shareToken: varchar("shareToken", { length: 40 }).unique(),
   submittedAt: timestamp("submittedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

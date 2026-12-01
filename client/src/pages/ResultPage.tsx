@@ -5,6 +5,9 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
 import { ReviewPending } from "@/components/ReviewPending";
+import { GaugeChart, RadarChart } from "@/components/ScoreCharts";
+import { ShareResult } from "@/components/ShareResult";
+import { LEVELS, getProfile, levelFor } from "@shared/profiles";
 import { useEffect, useRef, useState } from "react";
 
 export default function ResultPage({ params }: { params: { id: string } }) {
@@ -32,7 +35,7 @@ export default function ResultPage({ params }: { params: { id: string } }) {
   }, [id, paymentId, paymentQuery.data?.paymentStatus]);
   if (paymentQuery.isLoading) return <Loading />;
   if (paymentQuery.isError) return <ErrorState />;
-  if (paymentQuery.data?.paymentStatus !== "paid") return <PaymentGate preview={previewQuery.data} onCheckout={() => { checkoutWindow.current = window.open("about:blank", "_blank"); checkout.mutate({ assessmentId: id, couponCode: coupon?.code }); }} pending={checkout.isPending} processing={paymentPending} couponPrice={coupon?.priceInCents ?? null} couponPending={applyCoupon.isPending} onApplyCoupon={code => applyCoupon.mutate({ assessmentId: id, code }, { onSuccess: result => { if (!result.paid) setCoupon({ code, priceInCents: result.priceInCents }); } })} />;
+  if (paymentQuery.data?.paymentStatus !== "paid") return <PaymentGate assessmentId={id} preview={previewQuery.data} onCheckout={() => { checkoutWindow.current = window.open("about:blank", "_blank"); checkout.mutate({ assessmentId: id, couponCode: coupon?.code }); }} pending={checkout.isPending} processing={paymentPending} couponPrice={coupon?.priceInCents ?? null} couponPending={applyCoupon.isPending} onApplyCoupon={code => applyCoupon.mutate({ assessmentId: id, code }, { onSuccess: result => { if (!result.paid) setCoupon({ code, priceInCents: result.priceInCents }); } })} />;
   if (paymentQuery.data?.status !== "approved") return <ReviewPending assessmentId={id} paidAt={paymentQuery.data?.paidAt} />;
   if (query.isLoading) return <Loading />;
   if (query.isError || !query.data) return <ErrorState />;
@@ -71,12 +74,13 @@ type Preview = {
   lockedPriorities: number;
 };
 
-function PaymentGate({ preview, onCheckout, pending, processing, onApplyCoupon, couponPending, couponPrice }: { preview?: Preview; onCheckout: () => void; pending: boolean; processing?: boolean; onApplyCoupon: (code: string) => void; couponPending: boolean; couponPrice: number | null }) {
+function PaymentGate({ assessmentId, preview, onCheckout, pending, processing, onApplyCoupon, couponPending, couponPrice }: { assessmentId: number; preview?: Preview; onCheckout: () => void; pending: boolean; processing?: boolean; onApplyCoupon: (code: string) => void; couponPending: boolean; couponPrice: number | null }) {
   const [showCoupon, setShowCoupon] = useState(false);
   const [code, setCode] = useState("");
   const priceLabel = couponPrice === null ? "R$ 497" : (couponPrice / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const score = preview?.overallScore ?? null;
   const top = preview?.topPriority;
+  const profile = preview ? getProfile(preview.overallScore, preview.dimensions) : null;
   const locked = [
     `${preview?.lockedPriorities ?? 4} prioridades seguintes, com impacto e urgência`,
     "O que tratar em cada uma das 8 dimensões: leitura, por onde começar, ações e sinal de avanço",
@@ -94,17 +98,20 @@ function PaymentGate({ preview, onCheckout, pending, processing, onApplyCoupon, 
     <div className="mt-4 border-t border-[#a65e3f]/15 pt-4">{!showCoupon ? <button type="button" onClick={() => setShowCoupon(true)} className="text-sm font-semibold text-[#a65e3f] underline underline-offset-4">Tenho um cupom de desconto</button> : <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (code.trim()) onApplyCoupon(code.trim()); }}><input value={code} onChange={event => setCode(event.target.value.toUpperCase())} placeholder="Código do cupom" aria-label="Código do cupom" className="h-11 min-w-0 flex-1 rounded-full border border-[#2a2622]/15 bg-white px-4 text-sm uppercase tracking-wide outline-none focus:border-[#a65e3f]" /><Button type="submit" disabled={couponPending || !code.trim()} variant="outline" className="h-11 rounded-full border-[#a65e3f] px-5 text-[#a65e3f]">{couponPending ? "Aplicando…" : "Aplicar cupom"}</Button></form>}</div>
   </div>;
 
-  return <div className="min-h-screen bg-[#faf8f5] px-5 py-10 text-[#2a2622] sm:py-16"><div className="mx-auto max-w-6xl">
+  return <div lang="pt-BR" className="min-h-screen bg-[#faf8f5] px-5 py-10 text-[#2a2622] sm:py-16"><div className="mx-auto max-w-6xl">
     <div className="mb-8"><a href="/app" className="flex items-center gap-3 text-sm font-semibold text-[#a65e3f]"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#a65e3f] text-xs font-bold text-white">D3</span>Voltar para minha área</a></div>
     <div className="grid items-start gap-10 lg:grid-cols-[1.05fr_.95fr]">
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Resultado inicial · gratuito</p>
-        <h1 className="mt-4 max-w-xl font-serif text-5xl tracking-[-0.04em] sm:text-6xl">Este é o retrato do seu negócio hoje.</h1>
-        <p className="mt-5 max-w-xl text-lg leading-8 text-[#776e68]">Calculado a partir das suas respostas. Abaixo está a sua prioridade nº 1 e o primeiro passo para começar. O relatório completo mostra o que tratar em cada dimensão, com ações pensadas para a sua realidade.</p>
+        <p className="mt-6 text-sm font-semibold uppercase tracking-[0.18em] text-[#776e68]">Seu perfil</p>
+        <h1 className="mt-2 max-w-xl font-serif text-5xl tracking-[-0.04em] sm:text-6xl" style={{ color: LEVELS[levelFor(score)].text }}>{profile?.name ?? "Calculando…"}</h1>
+        {profile && <p className="mt-5 max-w-xl text-justify text-lg leading-8 [hyphens:auto] text-[#514943]">{profile.summary}</p>}
+        <p className="mt-4 max-w-xl text-sm leading-6 text-[#776e68]">Abaixo está a sua prioridade nº 1 e o primeiro passo para começar. O relatório completo mostra o que tratar em cada dimensão, com ações pensadas para a sua realidade.</p>
+        <ShareResult assessmentId={assessmentId} />
         {top && <div className="mt-8 rounded-[1.5rem] bg-[#2a2622] p-6 text-[#faf8f5]">
           <div className="flex flex-wrap items-baseline justify-between gap-2"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#eadfd6]">Sua prioridade nº 1</p><span className="font-mono text-sm text-[#e8b79f]">{top.score ?? "—"}/100 · {top.label}</span></div>
           <h2 className="mt-3 font-serif text-3xl">{top.title}</h2>
-          <p className="mt-3 text-justify leading-7 text-[#dfd5ce]">{top.reading}</p>
+          <p className="mt-3 text-justify leading-7 [hyphens:auto] text-[#dfd5ce]">{top.reading}</p>
           {top.weakPoints.length > 0 && <ul className="mt-4 space-y-1 text-sm text-[#dfd5ce]">{top.weakPoints.map(point => <li key={point}>• {point}</li>)}</ul>}
           <div className="mt-5 rounded-xl bg-white/10 p-4"><p className="text-xs font-bold uppercase tracking-wide text-[#e8b79f]">Comece por</p><p className="mt-1 font-semibold leading-6">{top.firstStep}</p></div>
         </div>}
@@ -116,9 +123,9 @@ function PaymentGate({ preview, onCheckout, pending, processing, onApplyCoupon, 
         <ContactOptIn />
       </div>
       <div className="relative rounded-[2rem] border border-[#2a2622]/10 bg-white p-5 shadow-[0_30px_80px_rgba(13,79,86,.12)] sm:p-7 lg:sticky lg:top-8">
-        <div className="border-b border-[#2a2622]/10 pb-5"><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#a65e3f]">Visão geral</p><h2 className="mt-2 font-serif text-2xl">Seu negócio em perspectiva</h2></div>
-        <div className="grid grid-cols-[auto_1fr] items-center gap-5 py-7"><div className="relative flex h-28 w-28 items-center justify-center rounded-full" style={{ background: `conic-gradient(#a65e3f 0 ${score ?? 0}%, #e8e3de ${score ?? 0}% 100%)` }}><div className="flex h-20 w-20 flex-col items-center justify-center rounded-full bg-white"><span className="font-serif text-3xl">{score ?? "—"}</span><span className="text-[10px] uppercase tracking-wider text-[#776e68]">de 100</span></div></div><div><p className="text-sm font-semibold text-[#2a2622]">{preview?.overallLabel ?? "Calculando…"}</p><p className="mt-2 text-xs text-[#a65e3f]">Confiança {preview?.confidenceLabel?.toLowerCase() ?? "—"}</p></div></div>
-        <div className="space-y-3">{(preview?.dimensions ?? []).map(dimension => <div key={dimension.id}><div className="mb-1 flex justify-between text-xs"><span className="font-medium text-[#6b625c]">{dimension.title}</span><span className="font-semibold text-[#a65e3f]">{dimension.score ?? "—"}</span></div><div className="h-2 rounded-full bg-[#e8e3de]"><div className="h-2 rounded-full bg-[#a65e3f]" style={{ width: `${dimension.score ?? 0}%` }} /></div></div>)}</div>
+        <div className="border-b border-[#2a2622]/10 pb-5"><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#a65e3f]">Visão geral</p><h2 className="mt-2 font-serif text-2xl">Seu raio-x</h2></div>
+        <div className="py-4"><p className="text-sm font-semibold">Índice geral</p><div className="flex justify-center"><GaugeChart score={score} size={230} /></div><p className="text-center text-xs text-[#a65e3f]">Confiança {preview?.confidenceLabel?.toLowerCase() ?? "—"}</p></div>
+        <div className="border-t border-[#2a2622]/10 pt-5"><p className="text-sm font-semibold">Seu negócio em 8 dimensões</p>{preview && <RadarChart dimensions={preview.dimensions} />}</div>
         <p className="mt-6 rounded-xl bg-[#faf8f5] p-3 text-xs leading-5 text-[#776e68]">As notas mostram o grau de organização de cada área segundo este instrumento. Não são comparação com o mercado.</p>
       </div>
     </div>

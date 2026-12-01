@@ -248,3 +248,22 @@ export async function setMarketingConsent(userId: number, consent: boolean) {
   if (!db) throw new Error("Database is not available");
   await db.update(users).set({ marketingConsent: consent, marketingConsentAt: consent ? new Date() : null }).where(eq(users.id, userId));
 }
+
+/** Token do link público de resumo. Criado só quando a pessoa pede para compartilhar. */
+export async function ensureShareToken(assessmentId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const current = await db.select({ token: assessments.shareToken }).from(assessments).where(eq(assessments.id, assessmentId)).limit(1);
+  if (current[0]?.token) return current[0].token;
+  const { randomBytes } = await import("node:crypto");
+  const token = randomBytes(12).toString("base64url");
+  await db.update(assessments).set({ shareToken: token }).where(eq(assessments.id, assessmentId));
+  return token;
+}
+
+export async function getAssessmentByShareToken(token: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select().from(assessments).where(eq(assessments.shareToken, token)).limit(1);
+  return rows[0] ?? null;
+}
