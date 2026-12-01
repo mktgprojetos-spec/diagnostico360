@@ -254,6 +254,8 @@ export function getQuestion(questionId: string, version?: string) {
  */
 export type WorkMode = "solo" | "team";
 
+export const SECTORS = ["Serviços", "Comércio e varejo", "Indústria", "Tecnologia", "Educação", "Construção e imobiliário", "Alimentação e hospitalidade", "Saúde e bem-estar", "Agronegócio", "Finanças e contabilidade", "Comunicação e marketing", "Outro"] as const;
+
 export const COMPANY_SIZES = [
   "Só eu (autônomo ou profissional liberal)",
   "Eu e ajuda eventual (freelancers ou parceiros)",

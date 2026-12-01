@@ -7,6 +7,8 @@ import Dashboard from "@/pages/Dashboard";
 import Home from "@/pages/Home";
 import ReportPage from "@/pages/ReportPage";
 import ResultPage from "@/pages/ResultPage";
+import StartPage from "@/pages/StartPage";
+import SignInPage from "@/pages/SignInPage";
 import PlanningView from "@/pages/PlanningView";
 import PlanningWorkspace from "@/pages/PlanningWorkspace";
 import { Route, Switch } from "wouter";
@@ -18,6 +20,8 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/app" component={Dashboard} />
+      <Route path="/comecar" component={StartPage} />
+      <Route path="/entrar" component={SignInPage} />
       <Route path="/diagnostico" component={AssessmentPage} />
       <Route path="/resultado/:id" component={ResultPage} />
       <Route path="/relatorio/:id" component={ReportPage} />

@@ -1,12 +1,12 @@
 import { firstNameOf } from "@shared/names";
-import { COMPANY_SIZES } from "@shared/diagnostic";
+import { COMPANY_SIZES, SECTORS } from "@shared/diagnostic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { ArrowRight, Building2, ClipboardCheck, LogIn, LogOut, Mail, PlayCircle, Plus, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { Redirect, useLocation } from "wouter";
 import { startLogin } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import type { PlanPeriod } from "@shared/planning";
 import { TierCards } from "@/components/planning/contract";
 
-const sectors = ["Serviços", "Comércio e varejo", "Indústria", "Tecnologia", "Educação", "Construção e imobiliário", "Alimentação e hospitalidade", "Saúde e bem-estar", "Agronegócio", "Finanças e contabilidade", "Comunicação e marketing", "Outro"];
+const sectors: string[] = [...SECTORS];
 const sizes: string[] = [...COMPANY_SIZES];
 const ADMIN_EMAIL = "taynaracampos@hotmail.com";
 const MATURATION_DAYS = 90;
@@ -36,10 +36,11 @@ export default function Dashboard() {
   }, [companyQuery.data?.id]);
 
   if (loading) return <Loading />;
-  if (!user) return <LoginCard />;
+  if (!user) return <Redirect to="/entrar?next=/app" />;
 
   if (companyQuery.isLoading) return <Loading />;
-  if (!companyQuery.data || !companyQuery.data.responsibleName || !companyQuery.data.phone || editingCompany) {
+  if (!companyQuery.data) return <Redirect to="/comecar" />;
+  if (editingCompany) {
     const existing = companyQuery.data;
     return <CompanyForm form={form} setForm={setForm} onSubmit={() => saveCompany.mutate(form)} pending={saveCompany.isPending} editing={Boolean(existing)} />;
   }
@@ -55,6 +56,7 @@ export default function Dashboard() {
   return <AppShell user={user} logout={logout} current="Minha área">
     <div className="mx-auto max-w-6xl space-y-8">
       <section className="rounded-[2rem] bg-[#2a2622] p-7 text-[#faf8f5] sm:p-10"><div className="flex flex-col justify-between gap-8 md:flex-row md:items-end"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#eadfd6]">Minha área</p><h1 className="mt-4 max-w-xl font-serif text-4xl tracking-[-0.03em] sm:text-5xl">Olá, {firstNameOf(user.name) || "por aqui"}.</h1><p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">Vamos transformar o contexto de {company.name} em clareza sobre o que merece atenção agora.</p></div><Button onClick={() => latest ? (latest.status === "draft" ? setLocation(`/diagnostico?id=${latest.id}`) : setLocation(`/resultado/${latest.id}`)) : createAssessment.mutate()} disabled={createAssessment.isPending} className="rounded-full bg-[#eadfd6] text-[#2a2622] hover:bg-[#f1e8e1]"><Plus className="mr-2 h-4 w-4" /> {latest ? (latest.status === "draft" ? "Continuar diagnóstico" : "Ver último resultado") : "Iniciar diagnóstico"}</Button></div></section>
+      {(!company.name || !company.responsibleName || !company.phone) && <section className="flex flex-col gap-4 rounded-[1.5rem] border border-dashed border-[#a65e3f]/40 bg-white p-6 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a65e3f]">Complete seus dados</p><p className="mt-1 text-sm leading-6 text-[#776e68]">Informe seu nome, o nome do negócio e o WhatsApp. Assim eu consigo te avisar quando o relatório estiver pronto e personalizar a devolutiva.</p></div><Button onClick={() => setEditingCompany(true)} className="shrink-0 rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]">Completar agora</Button></section>}
       {(() => { const withVideo = assessments.find(item => item.hasVideo); return withVideo ? <a href={`/relatorio/${withVideo.id}#video`} className="flex flex-col gap-3 rounded-[1.5rem] border border-[#a65e3f]/25 bg-[#f1e8e1] p-6 transition hover:border-[#a65e3f] sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-4"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#a65e3f] text-white"><PlayCircle className="h-6 w-6" /></span><div><p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a65e3f]">Devolutiva em vídeo</p><p className="mt-1 font-serif text-2xl">Assista ao meu comentário sobre o seu diagnóstico</p><p className="mt-1 text-sm text-[#776e68]">Fica salvo aqui para você rever quando quiser.</p></div></div><span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#a65e3f] px-5 py-2.5 text-sm font-semibold text-white">Assistir <ArrowRight className="h-4 w-4" /></span></a> : null; })()}
       <PlanOfferCard />
       <PlanningCard />
@@ -73,7 +75,6 @@ function Metric({ label, value, icon }: { label: string; value: string; icon: Re
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <label className="block"><span className="mb-2 block text-sm font-semibold">{label}</span>{children}</label>; }
 function statusLabel(status: string, paymentStatus?: string | null) { if (status === "draft") return "Em andamento"; if (status === "approved") return "Relatório liberado"; if (paymentStatus === "paid") return "Em revisão final (até 48h)"; return status === "in_review" ? "Em revisão" : "Enviado"; }
 function Loading() { return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5]"><div className="text-center"><div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[#eadfd6] border-t-[#a65e3f]" /><p className="mt-4 text-sm text-[#776e68]">Carregando sua área…</p></div></div>; }
-function LoginCard() { return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] px-5"><div className="max-w-md rounded-[2rem] border border-[#2a2622]/10 bg-white p-8 text-center shadow-sm"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#a65e3f] text-sm font-bold text-white">D3</span><h1 className="mt-6 font-serif text-3xl">Entre para continuar</h1><p className="mt-3 leading-7 text-[#776e68]">Sua área de diagnóstico é protegida para manter as informações da empresa separadas.</p><Button onClick={() => startLogin()} className="mt-7 w-full rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]">Entrar com minha conta <LogIn className="ml-2 h-4 w-4" /></Button><a href="/" className="mt-5 block text-sm text-[#a65e3f]">Voltar para a página inicial</a></div></div>; }
 
 /** Aparece quando a consultora publica o Planejamento Estratégico Inteligente da empresa. */
 function PlanningCard() {

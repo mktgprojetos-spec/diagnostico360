@@ -33,6 +33,8 @@ export async function createContext(
       createdAt: now,
       updatedAt: now,
       lastSignedIn: now,
+      marketingConsent: false,
+      marketingConsentAt: null,
     };
   }
 

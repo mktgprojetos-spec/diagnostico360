@@ -160,3 +160,13 @@ export function sendPlanPaidOwnerEmail(input: { planId: number; companyName?: st
   const text = `Planejamento ${input.periodLabel} contratado.\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n${url}`;
   return sendEmail(env.ownerEmail, subject, html, text);
 }
+
+/** Link de acesso para quem já tem cadastro e voltou pelo e-mail. */
+export function sendLoginLinkEmail(input: { to: string; link: string; minutes: number }) {
+  const html = layout("Seu link de acesso", `
+<p>Olá!</p>
+<p>Recebemos um pedido para acessar o seu Diagnóstico Estratégico 360º com este e-mail. Clique no botão abaixo para entrar. O link vale por ${input.minutes} minutos.</p>
+<p style="font-size:13px;color:#776e68">Se não foi você, é só ignorar esta mensagem. Ninguém entra na sua conta sem este link.</p>`, { label: "Acessar meu diagnóstico", url: input.link });
+  const text = `Olá!\n\nPara acessar o seu Diagnóstico Estratégico 360º, abra este link (vale por ${input.minutes} minutos):\n${input.link}\n\nSe não foi você, ignore esta mensagem.`;
+  return sendEmail(input.to, "Seu acesso ao Diagnóstico Estratégico 360º", html, text);
+}

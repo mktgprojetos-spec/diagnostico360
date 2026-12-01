@@ -3,7 +3,6 @@ import { ArrowLeft, LogIn, Printer } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
 import { trpc } from "@/lib/trpc";
 import NotFound from "@/pages/NotFound";
 import { PlanDashboard } from "@/components/planning/dashboard";
@@ -25,7 +24,7 @@ export default function PlanningView() {
       <div className="max-w-md rounded-[2rem] border border-[#2a2622]/10 bg-white p-8 text-center">
         <h1 className="font-serif text-3xl">Entre para ver seu planejamento</h1>
         <p className="mt-3 leading-7 text-[#776e68]">O {PRODUCT2_NAME} fica na sua área protegida.</p>
-        <button onClick={() => startLogin()} className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#a65e3f] px-5 py-2.5 text-sm font-semibold text-white">Entrar <LogIn className="h-4 w-4" /></button>
+        <button onClick={() => { window.location.href = `/entrar?next=${encodeURIComponent(window.location.pathname)}`; }} className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#a65e3f] px-5 py-2.5 text-sm font-semibold text-white">Entrar <LogIn className="h-4 w-4" /></button>
       </div>
     </div>
   );

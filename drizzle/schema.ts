@@ -10,6 +10,8 @@ export const users = mysqlTable("users", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  marketingConsent: boolean("marketingConsent").default(false).notNull(),
+  marketingConsentAt: timestamp("marketingConsentAt"),
 });
 
 export const companies = mysqlTable("companies", {

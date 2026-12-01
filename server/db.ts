@@ -215,3 +215,36 @@ export async function setAssessmentStatus(assessmentId: number, status: "submitt
   if (!db) throw new Error("Database is not available");
   await db.update(assessments).set({ status, updatedAt: new Date() }).where(eq(assessments.id, assessmentId));
 }
+
+export function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+/** Usuários com o e-mail informado, do mais antigo para o mais recente. */
+export async function getUsersByEmail(email: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select().from(users).where(eq(users.email, normalizeEmail(email))).orderBy(users.id);
+}
+
+/**
+ * Cria uma conta a partir só do e-mail (sem login do Manus). Sempre com papel "user":
+ * o acesso de administradora nunca é concedido a um e-mail que não foi confirmado.
+ */
+export async function createEmailUser(email: string, marketingConsent: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const { randomUUID } = await import("node:crypto");
+  const openId = `email_${randomUUID()}`;
+  const now = new Date();
+  await db.insert(users).values({ openId, email: normalizeEmail(email), loginMethod: "email", role: "user", lastSignedIn: now, marketingConsent, marketingConsentAt: marketingConsent ? now : null });
+  const created = await getUserByOpenId(openId);
+  if (!created) throw new Error("Falha ao criar a conta.");
+  return created;
+}
+
+export async function setMarketingConsent(userId: number, consent: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ marketingConsent: consent, marketingConsentAt: consent ? new Date() : null }).where(eq(users.id, userId));
+}

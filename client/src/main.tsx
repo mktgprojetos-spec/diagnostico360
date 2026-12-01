@@ -18,7 +18,11 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 
   if (!isUnauthorized) return;
 
-  startLogin();
+  // Clientes entram pelo e-mail (sem conta no Manus); a administração continua com o login do Manus.
+  const path = window.location.pathname;
+  if (path.startsWith("/admin")) { startLogin(); return; }
+  if (path === "/entrar" || path === "/") return;
+  window.location.href = `/entrar?next=${encodeURIComponent(path + window.location.search)}`;
 };
 
 queryClient.getQueryCache().subscribe(event => {

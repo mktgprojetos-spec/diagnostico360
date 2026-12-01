@@ -1,11 +1,11 @@
-import { getDiagnosticDimensions, labelForScore, workModeFromSize } from "@shared/diagnostic";
+import { COMPANY_SIZES, SECTORS, getDiagnosticDimensions, labelForScore, workModeFromSize } from "@shared/diagnostic";
 import { bandFor, contentFor, parseReportEdits } from "@shared/reportContent";
 import { isHttpsUrl } from "@shared/video";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
-import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession } from "./db";
+import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { assessments, companies, users } from "../drizzle/schema";
@@ -13,6 +13,7 @@ import { desc, eq } from "drizzle-orm";
 import { confirmAssessmentCheckout, confirmPlanCheckout, createAssessmentCheckout, createPlanCheckout, markAssessmentPaid } from "./mercadopago";
 import { checkCoupon, couponPaymentId } from "./coupons";
 import { calculateDiagnostic } from "./diagnostic";
+import { startEmailAccess } from "./emailAccess";
 import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
 import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations } from "@shared/planning";
@@ -64,8 +65,29 @@ export const appRouter = router({
       return { success: true } as const;
     }),
   }),
+  access: router({
+    /** Começa pelo e-mail, sem login do Manus. E-mail novo entra direto; e-mail já cadastrado recebe um link de acesso. */
+    start: publicProcedure.input(z.object({ email: z.string().trim().email().max(320), marketingConsent: z.boolean().default(false), next: z.string().max(300).optional() })).mutation(({ ctx, input }) =>
+      startEmailAccess(ctx.req, ctx.res, ctx.user ? { id: ctx.user.id, email: ctx.user.email } : null, input.email, input.marketingConsent, input.next)),
+  }),
   company: router({
     current: protectedProcedure.query(({ ctx }) => getCompanyForUser(ctx.user.id)),
+    /** Cadastro mínimo para começar: como trabalha e setor. O restante é pedido depois. */
+    quickStart: protectedProcedure.input(z.object({ size: z.enum(COMPANY_SIZES), sector: z.enum(SECTORS) })).mutation(async ({ ctx, input }) => {
+      const existing = await getCompanyForUser(ctx.user.id);
+      if (existing) return saveCompany(ctx.user.id, { name: existing.name, responsibleName: existing.responsibleName, email: existing.email, phone: existing.phone, socialUrl: existing.socialUrl, size: input.size, sector: input.sector });
+      return saveCompany(ctx.user.id, { name: "", responsibleName: ctx.user.name ?? null, email: ctx.user.email ?? null, phone: "", socialUrl: null, size: input.size, sector: input.sector });
+    }),
+    /** WhatsApp opcional (aviso do relatório) e consentimento de comunicação. */
+    contact: protectedProcedure.input(z.object({ responsibleName: z.string().trim().max(180).optional(), phone: z.string().trim().max(32).optional(), marketingConsent: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
+      const company = await getCompanyForUser(ctx.user.id);
+      if (!company) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Comece o diagnóstico antes." });
+      const digits = (input.phone ?? "").replace(/\D/g, "");
+      if (input.phone && (digits.length < 10 || digits.length > 13)) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe o WhatsApp com DDD." });
+      await saveCompany(ctx.user.id, { name: company.name, responsibleName: input.responsibleName || company.responsibleName, email: company.email, phone: input.phone ? input.phone : company.phone, socialUrl: company.socialUrl, size: company.size, sector: company.sector });
+      if (input.marketingConsent !== undefined) await setMarketingConsent(ctx.user.id, input.marketingConsent);
+      return { saved: true };
+    }),
     save: protectedProcedure.input(companyInput).mutation(({ ctx, input }) => saveCompany(ctx.user.id, input)),
   }),
   assessment: router({
@@ -188,9 +210,9 @@ export const appRouter = router({
     list: adminProcedure.query(async () => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco indisponível." });
-      const rows = await db.select({ assessment: assessments, companyName: companies.name, responsibleName: companies.responsibleName, phone: companies.phone, ownerRole: users.role }).from(assessments).leftJoin(companies, eq(assessments.companyId, companies.id)).leftJoin(users, eq(assessments.userId, users.id)).orderBy(desc(assessments.updatedAt));
+      const rows = await db.select({ assessment: assessments, companyName: companies.name, responsibleName: companies.responsibleName, phone: companies.phone, ownerRole: users.role, ownerEmail: users.email }).from(assessments).leftJoin(companies, eq(assessments.companyId, companies.id)).leftJoin(users, eq(assessments.userId, users.id)).orderBy(desc(assessments.updatedAt));
       // Diagnósticos feitos por contas administradoras são testes e ficam fora das métricas.
-      return rows.map(row => ({ ...row.assessment, companyName: row.companyName, responsibleName: row.responsibleName, phone: row.phone, isTest: row.assessment.isTest || row.ownerRole === "admin", fromAdminAccount: row.ownerRole === "admin" }));
+      return rows.map(row => ({ ...row.assessment, companyName: row.companyName, responsibleName: row.responsibleName, ownerEmail: row.ownerEmail, phone: row.phone, isTest: row.assessment.isTest || row.ownerRole === "admin", fromAdminAccount: row.ownerRole === "admin" }));
     }),
     detail: adminProcedure.input(z.object({ assessmentId: z.number().int().positive() })).query(async ({ input }) => {
       const assessment = await getAssessmentById(input.assessmentId);

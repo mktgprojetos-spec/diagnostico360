@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { ArrowRight, BarChart3, Check, Compass, LogIn, Menu, ShieldCheck, Sparkles, Target, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { startLogin } from "@/const";
+import { EmailStartForm } from "@/components/EmailStartForm";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { PRODUCT_OFFER } from "@shared/product";
 
@@ -25,8 +25,10 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const start = () => {
-    if (user) setLocation("/app");
-    else startLogin();
+    if (user) { setLocation("/comecar"); return; }
+    const form = document.getElementById("comecar");
+    form?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => (form?.querySelector("input[type=email]") as HTMLInputElement | null)?.focus(), 450);
   };
 
   return (
@@ -44,7 +46,7 @@ export default function Home() {
             <a href="#faq" className="transition hover:text-[#a65e3f]">Dúvidas</a>
           </nav>
           <div className="hidden items-center gap-3 md:flex">
-            {user ? <Button variant="outline" onClick={() => setLocation("/app")} className="rounded-full border-[#a65e3f]/30">Minha área</Button> : <button onClick={() => startLogin()} className="text-sm font-semibold text-[#a65e3f]">Entrar</button>}
+            {user ? <Button variant="outline" onClick={() => setLocation("/app")} className="rounded-full border-[#a65e3f]/30">Minha área</Button> : <button onClick={() => setLocation("/entrar")} className="text-sm font-semibold text-[#a65e3f]">Entrar</button>}
             <Button onClick={start} disabled={loading} className="rounded-full bg-[#a65e3f] px-5 text-[#faf8f5] hover:bg-[#86472f]">Ver como está meu negócio <ArrowRight className="ml-2 h-4 w-4" /></Button>
           </div>
           <button onClick={() => setMenuOpen(value => !value)} className="rounded-xl p-2 md:hidden" aria-label="Abrir menu">{menuOpen ? <X /> : <Menu />}</button>
@@ -58,9 +60,12 @@ export default function Home() {
           <div className="mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[1.05fr_.95fr]">
             <div className="relative">
               <Badge variant="outline" className="mb-7 rounded-full border-[#a65e3f]/25 bg-white/40 px-4 py-1.5 font-semibold uppercase tracking-[0.16em] text-[#a65e3f]">Diagnóstico Estratégico 360º</Badge>
-              <h1 className="max-w-3xl font-serif text-5xl leading-[.98] tracking-[-0.04em] text-[#2a2622] sm:text-6xl lg:text-7xl">Entenda o que está travando seu negócio <span className="text-[#a65e3f]">e escolha onde agir primeiro.</span></h1>
-              <p className="mt-7 max-w-xl text-lg leading-8 text-[#6b625c]">Em 24 perguntas, o Diagnóstico Estratégico 360º mostra o que está funcionando no seu negócio, onde estão as lacunas e qual decisão merece atenção antes do próximo investimento de tempo, dinheiro ou energia.</p>
-              <div className="mt-9 flex flex-col gap-3 sm:flex-row"><Button onClick={start} size="lg" className="h-13 rounded-full bg-[#a65e3f] px-7 text-base text-white hover:bg-[#86472f]">Quero entender meu negócio <ArrowRight className="ml-2 h-4 w-4" /></Button><a href="#como-funciona" className="inline-flex h-13 items-center justify-center rounded-full border border-[#2a2622]/15 px-7 text-sm font-semibold text-[#2a2622] transition hover:bg-white">Entender como funciona</a></div>
+              <h1 className="max-w-3xl font-serif text-5xl leading-[1.02] tracking-[-0.04em] text-[#2a2622] sm:text-6xl lg:text-[4.2rem]">Você trabalha muito, mas sente que o seu negócio <span className="text-[#a65e3f]">não sai do lugar?</span></h1>
+              <p className="mt-7 max-w-xl text-lg leading-8 text-[#6b625c]">Quem empreende sozinho ou com uma equipe pequena faz de tudo um pouco, e o que faria o negócio crescer sempre fica para depois. Descubra em 5 minutos o que está travando o seu negócio e receba as prioridades para agir primeiro.</p>
+              <div id="comecar" className="mt-9 scroll-mt-28">
+                <div className="mb-4 flex flex-wrap gap-2 text-xs font-semibold text-[#6b625c]">{["24 perguntas", "~5 min", "Resultado inicial gratuito"].map(item => <span key={item} className="rounded-full border border-[#2a2622]/10 bg-white px-3 py-1">{item}</span>)}</div>
+                {user ? <div className="flex flex-col gap-3 sm:flex-row"><Button onClick={start} size="lg" className="h-13 rounded-full bg-[#a65e3f] px-7 text-base text-white hover:bg-[#86472f]">Continuar meu diagnóstico <ArrowRight className="ml-2 h-4 w-4" /></Button><a href="#como-funciona" className="inline-flex h-13 items-center justify-center rounded-full border border-[#2a2622]/15 px-7 text-sm font-semibold text-[#2a2622] transition hover:bg-white">Entender como funciona</a></div> : <EmailStartForm next="/comecar" />}
+              </div>
               <p className="mt-5 flex items-center gap-2 text-sm text-[#776e68]"><ShieldCheck className="h-4 w-4 text-[#a65e3f]" /> Revisão humana: uma pessoa confere o relatório antes da liberação, em até 48h.</p>
             </div>
             <div className="relative lg:pl-8">
