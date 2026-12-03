@@ -266,12 +266,14 @@ export const appRouter = router({
         questions: z.string().max(4000).optional(),
         specialistNote: z.string().max(6000).optional(),
         videoUrl: z.string().max(500).refine(value => value.trim() === "" || isHttpsUrl(value), "Cole um link que comece com https://").optional(),
+        texts: z.record(z.string().max(80), z.string().max(6000)).refine(value => Object.keys(value).length <= 120, "Edições demais.").optional(),
       }),
     })).mutation(async ({ input }) => {
       const assessment = await getAssessmentById(input.assessmentId);
       if (!assessment) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada." });
       const clean = JSON.parse(JSON.stringify(input.edits, (_key, value) => typeof value === "string" && value.trim() === "" ? undefined : value));
-      const hasContent = JSON.stringify(clean) !== "{}" && JSON.stringify(clean) !== '{"dimensions":{}}';
+      const cleanJson = JSON.stringify(clean).replace(/,?"(dimensions|texts)":\{\}/g, "").replace("{,", "{");
+      const hasContent = cleanJson !== "{}";
       await setReportEdits(input.assessmentId, hasContent ? JSON.stringify(clean) : null);
       return { saved: true };
     }),

@@ -320,6 +320,8 @@ export type ReportEdits = {
   specialistNote?: string;
   /** Link do vídeo de devolutiva gravado pela especialista (incluído no diagnóstico). */
   videoUrl?: string;
+  /** Demais textos do relatório ajustados pela especialista (títulos, perfil, contexto, prioridades, CTA, metodologia…), por chave. */
+  texts?: Record<string, string>;
 };
 
 export const DEFAULT_STRATEGIC_QUESTIONS = [

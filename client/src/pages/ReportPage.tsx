@@ -104,6 +104,14 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   };
   const whatsappUrl = "https://wa.me/5514996755751?text=Ol%C3%A1%2C%20Taynara!%20Quero%20agendar%20meu%20planejamento%20estrat%C3%A9gico%20a%20partir%20do%20meu%20Diagnóstico%20360.";
   const editing = { editable: preview, saving: saveEdits.isPending };
+  const saveText = (key: string, value: string | undefined) => {
+    const texts = { ...(edits.texts ?? {}) };
+    if (value === undefined) delete texts[key]; else texts[key] = value;
+    save({ ...edits, texts });
+  };
+  /** Qualquer texto do relatório pode ser ajustado pela especialista na pré-visualização. */
+  const T = (key: string, fallback: string, render: (text: string) => React.ReactNode, opts: { rows?: number; hint?: string } = {}) =>
+    <EditableText {...editing} value={edits.texts?.[key]} fallback={fallback} onSave={value => saveText(key, value)} render={render} rows={opts.rows} hint={opts.hint} />;
   const profile = getProfile(result.overallScore, dimensions);
   // Agenda configurada no secret CLARITY_BOOKING_URL; o link fixo é só a reserva para quando não houver configuração.
   const planningUrl = bookingUrl.data ?? "https://calendar.app.google/wssMYSfNUkYopJpRA";
@@ -119,7 +127,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
     return <div key={dimension.id} className="break-inside-avoid rounded-2xl border border-[#2a2622]/10 p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-3"><h3 className="font-serif text-2xl">{dimension.title}</h3><div className="flex flex-wrap items-center gap-3 text-sm">{tag && <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${rank ? "bg-[#2a2622] text-white" : "bg-[#e4ede2] text-[#4c6a48]"}`}>{tag}</span>}<LevelChip score={dimension.score} /></div></div>
       <div className="mt-4"><EditableText {...editing} value={dimEdits.reading} fallback={content.reading} onSave={value => saveDimension(dimension.id, "reading", value)} render={text => <p className="leading-7 text-[#514943]">{text}</p>} /></div>
-      {weak.length > 0 && <div className="mt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Pontos que pediram atenção nas respostas</p><ul className="mt-2 space-y-1 text-sm leading-6 text-[#625851]">{weak.map(point => <li key={point}>• {point}</li>)}</ul></div>}
+      {(weak.length > 0 || edits.texts?.[`weak.${dimension.id}`]) && <div className="mt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Pontos que pediram atenção nas respostas</p>{T(`weak.${dimension.id}`, weak.join("\n"), text => <ul className="mt-2 space-y-1 text-sm leading-6 text-[#625851]">{toLines(text).map(point => <li key={point}>• {point}</li>)}</ul>, { hint: "Um ponto por linha." })}</div>}
       <div className="mt-5 rounded-xl bg-[#f1e8e1] p-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Comece por</p><EditableText {...editing} value={dimEdits.firstStep} fallback={content.firstStep} onSave={value => saveDimension(dimension.id, "firstStep", value)} rows={3} render={text => <p className="mt-1 text-sm font-semibold leading-6 text-[#2a2622]">{text}</p>} /></div>
       <div className="mt-5"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Ações recomendadas</p><EditableText {...editing} value={dimEdits.actions} fallback={content.actions.join("\n")} onSave={value => saveDimension(dimension.id, "actions", value)} rows={5} hint="Uma ação por linha." render={text => <ol className="mt-2 space-y-2 text-sm leading-6 text-[#514943]">{toLines(text).map((action, index) => <li key={index} className="flex gap-3"><span className="font-mono text-[#a65e3f]">{index + 1}.</span><span className="flex-1 text-justify">{action}</span></li>)}</ol>} /></div>
       <div className="mt-5 border-t border-[#2a2622]/10 pt-4"><p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Como saber que avançou</p><EditableText {...editing} value={dimEdits.signal} fallback={content.signal} onSave={value => saveDimension(dimension.id, "signal", value)} rows={2} render={text => <p className="mt-1 text-sm leading-6 text-[#514943]">{text}</p>} /></div>
@@ -146,25 +154,33 @@ export default function ReportPage({ params }: { params: { id: string } }) {
           <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Diagnóstico Estratégico 360º</p><h1 className="mt-4 font-serif text-4xl tracking-[-0.03em] sm:text-5xl">Relatório de diagnóstico</h1></div>
           <div className="text-right text-sm text-[#776e68]"><p className="!text-right">Concluído em</p><p className="!text-right font-semibold text-[#2a2622]">{new Date(assessment.submittedAt ?? assessment.updatedAt).toLocaleDateString("pt-BR")}</p></div>
         </div>
-        <div className="mt-10 text-center"><span className="rounded-full border border-[#2a2622]/10 bg-[#faf8f5] px-4 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#776e68]">Seu perfil</span><h2 className="mt-4 font-serif text-4xl tracking-[-0.02em] sm:text-5xl" style={{ color: LEVELS[levelFor(result.overallScore)].text }}>{profile.name}</h2></div>
+        <div className="mt-10 text-center"><span className="rounded-full border border-[#2a2622]/10 bg-[#faf8f5] px-4 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#776e68]">Seu perfil</span>{T("profileName", profile.name, text => <h2 className="mt-4 font-serif text-4xl tracking-[-0.02em] sm:text-5xl" style={{ color: LEVELS[levelFor(result.overallScore)].text }}>{text}</h2>, { rows: 1 })}</div>
         <div className="mt-8 grid gap-5 md:grid-cols-[.9fr_1.1fr]">
-          <div className="break-inside-avoid rounded-[1.5rem] border border-[#2a2622]/10 p-6"><p className="font-semibold">Índice geral</p><div className="mt-3 flex justify-center"><GaugeChart score={result.overallScore} /></div><p className="mt-3 leading-7 text-[#514943]">{profile.summary}</p><div className="mt-4 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-[#faf8f5] px-3 py-1 text-[#776e68]">Confiança {String(result.confidenceLabel).toLowerCase()}</span><span className="rounded-full bg-[#faf8f5] px-3 py-1 text-[#776e68]">{result.completionPercent}% respondido</span></div></div>
+          <div className="break-inside-avoid rounded-[1.5rem] border border-[#2a2622]/10 p-6"><p className="font-semibold">Índice geral</p><div className="mt-3 flex justify-center"><GaugeChart score={result.overallScore} /></div>{T("profileSummary", profile.summary, text => <p className="mt-3 leading-7 text-[#514943]">{text}</p>)}<div className="mt-4 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-[#faf8f5] px-3 py-1 text-[#776e68]">Confiança {String(result.confidenceLabel).toLowerCase()}</span><span className="rounded-full bg-[#faf8f5] px-3 py-1 text-[#776e68]">{result.completionPercent}% respondido</span></div></div>
           <div className="break-inside-avoid rounded-[1.5rem] border border-[#2a2622]/10 p-6"><p className="font-semibold">Seu negócio em 8 dimensões</p><div className="mt-2"><RadarChart dimensions={dimensions} /></div></div>
         </div>
       </header>
 
-      <SpecialistVideo url={edits.videoUrl} editable={preview} saving={saveEdits.isPending} onSave={value => save({ ...edits, videoUrl: value })} />
+      {(edits.specialistNote || preview) && <section className="border-b border-[#2a2622]/10 py-10">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Observações da especialista</p>
+        {T("titleNote", "Leitura complementar", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
+        <div className="mt-4"><EditableText {...editing} value={edits.specialistNote} fallback={preview && !edits.specialistNote ? "" : ""} onSave={value => save({ ...edits, specialistNote: value })} rows={6} hint="Opcional. Esta seção só aparece para o cliente se tiver texto." render={text => text ? <div className="space-y-3">{text.split(/\n{2,}/).map((paragraph, index) => <p key={index} className="leading-7 text-[#514943]">{paragraph}</p>)}</div> : <p className="print:hidden text-sm italic text-[#776e68]">Sem observações. Clique em Editar para incluir uma leitura personalizada.</p>} /></div>
+      </section>}
+
+      <SpecialistVideo url={edits.videoUrl} editable={preview} saving={saveEdits.isPending} onSave={value => save({ ...edits, videoUrl: value })}
+        title={T("titleVideo", "A leitura especializada do seu diagnóstico", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
+        intro={T("videoIntro", "Gravei este vídeo depois de revisar o seu relatório. Assista quando puder; ele fica salvo aqui para você rever sempre que quiser.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>)} />
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Contexto informado</p>
-        <h2 className="mt-3 font-serif text-3xl">O cenário desta avaliação</h2>
-        <div className="mt-6 grid gap-5 sm:grid-cols-3"><div className="rounded-2xl bg-[#f1e8e1] p-5"><p className="text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">Momento atual</p><div className="mt-3 space-y-2 text-sm leading-6 text-[#625851]">{contextMoments.length > 0 ? contextMoments.map(moment => <p key={moment} className="!text-left">• {moment}</p>) : <p>Não informado.</p>}</div></div><div className="rounded-2xl border border-[#2a2622]/10 p-5 sm:col-span-2"><p className="text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">Desafio declarado</p><p className="mt-3 text-sm leading-6 text-[#625851]">{assessment.contextChallenge || "Não informado."}</p><p className="mt-5 text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">O que espera compreender</p><p className="mt-3 text-sm leading-6 text-[#625851]">{assessment.contextExpectation || "Não informado."}</p></div></div>
+        {T("titleScenario", "O cenário desta avaliação", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
+        <div className="mt-6 grid gap-5 sm:grid-cols-3"><div className="rounded-2xl bg-[#f1e8e1] p-5"><p className="text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">Momento atual</p><div className="mt-3 text-sm leading-6 text-[#625851]">{T("contextMoments", contextMoments.length > 0 ? contextMoments.join("\n") : "Não informado.", text => <div className="space-y-2">{toLines(text).map(moment => <p key={moment} className="!text-left">• {moment}</p>)}</div>, { hint: "Um item por linha." })}</div></div><div className="rounded-2xl border border-[#2a2622]/10 p-5 sm:col-span-2"><p className="text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">Desafio declarado</p>{T("contextChallenge", assessment.contextChallenge || "Não informado.", text => <p className="mt-3 text-sm leading-6 text-[#625851]">{text}</p>)}<p className="mt-5 text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">O que espera compreender</p>{T("contextExpectation", assessment.contextExpectation || "Não informado.", text => <p className="mt-3 text-sm leading-6 text-[#625851]">{text}</p>)}</div></div>
       </section>
 
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <div className="rounded-[1.5rem] bg-[#2a2622] p-7 text-[#faf8f5]">
-          <div className="flex items-start gap-4"><Target className="mt-1 h-6 w-6 shrink-0 text-[#eadfd6]" /><div className="flex-1"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#eadfd6]">Padrão central identificado</p><h2 className="mt-3 font-serif text-3xl">O que merece atenção primeiro</h2>
+          <div className="flex items-start gap-4"><Target className="mt-1 h-6 w-6 shrink-0 text-[#eadfd6]" /><div className="flex-1"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#eadfd6]">Padrão central identificado</p>{T("titleCentral", "O que merece atenção primeiro", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
             <EditableText {...editing} value={edits.centralPattern} fallback={centralPattern} onSave={value => save({ ...edits, centralPattern: value })} rows={4} render={text => <p className="mt-4 max-w-2xl leading-7 text-[#dfd5ce]">{text}</p>} />
           </div></div>
         </div>
@@ -172,8 +188,8 @@ export default function ReportPage({ params }: { params: { id: string } }) {
 
 
       <section className="border-b border-[#2a2622]/10 py-10">
-        <h2 className="font-serif text-3xl">Por onde começar, em ordem de impacto</h2>
-        <p className="mt-3 leading-7 text-[#776e68]">O contexto amplia a interpretação da análise, e as prioridades identificadas representam hipóteses estratégicas fundamentadas nas respostas e informações levantadas. Essas hipóteses orientam a definição dos próximos passos, direcionando a construção das estratégias e a priorização das ações. Os critérios de impacto e urgência contribuem para organizar as prioridades, que deverão ser aprofundadas e validadas durante o processo de planejamento estratégico, com o apoio de um especialista.</p>
+        {T("titlePriorities", "Por onde começar, em ordem de impacto", text => <h2 className="font-serif text-3xl">{text}</h2>, { rows: 1 })}
+        {T("prioritiesIntro", "O contexto amplia a interpretação da análise, e as prioridades identificadas representam hipóteses estratégicas fundamentadas nas respostas e informações levantadas. Essas hipóteses orientam a definição dos próximos passos, direcionando a construção das estratégias e a priorização das ações. Os critérios de impacto e urgência contribuem para organizar as prioridades, que deverão ser aprofundadas e validadas durante o processo de planejamento estratégico, com o apoio de um especialista.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>, { rows: 6 })}
         <div className="mt-8 grid gap-4 md:grid-cols-3">{priorities.slice(0, 3).map((priority, index) => {
           const dimension = dimensions.find(item => item.id === priority.dimensionId);
           const content = contentFor(priority.dimensionId, bandFor(priority.score), workMode);
@@ -184,48 +200,44 @@ export default function ReportPage({ params }: { params: { id: string } }) {
             <span className="absolute right-4 top-2 font-serif text-6xl text-[#eee7e0]">{index + 1}</span>
             <p className="relative text-[11px] font-bold uppercase tracking-[0.18em] text-[#776e68]">{pillar?.title}</p>
             <span className="relative mt-3 inline-block rounded-lg bg-[#2a2622] px-3 py-1.5 text-sm font-semibold text-white">{dimension?.title ?? priority.title}</span>
-            <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded-full bg-[#f6e1d6] px-2.5 py-0.5 text-[#8a3d1d]">Impacto {meta.impact.toLowerCase()}</span><span className="rounded-full bg-[#f8ecd2] px-2.5 py-0.5 text-[#8a6214]">Urgência {meta.urgency.toLowerCase()}</span></div>
-            {firstStep && <p className="mt-4 !text-left text-sm leading-6 text-[#514943]"><strong className="text-[#2a2622]">Próximo passo:</strong> {firstStep}</p>}
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold">{T(`priority.${priority.dimensionId}.impact`, `Impacto ${meta.impact.toLowerCase()}`, text => <span className="rounded-full bg-[#f6e1d6] px-2.5 py-0.5 text-[#8a3d1d]">{text}</span>, { rows: 1 })}{T(`priority.${priority.dimensionId}.urgency`, `Urgência ${meta.urgency.toLowerCase()}`, text => <span className="rounded-full bg-[#f8ecd2] px-2.5 py-0.5 text-[#8a6214]">{text}</span>, { rows: 1 })}</div>
+            <div className="mt-4">{T(`priority.${priority.dimensionId}.step`, firstStep ?? "", text => text ? <p className="!text-left text-sm leading-6 text-[#514943]"><strong className="text-[#2a2622]">Próximo passo:</strong> {text}</p> : null, { rows: 3 })}</div>
           </div>;
         })}</div>
       </section>
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Recomendações por dimensão</p>
-        <h2 className="mt-3 font-serif text-3xl">O que tratar em cada dimensão</h2>
-        <p className="mt-3 leading-7 text-[#776e68]">As 8 dimensões estão organizadas em 4 pilares. Para cada uma: a leitura do momento atual, os pontos que pediram atenção nas respostas, por onde começar, as ações recomendadas e o sinal que indica avanço.</p>
+        {T("titleDimensions", "O que tratar em cada dimensão", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
+        {T("dimensionsIntro", "As 8 dimensões estão organizadas em 4 pilares. Para cada uma: a leitura do momento atual, os pontos que pediram atenção nas respostas, por onde começar, as ações recomendadas e o sinal que indica avanço.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>)}
         <div className="mt-10 space-y-14">{PILLARS.map(pillar => <div key={pillar.id}>
           <h3 className="font-serif text-2xl">{pillar.title}</h3>
-          <p className="mt-1 text-sm leading-6 text-[#776e68]">{pillar.description}</p>
+          {T(`pillar.${pillar.id}`, pillar.description, text => <p className="mt-1 text-sm leading-6 text-[#776e68]">{text}</p>, { rows: 2 })}
           <div className="mt-4"><PillarBar score={pillarScore(pillar.dimensions, dimensions)} /></div>
           <div className="mt-5 space-y-5">{pillar.dimensions.map(id => dimensions.find(item => item.id === id)).filter((item): item is Dimension => Boolean(item)).map(dimension => <div key={dimension.id}>{dimensionCard(dimension)}</div>)}</div>
         </div>)}</div>
       </section>
 
-      {(edits.specialistNote || preview) && <section className="border-b border-[#2a2622]/10 py-10">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Observações da especialista</p>
-        <h2 className="mt-3 font-serif text-3xl">Leitura complementar</h2>
-        <div className="mt-4"><EditableText {...editing} value={edits.specialistNote} fallback={preview && !edits.specialistNote ? "" : ""} onSave={value => save({ ...edits, specialistNote: value })} rows={6} hint="Opcional. Esta seção só aparece para o cliente se tiver texto." render={text => text ? <div className="space-y-3">{text.split(/\n{2,}/).map((paragraph, index) => <p key={index} className="leading-7 text-[#514943]">{paragraph}</p>)}</div> : <p className="print:hidden text-sm italic text-[#776e68]">Sem observações. Clique em Editar para incluir uma leitura personalizada.</p>} /></div>
-      </section>}
+
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Perguntas estratégicas</p>
-        <h2 className="mt-3 font-serif text-3xl">O que precisa ser discutido</h2>
-        <p className="mt-3 leading-7 text-[#776e68]">Estas perguntas ajudam a transformar a análise em decisões. Elas serão aprofundadas no Planejamento Estratégico Inteligente.</p>
+        {T("titleQuestions", "O que precisa ser discutido", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
+        {T("questionsIntro", "Estas perguntas ajudam a transformar a análise em decisões. Elas serão aprofundadas no Planejamento Estratégico Inteligente.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>)}
         <div className="mt-6"><EditableText {...editing} value={edits.questions} fallback={DEFAULT_STRATEGIC_QUESTIONS.join("\n")} onSave={value => save({ ...edits, questions: value })} rows={6} hint="Uma pergunta por linha." render={text => <div className="space-y-3">{toLines(text).map(question => <div key={question} className="flex gap-3 rounded-xl bg-[#faf8f5] p-4 text-sm leading-6"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#a65e3f]" /><span className="flex-1 text-justify">{question}</span></div>)}</div>} /></div>
       </section>
 
       <section className="print:hidden my-10 overflow-hidden rounded-[2rem] bg-[#1f1b18] p-8 text-white sm:p-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Próximo passo</p>
-        <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">Transforme este diagnóstico em um plano para o seu negócio</h2>
-        <p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">O primeiro passo é uma sessão de clareza, sem custo para quem fez o diagnóstico. Nela, validamos juntos as prioridades deste relatório e definimos o prazo ideal do seu Planejamento Estratégico Inteligente: objetivos, indicadores e um plano de ação possível para a sua realidade.</p>
+        {T("ctaTitle", "Transforme este diagnóstico em um plano para o seu negócio", text => <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">{text}</h2>, { rows: 2 })}
+        {T("ctaText", "O primeiro passo é uma sessão de clareza, sem custo para quem fez o diagnóstico. Nela, validamos juntos as prioridades deste relatório e definimos o prazo ideal do seu Planejamento Estratégico Inteligente: objetivos, indicadores e um plano de ação possível para a sua realidade.", text => <p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">{text}</p>, { rows: 5 })}
         <a href={planningUrl} target="_blank" rel="noreferrer" className="mt-7 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white transition hover:brightness-110">Quero agendar minha sessão de clareza <span aria-hidden>→</span></a>
         <p className="mt-4 text-sm text-[#bfb3aa]">Prefere conversar antes? <a href={`https://wa.me/5514996755751?text=${encodeURIComponent("Olá, Taynara! Li o relatório do meu Diagnóstico 360º e tenho uma dúvida sobre a sessão de clareza.")}`} target="_blank" rel="noreferrer" className="font-semibold text-white underline underline-offset-4">Fale comigo no WhatsApp</a>.</p>
       </section>
-      <section className="border-b border-[#2a2622]/10 py-10"><div className="flex gap-3"><CircleAlert className="mt-1 h-5 w-5 shrink-0 text-[#a65e3f]" /><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Lacunas e confiança</p><p className="mt-3 leading-7 text-[#776e68]">A confiança considera a quantidade e a consistência das respostas disponíveis. Informações não respondidas permanecem como lacunas e devem ser consideradas antes de decisões relevantes.</p>{result.gaps.length > 0 && <ul className="mt-4 space-y-2 text-sm text-[#776e68]">{result.gaps.map(gap => <li key={gap}>• {gap}</li>)}</ul>}</div></div></section>
+      <section className="border-b border-[#2a2622]/10 py-10"><div className="flex gap-3"><CircleAlert className="mt-1 h-5 w-5 shrink-0 text-[#a65e3f]" /><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Lacunas e confiança</p>{T("gapsText", "A confiança considera a quantidade e a consistência das respostas disponíveis. Informações não respondidas permanecem como lacunas e devem ser consideradas antes de decisões relevantes.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>)}{result.gaps.length > 0 && <ul className="mt-4 space-y-2 text-sm text-[#776e68]">{result.gaps.map(gap => <li key={gap}>• {gap}</li>)}</ul>}</div></div></section>
 
 
-      <section className="py-10"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Metodologia e critérios da análise</p><p className="mt-4 leading-7 text-[#776e68]">As notas foram calculadas por média das respostas pontuadas em cada dimensão. A pontuação geral utiliza as dimensões com informação suficiente. A classificação é própria deste instrumento e não representa benchmark de mercado, auditoria, certificação ou parecer profissional personalizado; esses aprofundamentos fazem parte do Planejamento Estratégico Inteligente. O relatório tem como objetivo organizar prioridades e orientar ações. Nenhuma etapa garante resultado, pois a eficácia da análise depende da execução e da gestão das ações.</p></section>
+      <section className="py-10"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Metodologia e critérios da análise</p>{T("methodology", "As notas foram calculadas por média das respostas pontuadas em cada dimensão. A pontuação geral utiliza as dimensões com informação suficiente. A classificação é própria deste instrumento e não representa benchmark de mercado, auditoria, certificação ou parecer profissional personalizado; esses aprofundamentos fazem parte do Planejamento Estratégico Inteligente. O relatório tem como objetivo organizar prioridades e orientar ações. Nenhuma etapa garante resultado, pois a eficácia da análise depende da execução e da gestão das ações.", text => <p className="mt-4 leading-7 text-[#776e68]">{text}</p>, { rows: 6 })}</section>
       <footer className="border-t border-[#2a2622]/10 pt-6 text-xs text-[#776e68]">Diagnóstico Estratégico 360º · Clareza para decidir, prioridade para agir.</footer>
     </article>
   </div>;
