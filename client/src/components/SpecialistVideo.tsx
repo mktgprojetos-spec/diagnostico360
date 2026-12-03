@@ -8,7 +8,7 @@ const TALK_URL = `https://wa.me/5514996755751?text=${encodeURIComponent("Olá, T
  * Devolutiva em vídeo, incluída no diagnóstico. A especialista cola o link na
  * pré-visualização; o cliente assiste no topo do relatório e pode rever quando quiser.
  */
-export function SpecialistVideo({ url, editable, saving, onSave }: { url?: string; editable: boolean; saving?: boolean; onSave: (next: string | undefined) => void }) {
+export function SpecialistVideo({ url, editable, saving, onSave, title, intro }: { url?: string; editable: boolean; saving?: boolean; onSave: (next: string | undefined) => void; title?: React.ReactNode; intro?: React.ReactNode }) {
   const [draft, setDraft] = useState(url ?? "");
   useEffect(() => setDraft(url ?? ""), [url]);
   const embed = videoEmbedUrl(url);
@@ -19,8 +19,8 @@ export function SpecialistVideo({ url, editable, saving, onSave }: { url?: strin
 
   return <section id="video" className="scroll-mt-24 border-b border-[#2a2622]/10 py-10">
     <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Leitura especializada</p>
-    <h2 className="mt-3 font-serif text-3xl">A leitura especializada do seu diagnóstico</h2>
-    <p className="mt-3 leading-7 text-[#776e68]">Gravei este vídeo depois de revisar o seu relatório. Assista quando puder; ele fica salvo aqui para você rever sempre que quiser.</p>
+    {title ?? <h2 className="mt-3 font-serif text-3xl">A leitura especializada do seu diagnóstico</h2>}
+    {intro ?? <p className="mt-3 leading-7 text-[#776e68]">Gravei este vídeo depois de revisar o seu relatório. Assista quando puder; ele fica salvo aqui para você rever sempre que quiser.</p>}
 
     {editable && <div className="print:hidden mt-5 rounded-2xl border-2 border-dashed border-[#a65e3f]/40 bg-[#fffaf6] p-4">
       <p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Link do vídeo · só você vê este campo</p>
