@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCoupon, couponPaymentId } from "./coupons";
+import { checkCoupon, couponPaymentId, findCoupon } from "./coupons";
 
 describe("cupons", () => {
   it("CMEC100 zera o valor até 02/12/2026 (horário de Brasília)", () => {
@@ -17,5 +17,10 @@ describe("cupons", () => {
 
   it("rejeita cupom desconhecido", () => {
     expect(checkCoupon("QUALQUER")).toEqual({ ok: false, message: "Cupom inválido." });
+  });
+
+  it("findCoupon encontra o cupom mesmo vencido (uso da administradora)", () => {
+    expect(findCoupon(" cmec100 ")?.percentOff).toBe(100);
+    expect(findCoupon("NADA")).toBeNull();
   });
 });

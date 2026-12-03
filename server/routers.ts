@@ -11,7 +11,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { assessments, companies, users } from "../drizzle/schema";
 import { desc, eq } from "drizzle-orm";
 import { confirmAssessmentCheckout, confirmPlanCheckout, createAssessmentCheckout, createPlanCheckout, markAssessmentPaid } from "./mercadopago";
-import { checkCoupon, couponPaymentId } from "./coupons";
+import { checkCoupon, couponPaymentId, findCoupon } from "./coupons";
 import { calculateDiagnostic } from "./diagnostic";
 import { startEmailAccess } from "./emailAccess";
 import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
@@ -241,6 +241,16 @@ export const appRouter = router({
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
       const owner = await getUserById(assessment.userId);
       return { assessment, answers, company, workMode: workModeFromSize(company?.size), owner: owner ? { name: owner.name, email: owner.email } : null, result: calculateDiagnostic(answerMap, assessment.version) };
+    }),
+    /** Libera sem custo, em nome da cliente, com um cupom de 100%. A administradora pode usar mesmo depois do prazo do cupom. */
+    grantCoupon: adminProcedure.input(z.object({ assessmentId: z.number().int().positive(), code: z.string().min(2).max(40) })).mutation(async ({ input }) => {
+      const assessment = await getAssessmentById(input.assessmentId);
+      if (!assessment) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada." });
+      const coupon = findCoupon(input.code);
+      if (!coupon || coupon.percentOff < 100) throw new TRPCError({ code: "BAD_REQUEST", message: "Use um cupom de 100% para liberar sem custo." });
+      if (assessment.paymentStatus === "paid") return { paid: true as const, alreadyPaid: true, draft: assessment.status === "draft" };
+      await markAssessmentPaid(assessment.id, couponPaymentId(coupon));
+      return { paid: true as const, alreadyPaid: false, draft: assessment.status === "draft" };
     }),
     testEmail: adminProcedure.input(z.object({ to: z.string().email().max(320) })).mutation(async ({ input }) => sendTestEmail(input.to)),
     saveReportEdits: adminProcedure.input(z.object({

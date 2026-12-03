@@ -28,5 +28,11 @@ export function checkCoupon(rawCode: string, now: Date = new Date()): CouponChec
   return { ok: true, coupon, priceInCents };
 }
 
+/** Cupom pelo código, sem checar validade. Usado só pela administradora para liberar cortesias. */
+export function findCoupon(rawCode: string) {
+  const code = normalizeCouponCode(rawCode);
+  return COUPONS.find(item => item.code === code) ?? null;
+}
+
 /** Identificador gravado no lugar do ID de pagamento quando o diagnóstico é liberado por cupom. */
 export const couponPaymentId = (coupon: Coupon) => `cupom:${coupon.code}`;
