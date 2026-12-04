@@ -49,7 +49,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
     onSuccess: (result, input) => {
       refresh();
       const lead = (leads.data ?? []).find(item => item.assessment?.id === input.assessmentId);
-      toast.success(result.draft ? "Cortesia liberada. Quando ela terminar de responder, o relatório entra em “Para analisar”." : "Cortesia liberada. O relatório entrou em “Para analisar”.", lead && (lead.phone || lead.email) ? { action: { label: "Avisar a cliente", onClick: () => contact(lead, "courtesy") } } : undefined);
+      toast.success(result.alreadyPaid ? "Este diagnóstico já estava registrado como pago." : result.draft ? "Cortesia liberada. Quando ela terminar de responder, o relatório entra em “Para analisar”." : "Cortesia liberada. O relatório entrou em “Para analisar”.", lead && (lead.phone || lead.email) ? { action: { label: "Avisar a cliente", onClick: () => contact(lead, "courtesy") } } : undefined);
     },
     onError: error => toast.error(error.message),
   });
@@ -166,7 +166,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
                   <DropdownMenuItem onSelect={() => onShowAnswers(a.id)}><ListChecks className="mr-2 h-4 w-4" />Ver respostas</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => window.open(`/relatorio/${a.id}?revisao=1`, "_blank", "noopener")}><ExternalLink className="mr-2 h-4 w-4" />Abrir relatório</DropdownMenuItem>
                 </>}
-                {a && a.paymentStatus !== "paid" && lead.stage !== "initial_result" && <DropdownMenuItem onSelect={() => setConfirm({ kind: "courtesy", lead })}><Gift className="mr-2 h-4 w-4" />Liberar sem custo (cortesia)</DropdownMenuItem>}
+                {a && a.paymentStatus !== "paid" && lead.stage !== "initial_result" && <DropdownMenuItem onSelect={() => setConfirm({ kind: "courtesy", lead })}><Gift className="mr-2 h-4 w-4" />{a.status === "approved" ? "Registrar cortesia CMEC100" : "Liberar sem custo (cortesia)"}</DropdownMenuItem>}
                 {a && a.status === "approved" && <DropdownMenuItem disabled={openPlan.isPending} onSelect={() => lead.plan ? setLocation(`/admin/planejamento/${lead.plan.id}`) : openPlan.mutate({ assessmentId: a.id })}><Sparkles className="mr-2 h-4 w-4" />{lead.plan ? "Abrir planejamento" : "Iniciar planejamento"}</DropdownMenuItem>}
                 {a && <>
                   <DropdownMenuSeparator />
@@ -184,10 +184,10 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
         {confirm && <AlertDialogHeader>
           <AlertDialogTitle>{confirm.kind === "courtesy" ? `Liberar sem custo para ${confirm.lead.name || confirm.lead.email}?` : `Aprovar e liberar o relatório de ${confirm.lead.name || confirm.lead.email}?`}</AlertDialogTitle>
           <AlertDialogDescription className="leading-6">{confirm.kind === "courtesy"
-            ? (confirm.lead.assessment?.status === "draft" ? "O pagamento fica dispensado (cortesia CMEC100). Ela ainda precisa terminar de responder; quando terminar, o relatório entra em “Para analisar”." : `O pagamento fica dispensado (cortesia CMEC100) e o relatório entra em “Para analisar”, com prazo de ${REVIEW_SLA_HOURS}h. Ela só vê o relatório completo depois que você aprovar.`)
+            ? (confirm.lead.assessment?.status === "approved" ? "O relatório já está liberado. Isso só registra que foi uma cortesia CMEC100 (sem custo): nada muda para a cliente e nenhum e-mail é enviado." : confirm.lead.assessment?.status === "draft" ? "O pagamento fica dispensado (cortesia CMEC100). Ela ainda precisa terminar de responder; quando terminar, o relatório entra em “Para analisar”." : `O pagamento fica dispensado (cortesia CMEC100) e o relatório entra em “Para analisar”, com prazo de ${REVIEW_SLA_HOURS}h. Ela só vê o relatório completo depois que você aprovar.`)
             : "A cliente recebe o e-mail “Relatório Diagnóstico 360º” e passa a ver o relatório completo, com o seu vídeo, se já tiver adicionado."}</AlertDialogDescription>
         </AlertDialogHeader>}
-        <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={runConfirm} className="bg-[#a65e3f] hover:bg-[#86472f]">{confirm?.kind === "courtesy" ? "Liberar sem custo" : "Aprovar e liberar"}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={runConfirm} className="bg-[#a65e3f] hover:bg-[#86472f]">{confirm?.kind === "courtesy" ? (confirm.lead.assessment?.status === "approved" ? "Registrar cortesia" : "Liberar sem custo") : "Aprovar e liberar"}</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
 
