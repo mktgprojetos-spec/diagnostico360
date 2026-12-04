@@ -72,7 +72,9 @@ export function buildReviewItems(input: {
   context?: { moments?: string[]; challenge?: string | null; expectation?: string | null };
 }): ReviewItem[] {
   const { result, answers, edits, workMode, version } = input;
-  const texts = edits.texts ?? {};
+  // Textos avulsos editados na revisão (perfil, contexto, prioridades, pontos de atenção).
+  // Lido de forma tolerante: nem toda versão do tipo ReportEdits declara o campo.
+  const texts: Record<string, string> = (edits as { texts?: Record<string, string> }).texts ?? {};
   const definition = getDiagnosticDimensions(version);
   // Mesma numeração do relatório: todas as prioridades recebem o selo "Prioridade N";
   // as três primeiras aparecem no bloco "Por onde começar", com impacto, urgência e próximo passo.
