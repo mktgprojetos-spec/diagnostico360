@@ -226,7 +226,7 @@ function detailLine(lead: Lead, deadline: Date | null, late: boolean, stalledDay
     case "answering": return `Parou na etapa ${Math.min(a?.currentStep ?? 0, 9)} de 9 · ${idle}.`;
     case "initial_result": return `Nota ${a?.overallScore ?? "—"} · concluiu ${a?.submittedAt ? relative(a.submittedAt) : idle}${a?.resultViewedAt ? " · viu o resultado inicial" : ""}.`;
     case "to_review": return deadline ? `${late ? "Atrasado · era para liberar até" : "Liberar até"} ${fmt(deadline)}.` : "Aguardando sua análise.";
-    case "report_sent": return `Liberado${a?.reportEmailSentAt ? `, e-mail enviado ${relative(a.reportEmailSentAt)}` : " (o e-mail não saiu: avise pelo WhatsApp)"} · ainda não abriu.`;
+    case "report_sent": return `Liberado${a?.reportEmailSentAt ? `, e-mail enviado ${relative(a.reportEmailSentAt)}` : " · envio do e-mail sem registro (liberado antes do acompanhamento ou e-mail falhou)"} · ainda não abriu.`;
     case "report_viewed": return `Abriu o relatório ${a?.reportViewedAt ? relative(a.reportViewedAt) : ""} · ainda não agendou a sessão.`;
     case "session_booked": return lead.plan?.sessionScheduledFor ? `Sessão marcada para ${fmt(new Date(lead.plan.sessionScheduledFor))}.` : "Agendou a sessão de clareza.";
   }
