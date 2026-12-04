@@ -5,6 +5,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
+import { getLeadData, markAssessmentViewed, markReportEmailSent, setLeadFollowUp } from "./db";
+import { leadStageOf } from "@shared/leadStage";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -187,6 +189,7 @@ export const appRouter = router({
       const assessment = await requireAssessmentOwner(ctx.user.id, input.id);
       if (assessment.paymentStatus !== "paid") throw new TRPCError({ code: "FORBIDDEN", message: "Conclua o pagamento para acessar o resultado completo." });
       if (assessment.status !== "approved") throw new TRPCError({ code: "FORBIDDEN", message: "O relatório está em revisão e será liberado após a aprovação." });
+      if (ctx.user.role !== "admin" && !assessment.reportViewedAt) await markAssessmentViewed(assessment.id, "reportViewedAt");
       const answers = await getAnswers(assessment.id);
       const { calculateDiagnostic } = await import("./diagnostic");
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
@@ -203,6 +206,7 @@ export const appRouter = router({
     preview: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
       const assessment = await requireAssessmentOwner(ctx.user.id, input.id);
       if (assessment.status === "draft") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Finalize o questionário para ver seu resultado inicial." });
+      if (ctx.user.role !== "admin" && !assessment.resultViewedAt) await markAssessmentViewed(assessment.id, "resultViewedAt");
       const answers = await getAnswers(assessment.id);
       const { calculateDiagnostic } = await import("./diagnostic");
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
@@ -251,6 +255,48 @@ export const appRouter = router({
       if (assessment.paymentStatus === "paid") return { paid: true as const, alreadyPaid: true, draft: assessment.status === "draft" };
       await markAssessmentPaid(assessment.id, couponPaymentId(coupon));
       return { paid: true as const, alreadyPaid: false, draft: assessment.status === "draft" };
+    }),
+    /** Jornada de cada lead: do e-mail deixado até a sessão de clareza, com último contato e anotação. */
+    leads: adminProcedure.query(async () => {
+      const { userRows, companyRows, assessmentRows, planRows } = await getLeadData();
+      const ms = (value: Date | null | undefined) => (value ? new Date(value).getTime() : 0);
+      return userRows.map(user => {
+        const company = companyRows.filter(item => item.userId === user.id).sort((a, b) => ms(b.updatedAt) - ms(a.updatedAt))[0] ?? null;
+        const own = assessmentRows.filter(item => item.userId === user.id).sort((a, b) => ms(b.createdAt) - ms(a.createdAt) || b.id - a.id);
+        // O diagnóstico que representa o lead: o mais avançado entre os mais recentes (um rascunho novo não esconde um relatório já liberado).
+        const rank = (item: (typeof own)[number]) => item.status === "approved" ? 3 : item.paymentStatus === "paid" ? 2 : item.status !== "draft" ? 1 : 0;
+        const assessment = [...own].sort((a, b) => rank(b) - rank(a) || ms(b.createdAt) - ms(a.createdAt))[0] ?? null;
+        const plan = assessment ? planRows.find(item => item.assessmentId === assessment.id) ?? null : null;
+        const stage = leadStageOf({ hasCompany: Boolean(company), assessment, sessionBooked: Boolean(plan?.sessionBookedAt) });
+        const lastActivity = Math.max(ms(user.createdAt), ms(user.lastSignedIn), ms(company?.updatedAt), ms(assessment?.updatedAt), ms(assessment?.resultViewedAt), ms(assessment?.reportViewedAt), ms(plan?.sessionBookedAt));
+        return {
+          userId: user.id,
+          email: user.email,
+          name: company?.responsibleName?.trim() || user.name?.trim() || null,
+          companyName: company?.name?.trim() || null,
+          phone: company?.phone?.trim() || null,
+          sector: company?.sector ?? null,
+          size: company?.size ?? null,
+          marketingConsent: user.marketingConsent,
+          createdAt: user.createdAt,
+          lastActivityAt: lastActivity ? new Date(lastActivity) : null,
+          adminNote: user.adminNote,
+          lastContactAt: user.lastContactAt,
+          stage,
+          isTest: own.length > 0 && own.every(item => item.isTest),
+          assessmentCount: own.length,
+          assessment: assessment && {
+            id: assessment.id, status: assessment.status, paymentStatus: assessment.paymentStatus, courtesy: assessment.stripePaymentIntentId?.startsWith("cupom:") ? assessment.stripePaymentIntentId.slice(6) : null,
+            paidAt: assessment.paidAt, currentStep: assessment.currentStep, overallScore: assessment.overallScore, submittedAt: assessment.submittedAt,
+            resultViewedAt: assessment.resultViewedAt, reportEmailSentAt: assessment.reportEmailSentAt, reportViewedAt: assessment.reportViewedAt, isTest: assessment.isTest,
+          },
+          plan: plan && { id: plan.id, status: plan.status, sessionScheduledFor: plan.sessionScheduledFor, sessionBookedAt: plan.sessionBookedAt },
+        };
+      }).sort((a, b) => ms(b.lastActivityAt) - ms(a.lastActivityAt));
+    }),
+    leadFollowUp: adminProcedure.input(z.object({ userId: z.number().int().positive(), note: z.string().max(4000).nullable().optional(), contacted: z.boolean().optional() })).mutation(async ({ input }) => {
+      await setLeadFollowUp(input.userId, { note: input.note, contacted: input.contacted });
+      return { saved: true };
     }),
     testEmail: adminProcedure.input(z.object({ to: z.string().email().max(320) })).mutation(async ({ input }) => sendTestEmail(input.to)),
     saveReportEdits: adminProcedure.input(z.object({
@@ -309,6 +355,7 @@ export const appRouter = router({
       const owner = await getUserById(before.userId);
       const emailTo = company?.email || owner?.email || null;
       const emailSent = emailTo ? await sendReportReleasedEmail({ to: emailTo, responsibleName: company?.responsibleName ?? owner?.name, assessmentId: before.id, hasVideo: Boolean(parseReportEdits(before.reportEdits).videoUrl), baseUrl: appUrl(ctx.req.get("origin")) }) : false;
+      if (emailSent) await markReportEmailSent(before.id);
       return { approved: true, emailSent, emailTo, emailError: emailSent ? null : lastEmailError() };
     }),
   }),

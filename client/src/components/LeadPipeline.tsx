@@ -1,0 +1,252 @@
+import { useMemo, useState } from "react";
+import type { inferRouterOutputs } from "@trpc/server";
+import type { AppRouter } from "../../../server/routers";
+import { useLocation } from "wouter";
+import { toast } from "sonner";
+import { CheckCircle2, ExternalLink, FileText, Gift, ListChecks, Mail, MessageCircle, MoreHorizontal, NotebookPen, Search, Sparkles, Users } from "lucide-react";
+import { trpc } from "@/lib/trpc";
+import { firstNameOf } from "@shared/names";
+import { REVIEW_SLA_HOURS } from "@shared/product";
+import { LEAD_MILESTONES, LEAD_STAGES, LEAD_STAGE_INFO, reachedMilestones, type LeadStage } from "@shared/leadStage";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+
+type Lead = inferRouterOutputs<AppRouter>["admin"]["leads"][number];
+type Message = "start" | "finish" | "payment" | "courtesy" | "released" | "session";
+
+const STAGE_TONE: Record<LeadStage, string> = {
+  signed_up: "bg-[#ece7e2] text-[#5f5650]",
+  started: "bg-[#ece7e2] text-[#5f5650]",
+  answering: "bg-[#f3e4d9] text-[#86472f]",
+  initial_result: "bg-[#f6e7c8] text-[#7a5a14]",
+  to_review: "bg-[#a65e3f] text-white",
+  report_sent: "bg-[#e3ebe1] text-[#4a6346]",
+  report_viewed: "bg-[#d5e4d1] text-[#3d5839]",
+  session_booked: "bg-[#2a2622] text-white",
+};
+
+const BOOKING_FALLBACK = "https://calendar.app.google/wssMYSfNUkYopJpRA";
+
+type Confirm = { kind: "courtesy" | "approve"; lead: Lead } | null;
+
+export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: number) => void }) {
+  const [, setLocation] = useLocation();
+  const utils = trpc.useUtils();
+  const leads = trpc.admin.leads.useQuery();
+  const booking = trpc.planning.bookingUrl.useQuery(undefined, { retry: false, staleTime: 3600000 });
+  const [stageFilter, setStageFilter] = useState<LeadStage | "all">("all");
+  const [showTests, setShowTests] = useState(false);
+  const [search, setSearch] = useState("");
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [noteFor, setNoteFor] = useState<Lead | null>(null);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [noteContacted, setNoteContacted] = useState(false);
+
+  const refresh = () => { utils.admin.leads.invalidate(); utils.admin.list.invalidate(); };
+  const followUp = trpc.admin.leadFollowUp.useMutation({ onSuccess: refresh, onError: error => toast.error(error.message) });
+  const grant = trpc.admin.grantCoupon.useMutation({
+    onSuccess: (result, input) => {
+      refresh();
+      const lead = (leads.data ?? []).find(item => item.assessment?.id === input.assessmentId);
+      toast.success(result.draft ? "Cortesia liberada. Quando ela terminar de responder, o relatório entra em “Para analisar”." : "Cortesia liberada. O relatório entrou em “Para analisar”.", lead && (lead.phone || lead.email) ? { action: { label: "Avisar a cliente", onClick: () => contact(lead, "courtesy") } } : undefined);
+    },
+    onError: error => toast.error(error.message),
+  });
+  const approve = trpc.admin.approve.useMutation({
+    onSuccess: result => {
+      refresh();
+      if (!result.approved) return;
+      if (result.emailSent) toast.success(`Relatório liberado. E-mail enviado para ${result.emailTo}.`);
+      else toast.warning(`Relatório liberado, mas o e-mail não foi enviado${result.emailTo ? ` para ${result.emailTo}` : ""}. Avise pelo WhatsApp.`);
+    },
+    onError: error => toast.error(error.message),
+  });
+  const setTest = trpc.admin.setTest.useMutation({ onSuccess: result => { refresh(); toast.success(result.isTest ? "Marcado como teste." : "Voltou para os leads."); }, onError: error => toast.error(error.message) });
+  const openPlan = trpc.planning.open.useMutation({ onSuccess: result => setLocation(`/admin/planejamento/${result.planId}`), onError: error => toast.error(error.message) });
+  const busy = grant.isPending || approve.isPending;
+
+  const all = leads.data ?? [];
+  const pool = all.filter(lead => showTests || !lead.isTest);
+  const counts = useMemo(() => {
+    const result: Record<string, number> = { all: pool.length };
+    for (const lead of pool) result[lead.stage] = (result[lead.stage] ?? 0) + 1;
+    return result;
+  }, [pool]);
+  const term = search.trim().toLowerCase();
+  const visible = pool
+    .filter(lead => stageFilter === "all" || lead.stage === stageFilter)
+    .filter(lead => !term || [lead.name, lead.email, lead.companyName, lead.phone].some(value => value?.toLowerCase().includes(term)));
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const bookingUrl = booking.data ?? BOOKING_FALLBACK;
+
+  function contact(lead: Lead, kind: Message, channel: "whatsapp" | "email" = lead.phone ? "whatsapp" : "email") {
+    const text = messageFor(lead, kind, origin, bookingUrl);
+    if (channel === "whatsapp" && lead.phone) {
+      const digits = lead.phone.replace(/\D/g, "");
+      const number = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+      window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    } else if (lead.email) {
+      window.open(`mailto:${lead.email}?subject=${encodeURIComponent("Diagnóstico Estratégico 360º")}&body=${encodeURIComponent(text)}`, "_blank");
+    } else { toast.error("Este lead não tem WhatsApp nem e-mail cadastrado."); return; }
+    followUp.mutate({ userId: lead.userId, contacted: true });
+  }
+
+  const messageKind = (stage: LeadStage): Message | null =>
+    stage === "signed_up" || stage === "started" ? "start" : stage === "answering" ? "finish" : stage === "initial_result" ? "payment" : stage === "report_sent" ? "released" : stage === "report_viewed" ? "session" : null;
+
+  const openNote = (lead: Lead) => { setNoteFor(lead); setNoteDraft(lead.adminNote ?? ""); setNoteContacted(false); };
+  const saveNote = () => { if (!noteFor) return; followUp.mutate({ userId: noteFor.userId, note: noteDraft, contacted: noteContacted }, { onSuccess: () => toast.success("Anotação salva.") }); setNoteFor(null); };
+  const runConfirm = () => {
+    if (!confirm?.lead.assessment) return;
+    const id = confirm.lead.assessment.id;
+    if (confirm.kind === "courtesy") grant.mutate({ assessmentId: id, code: "CMEC100" });
+    else approve.mutate({ assessmentId: id, status: "approved", note: "Aprovado no painel." });
+    setConfirm(null);
+  };
+
+  return <section className="mt-5 rounded-[2rem] border border-[#2a2622]/10 bg-white p-6 sm:p-8">
+    <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+      <div><div className="flex items-center gap-3"><Users className="h-5 w-5 text-[#a65e3f]" /><h2 className="font-serif text-2xl">Acompanhamento de leads</h2></div><p className="mt-1 text-sm text-[#776e68]">Cada pessoa que deixou o e-mail, em que ponto parou e o próximo passo do seu follow-up.</p></div>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex h-9 items-center gap-2 rounded-full border border-[#2a2622]/12 px-3 text-sm"><Search className="h-4 w-4 text-[#a39a93]" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar nome, e-mail ou telefone" className="w-52 bg-transparent outline-none placeholder:text-[#a39a93]" /></label>
+        <label className="flex items-center gap-2 text-xs text-[#776e68]"><input type="checkbox" checked={showTests} onChange={event => setShowTests(event.target.checked)} className="accent-[#a65e3f]" />Mostrar testes</label>
+      </div>
+    </div>
+
+    <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-9">
+      <FunnelCard active={stageFilter === "all"} label="Todos" count={counts.all ?? 0} onClick={() => setStageFilter("all")} />
+      {LEAD_STAGES.map(stage => <FunnelCard key={stage} active={stageFilter === stage} label={LEAD_STAGE_INFO[stage].short} count={counts[stage] ?? 0} highlight={stage === "to_review"} onClick={() => setStageFilter(stage)} />)}
+    </div>
+    {stageFilter !== "all" && <p className="mt-3 text-xs text-[#776e68]"><strong className="text-[#2a2622]">{LEAD_STAGE_INFO[stageFilter].label}.</strong> Próximo passo: {LEAD_STAGE_INFO[stageFilter].next}</p>}
+
+    {leads.isLoading ? <p className="mt-8 text-sm text-[#776e68]">Carregando leads…</p> : visible.length === 0 ? <div className="mt-7 rounded-2xl bg-[#faf8f5] p-8 text-center text-sm text-[#776e68]">Nenhum lead nesta etapa.</div> : <ul className="mt-6 divide-y divide-[#2a2622]/10">
+      {visible.map(lead => {
+        const a = lead.assessment;
+        const milestones = reachedMilestones(lead.stage, { paid: a?.paymentStatus === "paid", emailSent: Boolean(a?.reportEmailSentAt) });
+        const kind = messageKind(lead.stage);
+        const deadline = a?.paidAt ? new Date(new Date(a.paidAt).getTime() + REVIEW_SLA_HOURS * 3600000) : null;
+        const late = lead.stage === "to_review" && deadline !== null && Date.now() > deadline.getTime();
+        const stalledDays = daysSince(lead.lastActivityAt);
+        return <li key={lead.userId} className="grid gap-4 py-5 lg:grid-cols-[1.2fr_1.3fr_auto] lg:items-center">
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{lead.name || lead.email || "Sem nome"}{lead.isTest && <span className="ml-2 rounded-full bg-[#eadfd6] px-2 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-[#a65e3f]">Teste</span>}</p>
+            <p className="truncate text-xs text-[#776e68]">{[lead.companyName, lead.sector].filter(Boolean).join(" · ") || "Empresa não informada"}</p>
+            <p className="mt-1 truncate text-xs text-[#a39a93]">{[lead.email, lead.phone].filter(Boolean).join(" · ")}</p>
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STAGE_TONE[lead.stage]}`}>{LEAD_STAGE_INFO[lead.stage].label}</span>
+              {a?.courtesy && <span className="rounded-full border border-[#a65e3f]/25 px-2 py-0.5 text-[10px] font-semibold text-[#a65e3f]">Cortesia {a.courtesy}</span>}
+            </div>
+            <p className={`mt-1 text-xs ${late ? "font-semibold text-red-700" : "text-[#776e68]"}`}>{detailLine(lead, deadline, late, stalledDays)}</p>
+            <ol className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px]">{LEAD_MILESTONES.map((step, index) => <li key={step.id} className={`flex items-center gap-1 ${milestones[step.id] ? "font-semibold text-[#4a6346]" : "text-[#b8afa8]"}`}><span className={`h-1.5 w-1.5 rounded-full ${milestones[step.id] ? "bg-[#7f9c7a]" : "bg-[#ddd5ce]"}`} />{step.label}{index < LEAD_MILESTONES.length - 1 && <span className="ml-1 text-[#ddd5ce]">›</span>}</li>)}</ol>
+            <p className="mt-2 text-xs text-[#776e68]"><span className="font-semibold text-[#5f5650]">Último contato:</span> {lead.lastContactAt ? relative(lead.lastContactAt) : "nenhum"}{lead.adminNote && <> · <button type="button" onClick={() => openNote(lead)} className="italic underline-offset-2 hover:underline">“{lead.adminNote.length > 70 ? `${lead.adminNote.slice(0, 70)}…` : lead.adminNote}”</button></>}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            {lead.stage === "to_review" && a && <>
+              <ActionButton primary icon={FileText} onClick={() => window.open(`/relatorio/${a.id}?revisao=1`, "_blank", "noopener")}>Analisar relatório</ActionButton>
+              <ActionButton icon={CheckCircle2} disabled={busy} onClick={() => setConfirm({ kind: "approve", lead })}>Aprovar e liberar</ActionButton>
+            </>}
+            {lead.stage === "initial_result" && a && <ActionButton primary icon={Gift} disabled={busy} onClick={() => setConfirm({ kind: "courtesy", lead })}>Liberar sem custo</ActionButton>}
+            {lead.stage === "session_booked" && lead.plan && <ActionButton primary icon={Sparkles} onClick={() => setLocation(`/admin/planejamento/${lead.plan!.id}`)}>Abrir planejamento</ActionButton>}
+            {kind && (lead.phone || lead.email) && <ActionButton primary={lead.stage !== "initial_result"} icon={lead.phone ? MessageCircle : Mail} onClick={() => contact(lead, kind)}>{followUpLabel(lead.stage)}</ActionButton>}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><button type="button" aria-label="Mais ações" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#2a2622]/12 text-[#5f5650] hover:border-[#a65e3f]/50"><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onSelect={() => openNote(lead)}><NotebookPen className="mr-2 h-4 w-4" />Anotar / registrar contato</DropdownMenuItem>
+                {kind && lead.phone && <DropdownMenuItem onSelect={() => contact(lead, kind, "whatsapp")}><MessageCircle className="mr-2 h-4 w-4" />Mensagem no WhatsApp</DropdownMenuItem>}
+                {kind && lead.email && <DropdownMenuItem onSelect={() => contact(lead, kind, "email")}><Mail className="mr-2 h-4 w-4" />Mensagem por e-mail</DropdownMenuItem>}
+                {a && a.status !== "draft" && <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => onShowAnswers(a.id)}><ListChecks className="mr-2 h-4 w-4" />Ver respostas</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => window.open(`/relatorio/${a.id}?revisao=1`, "_blank", "noopener")}><ExternalLink className="mr-2 h-4 w-4" />Abrir relatório</DropdownMenuItem>
+                </>}
+                {a && a.paymentStatus !== "paid" && lead.stage !== "initial_result" && <DropdownMenuItem onSelect={() => setConfirm({ kind: "courtesy", lead })}><Gift className="mr-2 h-4 w-4" />Liberar sem custo (cortesia)</DropdownMenuItem>}
+                {a && a.status === "approved" && <DropdownMenuItem disabled={openPlan.isPending} onSelect={() => lead.plan ? setLocation(`/admin/planejamento/${lead.plan.id}`) : openPlan.mutate({ assessmentId: a.id })}><Sparkles className="mr-2 h-4 w-4" />{lead.plan ? "Abrir planejamento" : "Iniciar planejamento"}</DropdownMenuItem>}
+                {a && <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setTest.mutate({ assessmentId: a.id, isTest: !a.isTest })}>{a.isTest ? "Desmarcar teste" : "Marcar como teste"}</DropdownMenuItem>
+                </>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </li>;
+      })}
+    </ul>}
+
+    <AlertDialog open={confirm !== null} onOpenChange={open => { if (!open) setConfirm(null); }}>
+      <AlertDialogContent>
+        {confirm && <AlertDialogHeader>
+          <AlertDialogTitle>{confirm.kind === "courtesy" ? `Liberar sem custo para ${confirm.lead.name || confirm.lead.email}?` : `Aprovar e liberar o relatório de ${confirm.lead.name || confirm.lead.email}?`}</AlertDialogTitle>
+          <AlertDialogDescription className="leading-6">{confirm.kind === "courtesy"
+            ? (confirm.lead.assessment?.status === "draft" ? "O pagamento fica dispensado (cortesia CMEC100). Ela ainda precisa terminar de responder; quando terminar, o relatório entra em “Para analisar”." : `O pagamento fica dispensado (cortesia CMEC100) e o relatório entra em “Para analisar”, com prazo de ${REVIEW_SLA_HOURS}h. Ela só vê o relatório completo depois que você aprovar.`)
+            : "A cliente recebe o e-mail “Relatório Diagnóstico 360º” e passa a ver o relatório completo, com o seu vídeo, se já tiver adicionado."}</AlertDialogDescription>
+        </AlertDialogHeader>}
+        <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={runConfirm} className="bg-[#a65e3f] hover:bg-[#86472f]">{confirm?.kind === "courtesy" ? "Liberar sem custo" : "Aprovar e liberar"}</AlertDialogAction></AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <Dialog open={noteFor !== null} onOpenChange={open => { if (!open) setNoteFor(null); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Follow-up · {noteFor?.name || noteFor?.email}</DialogTitle><DialogDescription>Anote o que foi combinado, objeções ou quando voltar a falar. Só você vê.</DialogDescription></DialogHeader>
+        <textarea value={noteDraft} onChange={event => setNoteDraft(event.target.value)} rows={5} placeholder="Ex.: Pediu para falar na semana que vem; interessada no planejamento semestral." className="w-full resize-y rounded-xl border border-[#2a2622]/15 p-3 text-sm leading-6 outline-none focus:border-[#a65e3f]" />
+        <label className="flex items-center gap-2 text-sm text-[#5f5650]"><input type="checkbox" checked={noteContacted} onChange={event => setNoteContacted(event.target.checked)} className="accent-[#a65e3f]" />Falei com ela hoje (registrar contato)</label>
+        <DialogFooter><button type="button" onClick={() => setNoteFor(null)} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold">Cancelar</button><button type="button" onClick={saveNote} className="rounded-full bg-[#a65e3f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#86472f]">Salvar</button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </section>;
+}
+
+function FunnelCard({ label, count, active, highlight, onClick }: { label: string; count: number; active: boolean; highlight?: boolean; onClick: () => void }) {
+  return <button type="button" onClick={onClick} className={`rounded-2xl border px-3 py-2.5 text-left transition ${active ? "border-[#2a2622] bg-[#2a2622] text-white" : highlight && count > 0 ? "border-[#a65e3f]/40 bg-[#fbf1eb]" : "border-[#2a2622]/10 bg-[#faf8f5] hover:border-[#a65e3f]/40"}`}>
+    <span className="block font-serif text-2xl leading-none">{count}</span>
+    <span className={`mt-1 block text-[11px] font-semibold leading-4 ${active ? "text-white/80" : "text-[#776e68]"}`}>{label}</span>
+  </button>;
+}
+
+function ActionButton({ children, icon: Icon, primary, disabled, onClick }: { children: React.ReactNode; icon: typeof FileText; primary?: boolean; disabled?: boolean; onClick: () => void }) {
+  return <button type="button" disabled={disabled} onClick={onClick} className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition disabled:opacity-50 ${primary ? "bg-[#a65e3f] text-white hover:bg-[#86472f]" : "border border-[#2a2622]/15 bg-white text-[#2a2622] hover:border-[#a65e3f]/50"}`}><Icon className="h-3.5 w-3.5" />{children}</button>;
+}
+
+function followUpLabel(stage: LeadStage) {
+  return stage === "signed_up" || stage === "started" ? "Convidar a começar" : stage === "answering" ? "Lembrar de terminar" : stage === "initial_result" ? "Fazer follow-up" : stage === "report_sent" ? "Avisar que está pronto" : "Convidar para a sessão";
+}
+
+function detailLine(lead: Lead, deadline: Date | null, late: boolean, stalledDays: number | null) {
+  const a = lead.assessment;
+  const idle = stalledDays === null ? "" : stalledDays === 0 ? "hoje" : `há ${stalledDays} ${stalledDays === 1 ? "dia" : "dias"}`;
+  switch (lead.stage) {
+    case "signed_up": return `Deixou o e-mail ${relative(lead.createdAt)} e não abriu o questionário.`;
+    case "started": return `Abriu o questionário e não respondeu nenhuma etapa · última atividade ${idle}.`;
+    case "answering": return `Parou na etapa ${Math.min(a?.currentStep ?? 0, 9)} de 9 · ${idle}.`;
+    case "initial_result": return `Nota ${a?.overallScore ?? "—"} · concluiu ${a?.submittedAt ? relative(a.submittedAt) : idle}${a?.resultViewedAt ? " · viu o resultado inicial" : ""}.`;
+    case "to_review": return deadline ? `${late ? "Atrasado · era para liberar até" : "Liberar até"} ${fmt(deadline)}.` : "Aguardando sua análise.";
+    case "report_sent": return `Liberado${a?.reportEmailSentAt ? `, e-mail enviado ${relative(a.reportEmailSentAt)}` : " (o e-mail não saiu: avise pelo WhatsApp)"} · ainda não abriu.`;
+    case "report_viewed": return `Abriu o relatório ${a?.reportViewedAt ? relative(a.reportViewedAt) : ""} · ainda não agendou a sessão.`;
+    case "session_booked": return lead.plan?.sessionScheduledFor ? `Sessão marcada para ${fmt(new Date(lead.plan.sessionScheduledFor))}.` : "Agendou a sessão de clareza.";
+  }
+}
+
+export function messageFor(lead: Pick<Lead, "name" | "assessment">, kind: Message, origin: string, bookingUrl: string) {
+  const firstName = firstNameOf(lead.name);
+  const hello = `Olá${firstName ? `, ${firstName}` : ""}! Aqui é a Taynara. Tudo bem?`;
+  const id = lead.assessment?.id;
+  switch (kind) {
+    case "start": return `${hello}\n\nVi que você se cadastrou no Diagnóstico Estratégico 360º. Em uns 5 minutos você descobre o que está travando o seu negócio e já recebe as prioridades para agir primeiro: ${origin}/entrar\n\nQualquer dúvida, é só me chamar. Conte comigo! 😘`;
+    case "finish": return `${hello}\n\nVi que você começou o seu Diagnóstico Estratégico 360º e parou no meio. Falta pouco, e o resultado inicial sai na hora: ${origin}/entrar\n\nQualquer dúvida, é só me chamar. Conte comigo! 😘`;
+    case "payment": return `${hello}\n\nVi que você concluiu o seu Diagnóstico Estratégico 360º 👏 O resultado inicial está na sua área: ${origin}/resultado/${id}\n\nNo relatório completo eu confiro cada recomendação e gravo a leitura em vídeo do seu diagnóstico. Se ficou alguma dúvida antes de seguir, me chama aqui. Conte comigo! 😘`;
+    case "courtesy": return `${hello}\n\nLiberei para você, sem custo, o relatório completo do seu Diagnóstico Estratégico 360º 🎁 Agora eu confiro cada recomendação e gravo a leitura em vídeo. Em até ${REVIEW_SLA_HOURS}h te aviso que está pronto, e você acessa por aqui: ${origin}/relatorio/${id}\n\nConte comigo! 😘`;
+    case "released": return `${hello}\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado: ${origin}/relatorio/${id}\n\nSugiro reservar um momento para ler com calma e assistir ao vídeo com a minha leitura. Conte comigo! 😘`;
+    case "session": return `${hello}\n\nVi que você já leu o relatório do seu Diagnóstico 360º. O próximo passo é a sessão de clareza, sem custo para quem fez o diagnóstico: validamos juntas as prioridades e definimos o plano. Escolha o melhor horário aqui: ${bookingUrl}\n\nConte comigo! 😘`;
+  }
+}
+
+function ms(value: Date | string | null | undefined) { return value ? new Date(value).getTime() : 0; }
+function daysSince(value: Date | string | null | undefined) { return value ? Math.max(0, Math.floor((Date.now() - ms(value)) / 86400000)) : null; }
+function relative(value: Date | string) { const days = daysSince(value) ?? 0; return days === 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`; }
+function fmt(date: Date) { return date.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
