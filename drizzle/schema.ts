@@ -12,6 +12,9 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
   marketingConsent: boolean("marketingConsent").default(false).notNull(),
   marketingConsentAt: timestamp("marketingConsentAt"),
+  /** Acompanhamento do lead pela administradora. */
+  adminNote: text("adminNote"),
+  lastContactAt: timestamp("lastContactAt"),
 });
 
 export const companies = mysqlTable("companies", {
@@ -51,6 +54,10 @@ export const assessments = mysqlTable("assessments", {
   reportEdits: text("reportEdits"),
   shareToken: varchar("shareToken", { length: 40 }).unique(),
   submittedAt: timestamp("submittedAt"),
+  /** Jornada do lead: primeira vez que viu o resultado inicial, quando o e-mail do relatório saiu e quando abriu o relatório completo. */
+  resultViewedAt: timestamp("resultViewedAt"),
+  reportEmailSentAt: timestamp("reportEmailSentAt"),
+  reportViewedAt: timestamp("reportViewedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

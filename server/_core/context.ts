@@ -34,7 +34,7 @@ export async function createContext(
       updatedAt: now,
       lastSignedIn: now,
       marketingConsent: false,
-      marketingConsentAt: null,
+      marketingConsentAt: null, adminNote: null, lastContactAt: null,
     };
   }
 

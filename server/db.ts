@@ -1,6 +1,6 @@
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { assessmentAnswers, assessmentReviews, assessments, companies, InsertUser, stripeEvents, users } from "../drizzle/schema";
+import { assessmentAnswers, assessmentReviews, assessments, companies, InsertUser, strategicPlans, stripeEvents, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -280,4 +280,44 @@ export async function getAssessmentByShareToken(token: string) {
   if (!db) throw new Error("Database is not available");
   const rows = await db.select().from(assessments).where(eq(assessments.shareToken, token)).limit(1);
   return rows[0] ?? null;
+}
+
+/* Jornada do lead ------------------------------------------------------- */
+
+/** Marca a primeira vez que a cliente viu o resultado inicial ou o relatório completo. Não sobrescreve. */
+export async function markAssessmentViewed(assessmentId: number, field: "resultViewedAt" | "reportViewedAt") {
+  const db = await getDb();
+  if (!db) return;
+  const column = field === "resultViewedAt" ? assessments.resultViewedAt : assessments.reportViewedAt;
+  const patch = field === "resultViewedAt" ? { resultViewedAt: new Date(), updatedAt: sql`${assessments.updatedAt}` } : { reportViewedAt: new Date(), updatedAt: sql`${assessments.updatedAt}` };
+  await db.update(assessments).set(patch).where(and(eq(assessments.id, assessmentId), isNull(column)));
+}
+
+export async function markReportEmailSent(assessmentId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(assessments).set({ reportEmailSentAt: new Date(), updatedAt: sql`${assessments.updatedAt}` }).where(eq(assessments.id, assessmentId));
+}
+
+export async function setLeadFollowUp(userId: number, input: { note?: string | null; contacted?: boolean }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const patch: Record<string, unknown> = {};
+  if (input.note !== undefined) patch.adminNote = input.note?.trim() ? input.note.trim() : null;
+  if (input.contacted) patch.lastContactAt = new Date();
+  if (Object.keys(patch).length === 0) return;
+  await db.update(users).set({ ...patch, updatedAt: sql`${users.updatedAt}` }).where(eq(users.id, userId));
+}
+
+/** Tudo o que o painel precisa para montar a jornada de cada lead (contas de clientes, sem administradoras). */
+export async function getLeadData() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [userRows, companyRows, assessmentRows, planRows] = await Promise.all([
+    db.select({ id: users.id, email: users.email, name: users.name, role: users.role, createdAt: users.createdAt, lastSignedIn: users.lastSignedIn, marketingConsent: users.marketingConsent, adminNote: users.adminNote, lastContactAt: users.lastContactAt }).from(users).where(eq(users.role, "user")),
+    db.select().from(companies),
+    db.select({ id: assessments.id, userId: assessments.userId, status: assessments.status, paymentStatus: assessments.paymentStatus, stripePaymentIntentId: assessments.stripePaymentIntentId, paidAt: assessments.paidAt, currentStep: assessments.currentStep, overallScore: assessments.overallScore, isTest: assessments.isTest, submittedAt: assessments.submittedAt, resultViewedAt: assessments.resultViewedAt, reportEmailSentAt: assessments.reportEmailSentAt, reportViewedAt: assessments.reportViewedAt, createdAt: assessments.createdAt, updatedAt: assessments.updatedAt }).from(assessments),
+    db.select({ id: strategicPlans.id, assessmentId: strategicPlans.assessmentId, status: strategicPlans.status, sessionScheduledFor: strategicPlans.sessionScheduledFor, sessionBookedAt: strategicPlans.sessionBookedAt }).from(strategicPlans),
+  ]);
+  return { userRows, companyRows, assessmentRows, planRows };
 }
