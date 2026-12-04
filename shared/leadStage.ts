@@ -15,14 +15,14 @@ export type LeadStage =
 export const LEAD_STAGES: LeadStage[] = ["signed_up", "started", "answering", "initial_result", "to_review", "report_sent", "report_viewed", "session_booked"];
 
 export const LEAD_STAGE_INFO: Record<LeadStage, { label: string; short: string; next: string }> = {
-  signed_up: { label: "Só deixou o e-mail", short: "Cadastro", next: "Convidar para começar o diagnóstico." },
-  started: { label: "Abriu o questionário", short: "Abriu", next: "Lembrar que leva uns 5 minutos." },
-  answering: { label: "Parou no meio", short: "Respondendo", next: "Lembrar de terminar de onde parou." },
-  initial_result: { label: "Ficou no resultado inicial", short: "Resultado inicial", next: "Tirar dúvidas, lembrar do relatório completo ou liberar cortesia." },
-  to_review: { label: "Pagou · aguardando sua análise", short: "Para analisar", next: "Analisar, gravar o vídeo e liberar o relatório." },
-  report_sent: { label: "Relatório enviado · ainda não abriu", short: "Relatório enviado", next: "Avisar que o relatório está pronto." },
-  report_viewed: { label: "Abriu o relatório", short: "Abriu o relatório", next: "Convidar para a sessão de clareza." },
-  session_booked: { label: "Agendou a sessão de clareza", short: "Sessão agendada", next: "Preparar a sessão." },
+  signed_up: { label: "Cadastrou e não abriu o questionário", short: "Não abriu o questionário", next: "Convidar a começar." },
+  started: { label: "Entrou e não respondeu nenhuma etapa", short: "Não respondeu nada", next: "Lembrar que leva uns 5 minutos." },
+  answering: { label: "Começou e parou no meio", short: "Parou no meio", next: "Lembrar de terminar de onde parou." },
+  initial_result: { label: "Viu o resultado grátis e não comprou", short: "Não comprou", next: "Fazer follow-up ou liberar sem custo." },
+  to_review: { label: "Pagou ou ganhou cortesia · falta sua análise", short: "Para analisar", next: "Analisar, gravar o vídeo e aprovar." },
+  report_sent: { label: "Relatório liberado · ainda não abriu", short: "Liberado, não abriu", next: "Avisar que está pronto." },
+  report_viewed: { label: "Leu o relatório completo", short: "Leu o relatório", next: "Convidar para a sessão de clareza." },
+  session_booked: { label: "Marcou a sessão de clareza", short: "Sessão marcada", next: "Abrir o planejamento e preparar a sessão." },
 };
 
 export type LeadAssessment = {
