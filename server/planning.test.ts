@@ -328,7 +328,7 @@ describe("validação do diagnóstico na sessão de clareza", () => {
         questions: "Pergunta individual 1\nPergunta individual 2",
         dimensions: { strategy: { actions: "Ação editada 1\nAção editada 2", signal: "Sinal personalizado" } },
         texts: { profileName: "Perfil revisado", "priority.strategy.step": "Passo escrito para este cliente", "priority.strategy.impact": "Impacto crítico" },
-      },
+      } as Parameters<typeof buildReviewItems>[0]["edits"],
     });
     const general = items.filter(i => i.dimensionId === "geral");
     expect(general.map(i => i.kind)).toEqual(["leitura", "contexto", "contexto", "leitura", "especialista", "especialista"]);
