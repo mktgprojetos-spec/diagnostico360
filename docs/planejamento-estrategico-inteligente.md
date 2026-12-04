@@ -1,6 +1,6 @@
 # Planejamento Estratégico Inteligente — especificação do Produto 2
 
-**Versão do método:** p1.3 · **Data:** 01/12/2026
+**Versão do método:** p1.4 · **Data:** 04/12/2026
 
 Produto de maior profundidade da esteira. Transforma um Diagnóstico Estratégico 360º aprovado em um plano estruturado, com matrizes conectadas, plano de ação e relatório. É operado pela consultora (painel administrativo); o cliente recebe um painel simples e o relatório quando o plano é publicado.
 
@@ -47,6 +47,16 @@ Ao abrir o planejamento de um diagnóstico aprovado:
 - **Organizar com IA** devolve: leitura da sessão (resumo editável), 8 a 25 insights classificados em 14 tipos — incluindo *necessidade real não dita* e *contradição com o diagnóstico* — cada um com o trecho que o sustenta, e 3 a 8 próximas perguntas.
 - **Sugerir perguntas com IA** amplia o roteiro com base no diagnóstico e no que já foi respondido.
 - **Gerar rascunho com IA** escreve o resumo executivo a partir dos dados do plano.
+- **Validação do diagnóstico (questionário da sessão):** cada relatório passa pela revisão da especialista antes de ser liberado, então cada cliente recebe recomendações individuais. A aba Sessão de clareza repete o relatório exatamente como aquele cliente o recebeu, com todas as edições da revisão, na ordem de leitura:
+  - **Visão geral:** índice e perfil, contexto informado (momento, desafio, expectativa), padrão central e cada parágrafo das observações da especialista;
+  - **cada dimensão** (prioridades primeiro, com impacto e urgência): leitura e nota, pontos de atenção, “Comece por”, o próximo passo do bloco de prioridades quando a revisão o escreveu diferente, ações recomendadas e o sinal de avanço;
+  - **perguntas estratégicas** e **lacunas de informação**.
+  Cada item tem um check — *Confere* (leituras e pontos), *Continua igual* (contexto), *Validado* (observações da especialista), *Efetivado* (passos e ações), *Já se vê* (sinal de avanço), *Discutida* (perguntas), *Esclarecida* (lacunas) — e uma observação opcional; há também uma observação geral e o check “Diagnóstico validado com o cliente” (o mesmo exigido para concluir a sessão). O resultado:
+  - conta como conversa registrada para concluir a sessão;
+  - entra nos prompts da IA (organizar materiais, sugerir perguntas, resumo executivo), incluindo respostas às perguntas e lacunas;
+  - gera sugestões no mapa de oportunidades para os passos e ações das dimensões prioritárias que ainda não foram efetivados (origem “Diagnóstico 360º”, com a observação);
+  - aparece no relatório do planejamento na seção “O que mudou desde o diagnóstico”.
+  Os itens têm chave estável por texto: se a especialista reescrever um item no relatório depois da sessão, ele vira um item novo para validar. O padrão central e os rótulos de impacto e urgência vêm das mesmas funções usadas pelo relatório (`shared/profiles.ts`).
 - A IA nunca grava direto nas matrizes: todo insight fica pendente até ser aceito. O uso (chamadas, tokens, falhas) é registrado por plano para estimar custo.
 
 ## 4. Regras de cálculo

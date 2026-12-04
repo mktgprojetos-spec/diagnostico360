@@ -3,6 +3,8 @@ import { Check, FileText, Loader2, Sparkles, Upload, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
+import type { ReviewItem } from "@shared/diagnosticReview";
+import { DiagnosticReviewSection } from "./review";
 import { AddButton, AreaField, DeleteButton, Empty, GhostButton, Label, Pill, PrimaryButton, Section, SelectField, TextField, type TabProps } from "./ui";
 
 type Source = { id: number; kind: "transcript" | "note" | "document"; title: string; size: number; preview: string; processedAt: Date | string | null; createdAt: Date | string };
@@ -37,7 +39,7 @@ export function applyInsight(data: PlanData, insight: Insight, problemId?: strin
   return mark(data, "registro");
 }
 
-export function SessionTab({ data, update, readOnly, planId, sources, refetch }: TabProps & { planId: number; sources: Source[]; refetch: () => void }) {
+export function SessionTab({ data, update, readOnly, planId, sources, refetch, reviewItems }: TabProps & { planId: number; sources: Source[]; refetch: () => void; reviewItems: ReviewItem[] }) {
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<Source["kind"]>("transcript");
   const [content, setContent] = useState("");
@@ -118,6 +120,8 @@ export function SessionTab({ data, update, readOnly, planId, sources, refetch }:
           </div>
         </div>
       </Section>
+
+      <DiagnosticReviewSection data={data} update={update} readOnly={readOnly} items={reviewItems} />
 
       <Section eyebrow="Etapa 2" title="Insights para revisar" description="Cada insight traz o trecho que o sustenta. Aceitar envia o item para a matriz indicada; descartar mantém o registro fora do plano."
         actions={<div className="flex gap-1">{(["pendente", "aceito", "descartado"] as const).map(f => <button key={f} type="button" onClick={() => setFilter(f)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === f ? "bg-[#2a2622] text-white" : "bg-[#f1e8e1] text-[#6b625c]"}`}>{f === "pendente" ? "Pendentes" : f === "aceito" ? "Aceitos" : "Descartados"} ({counts[f]})</button>)}</div>}>
