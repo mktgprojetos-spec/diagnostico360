@@ -5,7 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
-import { getLeadData, markAssessmentViewed, markReportEmailSent, setLeadFollowUp } from "./db";
+import { getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -253,7 +253,8 @@ export const appRouter = router({
       const coupon = findCoupon(input.code);
       if (!coupon || coupon.percentOff < 100) throw new TRPCError({ code: "BAD_REQUEST", message: "Use um cupom de 100% para liberar sem custo." });
       if (assessment.paymentStatus === "paid") return { paid: true as const, alreadyPaid: true, draft: assessment.status === "draft" };
-      await markAssessmentPaid(assessment.id, couponPaymentId(coupon));
+      if (assessment.status === "approved") await recordCourtesyOnReleased(assessment.id, couponPaymentId(coupon));
+      else await markAssessmentPaid(assessment.id, couponPaymentId(coupon));
       return { paid: true as const, alreadyPaid: false, draft: assessment.status === "draft" };
     }),
     /** Jornada de cada lead: do e-mail deixado até a sessão de clareza, com último contato e anotação. */

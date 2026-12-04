@@ -321,3 +321,14 @@ export async function getLeadData() {
   ]);
   return { userRows, companyRows, assessmentRows, planRows };
 }
+
+/** Registra a cortesia num relatório já liberado sem pagamento: não dispara e-mail e usa a data de envio como data do "pagamento". */
+export async function recordCourtesyOnReleased(assessmentId: number, paymentId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const current = await getAssessmentById(assessmentId);
+  if (!current || current.paymentStatus === "paid") return false;
+  const paidAt = current.submittedAt ?? current.createdAt;
+  await db.update(assessments).set({ paymentStatus: "paid", stripePaymentIntentId: paymentId, paidAt, updatedAt: sql`${assessments.updatedAt}` }).where(eq(assessments.id, assessmentId));
+  return true;
+}
