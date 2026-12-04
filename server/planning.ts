@@ -1,11 +1,14 @@
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { assessmentReviews, planAiRuns, planSources, strategicPlans, type PlanSource, type StrategicPlan } from "../drizzle/schema";
-import { INSIGHT_TYPES, PLAN_TIERS, PRODUCT2_NAME, formatBRL, newId, parsePlanData, planDataSchema, quoteAllPeriods, quotePlanPrice, seedPlanFromDiagnostic, type Insight, type PlanData, type PlanPeriod, type SessionQuestion } from "@shared/planning";
+import { INSIGHT_TYPES, PLAN_TIERS, PRODUCT2_NAME, formatBRL, newId, parsePlanData, planDataSchema, quoteAllPeriods, reviewForPrompt, quotePlanPrice, seedPlanFromDiagnostic, type Insight, type PlanData, type PlanPeriod, type SessionQuestion } from "@shared/planning";
 import { getAnswers, getAssessmentById, getCompanyById, getDb, getUserById } from "./db";
 import { appUrl, sendPlanPaidOwnerEmail } from "./email";
 import { calculateDiagnostic, type DiagnosticResult } from "./diagnostic";
 import { invokeLLM } from "./_core/llm";
+import { buildReviewItems } from "@shared/diagnosticReview";
+import { parseReportEdits } from "@shared/reportContent";
+import { workModeFromSize } from "@shared/diagnostic";
 
 /**
  * Modo teste: enquanto PLANNING_CLIENT_ENABLED não for "true", o Produto 2 fica visível
@@ -28,7 +31,18 @@ export async function loadDiagnostic(assessmentId: number) {
   const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
   const result = calculateDiagnostic(answerMap, assessment.version);
   const company = await getCompanyById(assessment.companyId);
-  return { assessment, result, company };
+  return { assessment, result, company, answers };
+}
+
+/** Itens do questionário de validação, a partir do relatório como o cliente o recebeu (com as edições). */
+export function reviewItemsFor(diagnostic: Awaited<ReturnType<typeof loadDiagnostic>>) {
+  const { assessment, result, company, answers } = diagnostic;
+  let moments: string[] = [];
+  try { moments = assessment.contextMoments ? JSON.parse(assessment.contextMoments) as string[] : []; } catch { moments = []; }
+  return buildReviewItems({
+    result, answers: answers.map(a => ({ questionId: a.questionId, value: a.value })), edits: parseReportEdits(assessment.reportEdits), workMode: workModeFromSize(company?.size), version: assessment.version,
+    context: { moments: Array.isArray(moments) ? moments.map(String) : [], challenge: assessment.contextChallenge, expectation: assessment.contextExpectation },
+  });
 }
 
 export function toClientPlan(plan: StrategicPlan) {
@@ -137,7 +151,8 @@ function diagnosticBrief(result: DiagnosticResult, company: { name: string; sect
 function planBrief(plan: PlanData) {
   const objectives = plan.objectives.map(o => `- ${o.title}`).join("\n") || "(ainda não definidos)";
   const answered = plan.questions.filter(q => q.answer).map(q => `P: ${q.text}\nR: ${q.answer}`).join("\n\n");
-  return `Objetivos estratégicos atuais:\n${objectives}\n\nRespostas já registradas na sessão:\n${answered || "(nenhuma)"}`;
+  const review = reviewForPrompt(plan);
+  return `Objetivos estratégicos atuais:\n${objectives}\n\nRespostas já registradas na sessão:\n${answered || "(nenhuma)"}${review ? `\n\n${review}` : ""}`;
 }
 
 const SYSTEM_PROMPT = `Você apoia uma consultora de planejamento estratégico e marketing no Brasil (método ${PRODUCT2_NAME}).
@@ -267,6 +282,7 @@ export async function draftExecutiveSummary(planId: number) {
     swot: data.swot.map(s => `${s.quadrant}: ${s.text}`),
     iniciativasAprovadas: approved.map(i => i.title),
     riscos: data.risks.map(r => r.text),
+    validacaoDoDiagnostico: reviewForPrompt(data, 15),
   };
   const prompt = `DIAGNÓSTICO:\n${diagnosticBrief(result, company)}\n\nPLANO (JSON):\n${JSON.stringify(brief).slice(0, 40000)}\n\nEscreva o resumo executivo do relatório estratégico em 3 parágrafos curtos para o CEO: (1) onde a empresa está e o que a sessão revelou; (2) as escolhas estratégicas e por quê; (3) o que acontece nos próximos 90 dias e como o resultado será acompanhado. Não prometa resultado. Use somente os dados fornecidos.`;
   const response = await runLLM(planId, "resumo_executivo", prompt, { type: "object", additionalProperties: false, required: ["text"], properties: { text: { type: "string" } } }, 1800) as { text: string };
@@ -293,7 +309,7 @@ export async function validateSession(planId: number) {
   const missing: string[] = [];
   if (!data.context.diagnosticValidated) missing.push("marque o diagnóstico como validado com o cliente");
   if (!data.objectives.length) missing.push("alinhe ao menos um objetivo");
-  if (!sources.length && !data.questions.some(q => q.answer.trim())) missing.push("registre a conversa (transcrição, anotação ou respostas do roteiro)");
+  if (!sources.length && !data.questions.some(q => q.answer.trim()) && !Object.keys(data.diagnosticReview.entries).length) missing.push("registre a conversa (transcrição, anotação, respostas do roteiro ou validação do diagnóstico)");
   if (missing.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Para concluir a sessão: ${missing.join("; ")}.` });
   await (await db()).update(strategicPlans).set({ stage: "contratacao", sessionValidatedAt: new Date() }).where(eq(strategicPlans.id, planId));
 }

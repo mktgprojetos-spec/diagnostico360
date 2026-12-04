@@ -305,3 +305,69 @@ describe("preço do planejamento", () => {
     }
   });
 });
+
+describe("validação do diagnóstico na sessão de clareza", () => {
+  const result = {
+    overallScore: 55,
+    dimensions: [
+      { id: "marketing", title: "Marketing", score: 80, label: "Estruturado" },
+      { id: "strategy", title: "Estratégia", score: 30, label: "Inicial" },
+    ],
+    priorities: [{ dimensionId: "strategy", score: 30 }],
+    gaps: ["Sem informação sobre o ticket médio."],
+  };
+
+  it("repete o relatório revisado na ordem de leitura, com todas as edições individuais", async () => {
+    const { buildReviewItems } = await import("@shared/diagnosticReview");
+    const items = buildReviewItems({
+      result, answers: [{ questionId: "A1", value: 0 }], workMode: "team",
+      context: { moments: ["Crescendo"], challenge: "Vender mais", expectation: null },
+      edits: {
+        centralPattern: "Padrão escrito na revisão.",
+        specialistNote: "Primeira observação da especialista.\n\nSegunda: contratar apoio comercial.",
+        questions: "Pergunta individual 1\nPergunta individual 2",
+        dimensions: { strategy: { actions: "Ação editada 1\nAção editada 2", signal: "Sinal personalizado" } },
+        texts: { profileName: "Perfil revisado", "priority.strategy.step": "Passo escrito para este cliente", "priority.strategy.impact": "Impacto crítico" },
+      },
+    });
+    const general = items.filter(i => i.dimensionId === "geral");
+    expect(general.map(i => i.kind)).toEqual(["leitura", "contexto", "contexto", "leitura", "especialista", "especialista"]);
+    expect(general[0].text).toContain("Perfil revisado");
+    expect(general.some(i => i.text === "Padrão central: Padrão escrito na revisão.")).toBe(true);
+    const dims = items.filter(i => i.dimensionId !== "geral" && i.dimensionId !== "perguntas" && i.dimensionId !== "lacunas");
+    expect(dims[0].dimensionId).toBe("strategy");
+    const strategy = items.filter(i => i.dimensionId === "strategy");
+    expect(strategy.map(i => i.kind)).toEqual(["leitura", "ponto", "passo", "passo", "acao", "acao", "sinal"]);
+    expect(strategy[0].text).toContain("Nota 30/100");
+    expect(strategy[0].text).toContain("Prioridade 1 · Impacto crítico");
+    expect(strategy[3].text).toBe("Próximo passo da prioridade: Passo escrito para este cliente");
+    expect(strategy.filter(i => i.kind === "acao").map(i => i.text)).toEqual(["Ação editada 1", "Ação editada 2"]);
+    expect(strategy[6].text).toBe("Sinal personalizado");
+    expect(items.filter(i => i.kind === "pergunta").map(i => i.text)).toEqual(["Pergunta individual 1", "Pergunta individual 2"]);
+    expect(items.filter(i => i.kind === "lacuna").length).toBe(1);
+    expect(new Set(items.map(i => i.key)).size).toBe(items.length);
+  });
+
+  it("conta o que confere e o que foi efetivado, e sugere como oportunidade o que a prioridade ainda não fez", async () => {
+    const { buildReviewItems } = await import("@shared/diagnosticReview");
+    const { collectOpportunitySuggestions, parsePlanData, reviewSummary, reviewForPrompt } = await import("@shared/planning");
+    const items = buildReviewItems({ result, answers: [], edits: {}, workMode: "team" });
+    const entries = Object.fromEntries(items.map(i => [i.key, { checked: i.kind === "leitura" || (i.key === "marketing:passo"), note: i.key === "strategy:passo" ? "Começou, mas parou" : "", text: i.text, kind: i.kind, dimensionId: i.dimensionId, dimensionTitle: i.dimensionTitle, priority: i.priorityRank !== null }]));
+    const plan = parsePlanData({ diagnosticReview: { entries } });
+    const summary = reviewSummary(plan);
+    expect(summary.confirmed).toBe(items.filter(i => i.kind === "leitura").length);
+    expect(summary.done).toBe(1);
+    const fromReview = collectOpportunitySuggestions(plan).filter(s => s.origin.kind === "diagnostico");
+    expect(fromReview.length).toBe(items.filter(i => i.dimensionId === "strategy" && (i.kind === "passo" || i.kind === "acao")).length);
+    expect(fromReview.some(s => s.description.includes("Começou, mas parou"))).toBe(true);
+    expect(reviewForPrompt(plan)).toContain("Ainda não efetivadas");
+  });
+
+  it("planos antigos continuam válidos, sem questionário", async () => {
+    const { parsePlanData, reviewSummary, reviewForPrompt } = await import("@shared/planning");
+    const plan = parsePlanData({});
+    expect(plan.diagnosticReview.entries).toEqual({});
+    expect(reviewSummary(plan).started).toBe(false);
+    expect(reviewForPrompt(plan)).toBeNull();
+  });
+});

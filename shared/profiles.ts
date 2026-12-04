@@ -55,3 +55,31 @@ export function pillarScore(pillarDimensions: readonly string[], dimensions: Dim
   const values = dimensions.filter(item => pillarDimensions.includes(item.id) && item.score !== null).map(item => item.score as number);
   return values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null;
 }
+
+export const CENTRAL_PATTERNS: Record<string, string> = {
+  strategy: "O negócio pode estar executando muitas iniciativas sem uma ordem clara de objetivos para orientar escolhas e renúncias.",
+  positioning: "O negócio pode estar tentando falar com todos ao mesmo tempo, o que dilui a proposta de valor e dificulta ser escolhido pelo público certo.",
+  market: "As decisões parecem partir mais da percepção interna do que de uma leitura organizada de clientes, necessidades e oportunidades.",
+  marketing: "A comunicação pode estar consumindo tempo e recursos sem uma ligação clara entre público, mensagem, canal e resultado esperado.",
+  sales: "O crescimento pode estar dependendo do esforço individual na venda, sem um processo comercial que gere previsibilidade.",
+  operations: "O negócio tem prioridades relevantes, mas encontra dificuldade para transformá-las em iniciativas com responsáveis, prazos e capacidade de execução.",
+  metrics: "As decisões estão sendo tomadas com esforço e experiência, mas ainda sem um conjunto simples de indicadores para acompanhar se o negócio está avançando.",
+  evolution: "As decisões podem estar sendo tomadas sem um ritmo de acompanhamento, o que dificulta registrar aprendizados, corrigir rotas e manter a estratégia em prática.",
+};
+
+/** Padrão central do relatório (texto padrão antes da edição da especialista). */
+export function getCentralPattern(dimensions: Dim[], priorities: Array<{ dimensionId: string }>) {
+  const scored = dimensions.filter(item => item.score !== null).map(item => item.score as number);
+  if (scored.length > 0 && Math.max(...scored) - Math.min(...scored) < 10) {
+    return "As dimensões estão em níveis muito próximos. O desafio é transversal: conectar direção, execução e acompanhamento ao mesmo tempo, em vez de corrigir uma área isolada.";
+  }
+  const lowest = priorities[0]?.dimensionId;
+  return (lowest && CENTRAL_PATTERNS[lowest]) ?? "O principal desafio está em conectar as prioridades do negócio às decisões, aos processos e ao acompanhamento do dia a dia.";
+}
+
+/** Rótulos de impacto e urgência de uma prioridade do relatório. */
+export function getPriorityMeta(priority: { score: number }, lowestScore: number) {
+  const impact = priority.score < 25 ? "Muito alto" : priority.score < 50 ? "Alto" : priority.score < 75 ? "Médio" : "Baixo";
+  const urgency = priority.score <= lowestScore + 5 ? "Alta" : priority.score < 50 ? "Média" : "Baixa";
+  return { impact, urgency };
+}

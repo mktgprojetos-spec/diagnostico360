@@ -1,4 +1,4 @@
-import { PLAN_HIGHLIGHT, PLAN_PERIODS, PLAN_TIERS, TOOL_GUIDE, quoteAllPeriods, type PlanPriceQuote, formatBRL, tierViolations, type GuideKey, type PlanData, type PlanPeriod, type PlanStage } from "@shared/planning";
+import { PLAN_HIGHLIGHT, PLAN_PERIODS, PLAN_TIERS, TOOL_GUIDE, quoteAllPeriods, reviewSummary, type PlanPriceQuote, formatBRL, tierViolations, type GuideKey, type PlanData, type PlanPeriod, type PlanStage } from "@shared/planning";
 import { Check, CheckCircle2, Circle, Copy, ExternalLink, Loader2, Lock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -50,11 +50,12 @@ export function ContractTab({ data, update, plan, bookingConfigured, sourcesCoun
   const release = trpc.planning.releaseTest.useMutation({ onSuccess: () => { toast.success("Planejamento liberado como teste."); refetch(); }, onError: e => toast.error(e.message) });
 
   if (plan.stage === "sessao") {
-    const answered = data.questions.some(q => q.answer.trim());
+    const review = reviewSummary(data);
+    const answered = data.questions.some(q => q.answer.trim()) || review.started;
     const checks = [
-      { done: data.context.diagnosticValidated, label: "Diagnóstico 360º revisto e validado com o cliente", action: <label className="inline-flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={data.context.diagnosticValidated} onChange={e => update(d => ({ ...d, context: { ...d.context, diagnosticValidated: e.target.checked } }))} /> Marcar como validado</label> },
+      { done: data.context.diagnosticValidated, label: review.started ? `Diagnóstico 360º validado com o cliente (${review.confirmed}/${review.findings} conferem · ${review.done}/${review.suggestions} recomendações efetivadas)` : "Diagnóstico 360º revisto e validado com o cliente", action: <span className="flex flex-wrap items-center gap-2"><GhostButton onClick={() => onNavigate("sessao")}>Abrir validação</GhostButton><label className="inline-flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={data.context.diagnosticValidated} onChange={e => update(d => ({ ...d, context: { ...d.context, diagnosticValidated: e.target.checked } }))} /> Marcar como validado</label></span> },
       { done: data.objectives.length > 0, label: `Objetivos alinhados na sessão (${data.objectives.length})`, action: <GhostButton onClick={() => onNavigate("objetivos")}>Alinhar objetivos</GhostButton> },
-      { done: sourcesCount > 0 || answered, label: "Conversa registrada (transcrição, anotações ou respostas do roteiro)", action: <GhostButton onClick={() => onNavigate("sessao")}>Abrir sessão</GhostButton> },
+      { done: sourcesCount > 0 || answered, label: "Conversa registrada (transcrição, anotações, respostas do roteiro ou validação do diagnóstico)", action: <GhostButton onClick={() => onNavigate("sessao")}>Abrir sessão</GhostButton> },
     ];
     const ready = checks.every(c => c.done);
     return (

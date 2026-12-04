@@ -9,7 +9,7 @@ import { ClientDataCard } from "@/components/ClientDataCard";
 import { SpecialistVideo } from "@/components/SpecialistVideo";
 import { ShareResult } from "@/components/ShareResult";
 import { GaugeChart, LevelChip, PillarBar, RadarChart } from "@/components/ScoreCharts";
-import { LEVELS, PILLARS, getProfile, levelFor, pillarScore } from "@shared/profiles";
+import { LEVELS, PILLARS, getCentralPattern, getPriorityMeta, getProfile, levelFor, pillarScore } from "@shared/profiles";
 import { EditableText, toLines } from "@/components/EditableText";
 import { DEFAULT_STRATEGIC_QUESTIONS, bandFor, contentFor, parseReportEdits, type ReportEdits } from "@shared/reportContent";
 import { getDiagnosticDimensions, questionText } from "@shared/diagnostic";
@@ -31,32 +31,6 @@ type Priority = {
   reason: string;
   nextStep: string;
 };
-
-const CENTRAL_PATTERNS: Record<string, string> = {
-  strategy: "O negócio pode estar executando muitas iniciativas sem uma ordem clara de objetivos para orientar escolhas e renúncias.",
-  positioning: "O negócio pode estar tentando falar com todos ao mesmo tempo, o que dilui a proposta de valor e dificulta ser escolhido pelo público certo.",
-  market: "As decisões parecem partir mais da percepção interna do que de uma leitura organizada de clientes, necessidades e oportunidades.",
-  marketing: "A comunicação pode estar consumindo tempo e recursos sem uma ligação clara entre público, mensagem, canal e resultado esperado.",
-  sales: "O crescimento pode estar dependendo do esforço individual na venda, sem um processo comercial que gere previsibilidade.",
-  operations: "O negócio tem prioridades relevantes, mas encontra dificuldade para transformá-las em iniciativas com responsáveis, prazos e capacidade de execução.",
-  metrics: "As decisões estão sendo tomadas com esforço e experiência, mas ainda sem um conjunto simples de indicadores para acompanhar se o negócio está avançando.",
-  evolution: "As decisões podem estar sendo tomadas sem um ritmo de acompanhamento, o que dificulta registrar aprendizados, corrigir rotas e manter a estratégia em prática.",
-};
-
-function getCentralPattern(dimensions: Dimension[], priorities: Priority[]) {
-  const scored = dimensions.filter(item => item.score !== null).map(item => item.score as number);
-  if (scored.length > 0 && Math.max(...scored) - Math.min(...scored) < 10) {
-    return "As dimensões estão em níveis muito próximos. O desafio é transversal: conectar direção, execução e acompanhamento ao mesmo tempo, em vez de corrigir uma área isolada.";
-  }
-  const lowest = priorities[0]?.dimensionId;
-  return (lowest && CENTRAL_PATTERNS[lowest]) ?? "O principal desafio está em conectar as prioridades do negócio às decisões, aos processos e ao acompanhamento do dia a dia.";
-}
-
-function getPriorityMeta(priority: Priority, lowestScore: number) {
-  const impact = priority.score < 25 ? "Muito alto" : priority.score < 50 ? "Alto" : priority.score < 75 ? "Médio" : "Baixo";
-  const urgency = priority.score <= lowestScore + 5 ? "Alta" : priority.score < 50 ? "Média" : "Baixa";
-  return { impact, urgency };
-}
 
 export default function ReportPage({ params }: { params: { id: string } }) {
   const [, setLocation] = useLocation();

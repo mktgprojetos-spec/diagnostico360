@@ -206,6 +206,18 @@ export const actionSchema = z.object({
 
 export const riskSchema = z.object({ id, initiativeId: z.string().max(40).default(""), text: longText, probability: scale3, impact: scale3, mitigation: longText.default(""), owner: shortText.default("") });
 
+/** Resposta a um item do questionário de validação do diagnóstico (texto copiado do relatório na hora da sessão). */
+export const reviewEntrySchema = z.object({
+  checked: z.boolean().default(false),
+  note: z.string().max(2000).default(""),
+  text: z.string().max(4000).default(""),
+  kind: z.enum(["contexto", "leitura", "especialista", "ponto", "passo", "acao", "sinal", "pergunta", "lacuna"]).default("leitura"),
+  dimensionId: z.string().max(40).default(""),
+  dimensionTitle: z.string().max(120).default(""),
+  priority: z.boolean().default(false),
+});
+export type ReviewEntry = z.infer<typeof reviewEntrySchema>;
+
 export const planDataSchema = z.object({
   method: z.string().default(PLAN_METHOD_VERSION),
   context: z.object({
@@ -234,6 +246,11 @@ export const planDataSchema = z.object({
   initiatives: z.array(initiativeSchema).max(80).default([]),
   actions: z.array(actionSchema).max(300).default([]),
   risks: z.array(riskSchema).max(120).default([]),
+  /** Questionário da sessão de clareza: o que o relatório disse, o que confere e o que já foi feito. */
+  diagnosticReview: z.object({
+    entries: z.record(z.string().max(80), reviewEntrySchema).default({}),
+    generalNote: z.string().max(4000).default(""),
+  }).prefault({}),
 });
 
 export type PlanData = z.infer<typeof planDataSchema>;
@@ -802,7 +819,57 @@ export function collectOpportunitySuggestions(plan: PlanData, period?: PlanPerio
     const problem = plan.problems.find(p => p.id === diagram.problemId);
     for (const cause of diagram.causes.filter(c => c.isRoot)) push({ title: `Resolver causa: ${cause.text.slice(0, 100)}`, description: `Causa-raiz de “${problem?.title ?? "problema"}”.`, impact: problem ? Math.min(5, Math.max(3, problem.g)) : 4, effort: 3, origin: { kind: "ishikawa", refId: cause.id, label: `Causa-raiz de: ${(problem?.title ?? "").slice(0, 60)}` } });
   }
+  // Recomendações das dimensões prioritárias que a validação mostrou ainda não feitas.
+  for (const [key, entry] of Object.entries(plan.diagnosticReview.entries)) {
+    if (!entry.priority || entry.checked || (entry.kind !== "passo" && entry.kind !== "acao")) continue;
+    push({ title: entry.text.slice(0, 120), description: `Recomendação do Diagnóstico 360º (${entry.dimensionTitle}) ainda não efetivada.${entry.note.trim() ? ` Obs.: ${entry.note.trim().slice(0, 300)}` : ""}`, impact: entry.kind === "passo" ? 4 : 3, effort: 2, origin: { kind: "diagnostico", refId: key.slice(0, 60), label: `Não efetivado: ${entry.dimensionTitle}`.slice(0, 200) } });
+  }
   return suggestions;
+}
+
+/* Validação do diagnóstico ---------------------------------------- */
+
+const FINDING_KINDS = new Set<ReviewEntry["kind"]>(["contexto", "leitura", "especialista", "ponto"]);
+const SUGGESTION_KINDS = new Set<ReviewEntry["kind"]>(["passo", "acao"]);
+
+export function reviewSummary(plan: PlanData) {
+  const entries = Object.values(plan.diagnosticReview.entries);
+  const findings = entries.filter(e => FINDING_KINDS.has(e.kind));
+  const suggestions = entries.filter(e => SUGGESTION_KINDS.has(e.kind));
+  const ofKind = (kind: ReviewEntry["kind"]) => { const list = entries.filter(e => e.kind === kind); return { total: list.length, checked: list.filter(e => e.checked).length }; };
+  return {
+    started: entries.length > 0,
+    findings: findings.length,
+    confirmed: findings.filter(e => e.checked).length,
+    suggestions: suggestions.length,
+    done: suggestions.filter(e => e.checked).length,
+    signals: ofKind("sinal"),
+    questions: ofKind("pergunta"),
+    gaps: ofKind("lacuna"),
+    notes: entries.filter(e => e.note.trim()).length,
+    notConfirmed: findings.filter(e => !e.checked),
+    pending: suggestions.filter(e => !e.checked),
+    effective: suggestions.filter(e => e.checked),
+    findingNotes: findings.filter(e => e.note.trim()),
+    answered: entries.filter(e => (e.kind === "pergunta" || e.kind === "lacuna" || e.kind === "sinal") && e.note.trim()),
+  };
+}
+
+/** Texto curto para a IA: o que se confirmou, o que já foi feito e o que ficou pendente. */
+export function reviewForPrompt(plan: PlanData, limit = 40) {
+  const entries = Object.values(plan.diagnosticReview.entries);
+  if (!entries.length) return null;
+  const line = (e: ReviewEntry) => `- [${e.dimensionTitle}] ${e.text.slice(0, 220)}${e.note.trim() ? ` (obs.: ${e.note.trim().slice(0, 300)})` : ""}`;
+  const r = reviewSummary(plan);
+  return [
+    `Validação do diagnóstico na sessão (relatório revisado pela especialista): ${r.confirmed}/${r.findings} leituras, pontos e observações conferem; ${r.done}/${r.suggestions} recomendações já efetivadas; ${r.signals.checked}/${r.signals.total} sinais de avanço já aparecem.`,
+    r.notConfirmed.length ? `Não conferem:\n${r.notConfirmed.slice(0, limit).map(line).join("\n")}` : "",
+    r.effective.length ? `Já efetivadas:\n${r.effective.slice(0, limit).map(line).join("\n")}` : "",
+    r.pending.length ? `Ainda não efetivadas:\n${r.pending.slice(0, limit).map(line).join("\n")}` : "",
+    r.findingNotes.filter(e => e.checked).length ? `Complementos às leituras que conferem:\n${r.findingNotes.filter(e => e.checked).slice(0, limit).map(line).join("\n")}` : "",
+    r.answered.length ? `Respostas e esclarecimentos (perguntas, lacunas, sinais):\n${r.answered.slice(0, limit).map(line).join("\n")}` : "",
+    plan.diagnosticReview.generalNote.trim() ? `Observação geral: ${plan.diagnosticReview.generalNote.trim().slice(0, 1500)}` : "",
+  ].filter(Boolean).join("\n\n");
 }
 
 /* Iniciativas, ações e riscos ------------------------------------- */

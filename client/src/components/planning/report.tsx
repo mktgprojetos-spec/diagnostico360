@@ -1,5 +1,5 @@
 import {
-  ANSOFF_LABELS, BCG_LABELS, PLAN_TIERS, TOOL_GUIDE, tierAllows, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PLAN_METHOD_VERSION, PRODUCT2_NAME, SERVICE_MENU,
+  reviewSummary, ANSOFF_LABELS, BCG_LABELS, PLAN_TIERS, TOOL_GUIDE, tierAllows, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PLAN_METHOD_VERSION, PRODUCT2_NAME, SERVICE_MENU,
   ansoffStrategy, bcgQuadrant, computeRfm, formatBRL, geEvaluation, initiativePriority, opportunityQuadrant, planSummary, rankInitiatives, rankProblems, riskLevel, roadmapMonths, actionSpan,
   type DiagnosticInput, type OpportunityQuadrant, type PlanData, type GuideKey, type PlanPeriod, type PlanTool,
 } from "@shared/planning";
@@ -48,6 +48,17 @@ export function PlanReport({ data, diagnostic, companyName, sector, period }: { 
       </div>
     </div>
   ));
+
+  const review = reviewSummary(data);
+  const reviewNotes = review.findingNotes;
+  add("O que mudou desde o diagnóstico", review.started, (
+    <div className="space-y-4 text-sm leading-6">
+      <p className="text-[15px] leading-7">Na sessão de clareza, o diagnóstico foi repassado item a item: <strong>{review.confirmed} de {review.findings}</strong> leituras, pontos de atenção e observações da revisão se confirmaram, <strong>{review.done} de {review.suggestions}</strong> recomendações já tinham sido colocadas em prática{review.signals.total ? <> e <strong>{review.signals.checked} de {review.signals.total}</strong> sinais de avanço já aparecem no dia a dia</> : null}.</p>
+      {review.effective.length > 0 && <div><p className="font-semibold">Já feito</p><ul className="mt-1 list-disc space-y-1 pl-5">{review.effective.map((e, i) => <li key={i}>{e.text}{e.note.trim() && <span className="text-[#6b625c]"> — {e.note.trim()}</span>}</li>)}</ul></div>}
+      {reviewNotes.length > 0 && <div><p className="font-semibold">Complementos e ajustes à leitura do diagnóstico</p><ul className="mt-1 list-disc space-y-1 pl-5">{reviewNotes.map((e, i) => <li key={i}><span className="text-[#6b625c]">{e.dimensionTitle}:</span> {e.note.trim()}</li>)}</ul></div>}
+      {data.diagnosticReview.generalNote.trim() && <p className="whitespace-pre-line rounded-xl bg-[#faf8f5] p-3">{data.diagnosticReview.generalNote.trim()}</p>}
+    </div>
+  ), ["sessao"]);
 
   add("O que a sessão de clareza revelou", Boolean(data.context.consultantNotes || revealed.length), (
     <div className="space-y-4">
