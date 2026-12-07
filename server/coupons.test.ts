@@ -30,4 +30,10 @@ describe("cupons", () => {
     expect(courtesyCode("x").ok).toBe(false);
     expect(courtesyCode("com espaço!").ok).toBe(false);
   });
+
+  it("DEZ100 vale 100% até 31/12/2026 23:59 e CMEC100 está encerrado", () => {
+    expect(checkCoupon("dez100", new Date("2026-12-07T15:00:00-03:00"))).toMatchObject({ ok: true, priceInCents: 0 });
+    expect(checkCoupon("DEZ100", new Date("2027-01-01T00:00:01-03:00")).ok).toBe(false);
+    expect(checkCoupon("CMEC100", new Date("2026-12-07T15:00:00-03:00")).ok).toBe(false);
+  });
 });
