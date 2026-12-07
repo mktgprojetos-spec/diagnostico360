@@ -8,7 +8,9 @@ import { PRICE_IN_CENTS } from "@shared/product";
 export type Coupon = { code: string; percentOff: number; expiresAt: Date; label: string };
 
 export const COUPONS: Coupon[] = [
+  // CMEC100 encerrado em 02/12/2026: quem digitar recebe "Este cupom expirou".
   { code: "CMEC100", percentOff: 100, expiresAt: new Date("2026-12-02T23:59:59-03:00"), label: "Cupom CMEC100 (100%)" },
+  { code: "DEZ100", percentOff: 100, expiresAt: new Date("2026-12-31T23:59:59-03:00"), label: "Cupom DEZ100 (100%)" },
 ];
 
 export type CouponCheck =
