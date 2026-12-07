@@ -6,7 +6,7 @@ import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
 import { sendResumeLink } from "./emailAccess";
-import { getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
+import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -306,6 +306,11 @@ export const appRouter = router({
           plan: plan && { id: plan.id, status: plan.status, sessionScheduledFor: plan.sessionScheduledFor, sessionBookedAt: plan.sessionBookedAt },
         };
       }).sort((a, b) => ms(b.lastActivityAt) - ms(a.lastActivityAt));
+    }),
+    deleteLead: adminProcedure.input(z.object({ userId: z.number().int().positive(), confirm: z.literal("EXCLUIR") })).mutation(async ({ input }) => {
+      const result = await deleteLeadCompletely(input.userId);
+      if (!result.deleted) throw new TRPCError({ code: "BAD_REQUEST", message: result.reason });
+      return result;
     }),
     leadFollowUp: adminProcedure.input(z.object({ userId: z.number().int().positive(), note: z.string().max(4000).nullable().optional(), contacted: z.boolean().optional() })).mutation(async ({ input }) => {
       await setLeadFollowUp(input.userId, { note: input.note, contacted: input.contacted });

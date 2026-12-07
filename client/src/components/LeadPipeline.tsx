@@ -42,6 +42,9 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
   const [courtesyFor, setCourtesyFor] = useState<Lead | null>(null);
   const [courtesyInput, setCourtesyInput] = useState("");
   const openCourtesy = (lead: Lead) => { setCourtesyFor(lead); setCourtesyInput(""); };
+  const [deleteFor, setDeleteFor] = useState<Lead | null>(null);
+  const [deleteTyped, setDeleteTyped] = useState("");
+  const removeLead = trpc.admin.deleteLead.useMutation({ onSuccess: result => { refresh(); setDeleteFor(null); toast.success(`Lead ${result.email ?? ""} excluído.`); }, onError: error => toast.error(error.message) });
   const [noteFor, setNoteFor] = useState<Lead | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [noteContacted, setNoteContacted] = useState(false);
@@ -142,7 +145,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STAGE_TONE[lead.stage]}`}>{LEAD_STAGE_INFO[lead.stage].label}</span>
-              {a?.courtesy && <span className="rounded-full border border-[#a65e3f]/25 px-2 py-0.5 text-[10px] font-semibold text-[#a65e3f]">Cortesia {a.courtesy}</span>}
+              {a?.courtesy && <span className="rounded-full border border-[#a65e3f]/25 px-2 py-0.5 text-[10px] font-semibold text-[#a65e3f]">{a.courtesy}</span>}
             </div>
             <p className={`mt-1 text-xs ${late ? "font-semibold text-red-700" : "text-[#776e68]"}`}>{detailLine(lead, deadline, late, stalledDays)}</p>
             <ol className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px]">{LEAD_MILESTONES.map((step, index) => <li key={step.id} className={`flex items-center gap-1 ${milestones[step.id] ? "font-semibold text-[#4a6346]" : "text-[#b8afa8]"}`}><span className={`h-1.5 w-1.5 rounded-full ${milestones[step.id] ? "bg-[#7f9c7a]" : "bg-[#ddd5ce]"}`} />{step.label}{index < LEAD_MILESTONES.length - 1 && <span className="ml-1 text-[#ddd5ce]">›</span>}</li>)}</ol>
@@ -171,10 +174,9 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
                 </>}
                 {a && a.paymentStatus !== "paid" && lead.stage !== "initial_result" && <DropdownMenuItem onSelect={() => openCourtesy(lead)}><Gift className="mr-2 h-4 w-4" />{a.status === "approved" ? "Registrar cortesia (voucher)" : "Liberar sem custo (voucher)"}</DropdownMenuItem>}
                 {a && a.status === "approved" && <DropdownMenuItem disabled={openPlan.isPending} onSelect={() => lead.plan ? setLocation(`/admin/planejamento/${lead.plan.id}`) : openPlan.mutate({ assessmentId: a.id })}><Sparkles className="mr-2 h-4 w-4" />{lead.plan ? "Abrir planejamento" : "Iniciar planejamento"}</DropdownMenuItem>}
-                {a && <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => setTest.mutate({ assessmentId: a.id, isTest: !a.isTest })}>{a.isTest ? "Desmarcar teste" : "Marcar como teste"}</DropdownMenuItem>
-                </>}
+                <DropdownMenuSeparator />
+                {a && <DropdownMenuItem onSelect={() => setTest.mutate({ assessmentId: a.id, isTest: !a.isTest })}>{a.isTest ? "Desmarcar teste" : "Marcar como teste"}</DropdownMenuItem>}
+                <DropdownMenuItem className="text-red-700 focus:text-red-700" onSelect={() => { setDeleteFor(lead); setDeleteTyped(""); }}>Excluir lead</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -207,10 +209,18 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
             <label className="block"><span className="text-sm font-semibold">Voucher</span>
               <input autoFocus value={courtesyInput} onChange={event => setCourtesyInput(event.target.value.toUpperCase().replace(/\s+/g, ""))} maxLength={30} placeholder="Ex.: DEZ100, PARCERIA2026" className="mt-2 h-11 w-full rounded-xl border border-[#2a2622]/15 px-4 text-sm uppercase tracking-wide outline-none focus:border-[#a65e3f]" /></label>
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#776e68]">Sugestão:<button type="button" onClick={() => setCourtesyInput("DEZ100")} className="rounded-full border border-[#a65e3f]/30 px-2.5 py-1 font-semibold text-[#a65e3f] hover:bg-[#fbf1eb]">DEZ100</button></div>
-            <p className="text-xs leading-5 text-[#776e68]">Pode ser qualquer código (letras, números, hífen). Ele aparece no painel como “Cortesia {"<voucher>"}”. Um cupom cadastrado com desconto parcial não serve aqui, porque a cortesia libera sem custo.</p>
+            <p className="text-xs leading-5 text-[#776e68]">Pode ser qualquer código (letras, números, hífen). Ele aparece no painel como uma etiqueta com o nome do voucher. Um cupom cadastrado com desconto parcial não serve aqui, porque a cortesia libera sem custo.</p>
             <DialogFooter><button type="button" onClick={() => setCourtesyFor(null)} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold">Cancelar</button><button type="submit" disabled={grant.isPending || courtesyInput.trim().length < 2} className="rounded-full bg-[#a65e3f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#86472f] disabled:opacity-50">{grant.isPending ? "Salvando…" : courtesyFor.assessment?.status === "approved" ? "Registrar cortesia" : "Liberar sem custo"}</button></DialogFooter>
           </form>
         </>}
+      </DialogContent>
+    </Dialog>
+
+    <Dialog open={deleteFor !== null} onOpenChange={open => { if (!open) setDeleteFor(null); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Excluir {deleteFor?.name || deleteFor?.email}?</DialogTitle><DialogDescription className="leading-6">Apaga a conta, os dados do negócio, os diagnósticos, as respostas e os planejamentos deste lead. Não dá para desfazer. Use para testes ou cadastros indevidos. Leads com pagamento real não podem ser excluídos.</DialogDescription></DialogHeader>
+        <label className="block text-sm"><span className="font-semibold">Digite EXCLUIR para confirmar</span><input value={deleteTyped} onChange={event => setDeleteTyped(event.target.value.toUpperCase())} className="mt-2 h-11 w-full rounded-xl border border-[#2a2622]/15 px-4 outline-none focus:border-red-700" /></label>
+        <DialogFooter><button type="button" onClick={() => setDeleteFor(null)} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold">Cancelar</button><button type="button" disabled={deleteTyped !== "EXCLUIR" || removeLead.isPending} onClick={() => deleteFor && removeLead.mutate({ userId: deleteFor.userId, confirm: "EXCLUIR" })} className="rounded-full bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50">{removeLead.isPending ? "Excluindo…" : "Excluir"}</button></DialogFooter>
       </DialogContent>
     </Dialog>
 
