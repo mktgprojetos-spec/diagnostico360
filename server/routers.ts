@@ -28,7 +28,7 @@ const companyInput = z.object({
   responsibleName: z.string().min(2).max(180),
   email: z.union([z.string().email().max(320), z.literal("")]).optional().transform(value => value || null),
   phone: z.string().min(8).max(32),
-  socialUrl: z.string().max(320).optional().or(z.literal("")).transform(value => normalizeInstagram(value)),
+  socialUrl: z.string().trim().min(2, "Informe o Instagram do seu negócio.").max(320).transform(value => normalizeInstagram(value)),
   sector: z.string().min(2).max(160),
   size: z.string().min(1).max(80),
 });
