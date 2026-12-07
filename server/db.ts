@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { assessmentAnswers, assessmentReviews, assessments, companies, InsertUser, strategicPlans, stripeEvents, users } from "../drizzle/schema";
+import { assessmentAnswers, assessmentReviews, assessments, companies, InsertUser, planAiRuns, planSources, strategicPlans, stripeEvents, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -331,4 +331,30 @@ export async function recordCourtesyOnReleased(assessmentId: number, paymentId: 
   const paidAt = current.submittedAt ?? current.createdAt;
   await db.update(assessments).set({ paymentStatus: "paid", stripePaymentIntentId: paymentId, paidAt, updatedAt: sql`${assessments.updatedAt}` }).where(eq(assessments.id, assessmentId));
   return true;
+}
+
+/**
+ * Exclui um lead de teste por completo: planejamentos, diagnósticos, respostas, empresa e a conta.
+ * Recusa contas de administradora e quem tem pagamento real pelo Mercado Pago (cortesias por cupom podem ser excluídas).
+ */
+export async function deleteLeadCompletely(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  if (!user) return { deleted: false as const, reason: "Lead não encontrado." };
+  if (user.role === "admin") return { deleted: false as const, reason: "Contas de administradora não podem ser excluídas por aqui." };
+  const own = await db.select().from(assessments).where(eq(assessments.userId, userId));
+  if (own.some(item => item.paymentStatus === "paid" && !(item.stripePaymentIntentId ?? "").startsWith("cupom:"))) return { deleted: false as const, reason: "Este lead tem um pagamento real e não pode ser excluído." };
+  for (const assessment of own) {
+    const plans = await db.select({ id: strategicPlans.id }).from(strategicPlans).where(eq(strategicPlans.assessmentId, assessment.id));
+    for (const plan of plans) {
+      await db.delete(planSources).where(eq(planSources.planId, plan.id));
+      await db.delete(planAiRuns).where(eq(planAiRuns.planId, plan.id));
+      await db.delete(strategicPlans).where(eq(strategicPlans.id, plan.id));
+    }
+    await deleteAssessment(assessment.id);
+  }
+  await db.delete(companies).where(eq(companies.userId, userId));
+  await db.delete(users).where(eq(users.id, userId));
+  return { deleted: true as const, email: user.email };
 }
