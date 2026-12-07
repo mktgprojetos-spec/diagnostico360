@@ -27,7 +27,7 @@ export function TierCards({ selected, onSelect, objectivesCount, disabled, quote
             {prices[period].priceInCents < prices[period].regularInCents && <p className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#776e68]"><span className="line-through">{formatBRL(prices[period].regularInCents / 100)}</span>{prices[period].percentOff > 0 && <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white">{prices[period].percentOff}% OFF</span>}<span className="text-xs font-semibold text-emerald-800">economize {formatBRL(prices[period].savingsInCents / 100)}</span></p>}
             <p className={`${prices[period].priceInCents < prices[period].regularInCents ? "mt-0.5" : "mt-3"} font-serif text-3xl tracking-[-0.02em]`}>{formatBRL(prices[period].priceInCents / 100)}</p>
             <p className="mt-1 text-xs font-semibold text-[#4a433e]">equivale a {formatBRL(prices[period].monthlyInCents / 100)}/mês</p>
-            <p className="mt-1 text-xs text-[#776e68]">em até 3x sem juros no cartão ou Pix</p>
+            <p className="mt-1 text-xs text-[#776e68]">no Pix ou em até 3x sem juros no cartão</p>
             {prices[period].label && <p className="mt-2 rounded-lg bg-[#f8eee8] px-2.5 py-1.5 text-xs font-semibold text-[#86472f]">{prices[period].label}</p>}
             <p className="mt-3 text-sm leading-6">{tier.headline}</p>
             <div className="mt-3"><DeliverableList items={tier.deliverables} /></div>

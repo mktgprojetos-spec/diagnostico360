@@ -20,10 +20,14 @@ export default function StartPage() {
   const list = trpc.assessment.list.useQuery(undefined, { enabled: Boolean(user) });
   const [size, setSize] = useState<string>(COMPANY_SIZES[0]);
   const [sector, setSector] = useState<string>("");
+  const [personName, setPersonName] = useState("");
+  const [businessName, setBusinessName] = useState("");
 
   useEffect(() => {
     if (company.data?.size && (COMPANY_SIZES as readonly string[]).includes(company.data.size)) setSize(company.data.size);
     if (company.data?.sector && (SECTORS as readonly string[]).includes(company.data.sector)) setSector(company.data.sector);
+    if (company.data?.responsibleName) setPersonName(company.data.responsibleName);
+    if (company.data?.name) setBusinessName(company.data.name);
   }, [company.data]);
 
   const create = trpc.assessment.create.useMutation({ onSuccess: assessment => setLocation(`/diagnostico?id=${assessment.id}`), onError: error => toast.error(error.message) });
@@ -44,7 +48,13 @@ export default function StartPage() {
       <h1 className="mt-3 font-serif text-4xl tracking-[-0.03em] sm:text-5xl">Como você trabalha hoje?</h1>
       <p className="mt-3 text-lg leading-8 text-[#776e68]">Assim as perguntas e as recomendações falam a língua da sua realidade.</p>
 
-      <form className="mt-8 space-y-8" onSubmit={event => { event.preventDefault(); if (!sector) { toast.error("Escolha o setor do seu negócio."); return; } quickStart.mutate({ size: size as (typeof COMPANY_SIZES)[number], sector: sector as (typeof SECTORS)[number] }); }}>
+      <form className="mt-8 space-y-8" onSubmit={event => { event.preventDefault(); if (personName.trim().length < 2) { toast.error("Conte como você se chama."); return; } if (!sector) { toast.error("Escolha o setor do seu negócio."); return; } quickStart.mutate({ size: size as (typeof COMPANY_SIZES)[number], sector: sector as (typeof SECTORS)[number], responsibleName: personName.trim(), businessName: businessName.trim() || undefined }); }}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block"><span className="text-sm font-semibold">Como você se chama?</span>
+            <input value={personName} onChange={event => setPersonName(event.target.value)} autoComplete="name" required maxLength={180} placeholder="Seu nome" className="mt-2 h-12 w-full rounded-xl border border-[#2a2622]/15 bg-white px-4 text-base outline-none focus:border-[#a65e3f]" /></label>
+          <label className="block"><span className="text-sm font-semibold">Nome do seu negócio</span>
+            <input value={businessName} onChange={event => setBusinessName(event.target.value)} autoComplete="organization" maxLength={180} placeholder="Ou o nome com que você atende" className="mt-2 h-12 w-full rounded-xl border border-[#2a2622]/15 bg-white px-4 text-base outline-none focus:border-[#a65e3f]" /></label>
+        </div>
         <div className="grid gap-3" role="radiogroup" aria-label="Como você trabalha hoje?">
           {COMPANY_SIZES.map(option => <button type="button" role="radio" aria-checked={size === option} key={option} onClick={() => setSize(option)} className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${size === option ? "border-[#a65e3f] bg-[#f1e8e1]" : "border-[#2a2622]/10 bg-white hover:border-[#a65e3f]/50"}`}>
             <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${size === option ? "border-[#a65e3f] bg-[#a65e3f] text-white" : "border-[#2a2622]/25"}`}>{size === option && <Check className="h-3 w-3" />}</span>

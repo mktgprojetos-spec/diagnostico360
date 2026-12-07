@@ -5,6 +5,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
+import { sendResumeLink } from "./emailAccess";
 import { getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
@@ -87,10 +88,12 @@ export const appRouter = router({
   company: router({
     current: protectedProcedure.query(({ ctx }) => getCompanyForUser(ctx.user.id)),
     /** Cadastro mínimo para começar: como trabalha e setor. O restante é pedido depois. */
-    quickStart: protectedProcedure.input(z.object({ size: z.enum(COMPANY_SIZES), sector: z.enum(SECTORS) })).mutation(async ({ ctx, input }) => {
+    quickStart: protectedProcedure.input(z.object({ size: z.enum(COMPANY_SIZES), sector: z.enum(SECTORS), responsibleName: z.string().trim().max(180).optional(), businessName: z.string().trim().max(180).optional() })).mutation(async ({ ctx, input }) => {
       const existing = await getCompanyForUser(ctx.user.id);
-      if (existing) return saveCompany(ctx.user.id, { name: existing.name, responsibleName: existing.responsibleName, email: existing.email, phone: existing.phone, socialUrl: existing.socialUrl, size: input.size, sector: input.sector });
-      return saveCompany(ctx.user.id, { name: "", responsibleName: ctx.user.name ?? null, email: ctx.user.email ?? null, phone: "", socialUrl: null, size: input.size, sector: input.sector });
+      const responsibleName = input.responsibleName || existing?.responsibleName || ctx.user.name || null;
+      const name = input.businessName || existing?.name || "";
+      if (existing) return saveCompany(ctx.user.id, { name, responsibleName, email: existing.email, phone: existing.phone, socialUrl: existing.socialUrl, size: input.size, sector: input.sector });
+      return saveCompany(ctx.user.id, { name, responsibleName, email: ctx.user.email ?? null, phone: "", socialUrl: null, size: input.size, sector: input.sector });
     }),
     /** WhatsApp opcional (aviso do relatório) e consentimento de comunicação. */
     contact: protectedProcedure.input(z.object({ responsibleName: z.string().trim().max(180).optional(), phone: z.string().trim().max(32).optional(), marketingConsent: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
@@ -134,7 +137,14 @@ export const appRouter = router({
       const company = await getCompanyById(assessment.companyId);
       return { assessment, answers, workMode: workModeFromSize(company?.size) };
     }),
-    save: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), answers: answersInput, currentStep: z.number().int().min(0).max(9), contextMoments: z.array(z.string().min(1).max(120)).max(3), contextChallenge: z.string().min(10).max(2000), contextExpectation: z.string().min(10).max(1000) })).mutation(async ({ ctx, input }) => {
+    /** "Salvar e continuar depois": manda para a própria pessoa um link de volta ao diagnóstico. */
+    sendResumeLink: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      const assessment = await requireAssessmentOwner(ctx.user.id, input.assessmentId);
+      if (assessment.status !== "draft") throw new TRPCError({ code: "BAD_REQUEST", message: "Este diagnóstico já foi concluído." });
+      const company = await getCompanyForUser(ctx.user.id);
+      return sendResumeLink(ctx.req, { id: ctx.user.id, email: ctx.user.email, name: company?.responsibleName || ctx.user.name }, assessment.id);
+    }),
+    save: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), answers: answersInput, currentStep: z.number().int().min(0).max(9), contextMoments: z.array(z.string().min(1).max(120)).max(3), contextChallenge: z.string().max(2000), contextExpectation: z.string().max(1000) })).mutation(async ({ ctx, input }) => {
       const assessment = await requireAssessmentOwner(ctx.user.id, input.assessmentId);
       if (assessment.status !== "draft") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Este diagnóstico já foi finalizado. Para corrigir uma informação, envie uma solicitação administrativa." });
       const result = await saveAnswers(input.assessmentId, input.answers, input.currentStep, "draft", input, assessment.version);
@@ -222,6 +232,7 @@ export const appRouter = router({
         overallScore: result.overallScore,
         overallLabel: labelForScore(result.overallScore),
         confidenceLabel: result.confidenceLabel,
+        notInformed: result.dimensions.reduce((sum, dimension) => sum + (dimension.total - dimension.answered), 0),
         dimensions: result.dimensions.map(dimension => ({ id: dimension.id, title: dimension.title, score: dimension.score, label: dimension.label })),
         topPriority: topDimension && content ? { title: topDimension.title, score: topDimension.score, label: topDimension.label, reading: content.reading, firstStep: content.firstStep, weakPoints } : null,
         lockedPriorities: Math.max(0, result.priorities.length - 1),
