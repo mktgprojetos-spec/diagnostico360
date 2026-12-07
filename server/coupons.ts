@@ -36,3 +36,15 @@ export function findCoupon(rawCode: string) {
 
 /** Identificador gravado no lugar do ID de pagamento quando o diagnóstico é liberado por cupom. */
 export const couponPaymentId = (coupon: Coupon) => `cupom:${coupon.code}`;
+
+/**
+ * Código de cortesia escolhido pela administradora. Aceita qualquer código (ex.: PARCERIA2026);
+ * se for um cupom cadastrado, ele precisa ser de 100%, porque a cortesia libera sem custo.
+ */
+export function courtesyCode(rawCode: string): { ok: true; code: string } | { ok: false; message: string } {
+  const code = normalizeCouponCode(rawCode).replace(/\s+/g, "");
+  if (!/^[A-Z0-9_-]{2,30}$/.test(code)) return { ok: false, message: "Use de 2 a 30 caracteres: letras, números, hífen ou sublinhado." };
+  const registered = findCoupon(code);
+  if (registered && registered.percentOff < 100) return { ok: false, message: `O cupom ${code} dá ${registered.percentOff}% de desconto. Para liberar sem custo, use um cupom de 100% ou um código de cortesia novo.` };
+  return { ok: true, code };
+}

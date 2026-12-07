@@ -28,7 +28,7 @@ const STAGE_TONE: Record<LeadStage, string> = {
 
 const BOOKING_FALLBACK = "https://calendar.app.google/wssMYSfNUkYopJpRA";
 
-type Confirm = { kind: "courtesy" | "approve"; lead: Lead } | null;
+type Confirm = { kind: "approve"; lead: Lead } | null;
 
 export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: number) => void }) {
   const [, setLocation] = useLocation();
@@ -39,6 +39,9 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
   const [showTests, setShowTests] = useState(false);
   const [search, setSearch] = useState("");
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [courtesyFor, setCourtesyFor] = useState<Lead | null>(null);
+  const [courtesyInput, setCourtesyInput] = useState("");
+  const openCourtesy = (lead: Lead) => { setCourtesyFor(lead); setCourtesyInput(""); };
   const [noteFor, setNoteFor] = useState<Lead | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
   const [noteContacted, setNoteContacted] = useState(false);
@@ -48,8 +51,9 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
   const grant = trpc.admin.grantCoupon.useMutation({
     onSuccess: (result, input) => {
       refresh();
+      setCourtesyFor(null);
       const lead = (leads.data ?? []).find(item => item.assessment?.id === input.assessmentId);
-      toast.success(result.alreadyPaid ? "Este diagnóstico já estava registrado como pago." : result.draft ? "Cortesia liberada. Quando ela terminar de responder, o relatório entra em “Para analisar”." : "Cortesia liberada. O relatório entrou em “Para analisar”.", lead && (lead.phone || lead.email) ? { action: { label: "Avisar a cliente", onClick: () => contact(lead, "courtesy") } } : undefined);
+      toast.success(result.alreadyPaid ? "Este diagnóstico já estava registrado como pago." : result.draft ? "Cortesia registrada. Quando ela terminar de responder, o relatório entra em “Para analisar”." : "Cortesia liberada. O relatório entrou em “Para analisar”.", lead && (lead.phone || lead.email) ? { action: { label: "Avisar a cliente", onClick: () => contact(lead, "courtesy") } } : undefined);
     },
     onError: error => toast.error(error.message),
   });
@@ -101,8 +105,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
   const runConfirm = () => {
     if (!confirm?.lead.assessment) return;
     const id = confirm.lead.assessment.id;
-    if (confirm.kind === "courtesy") grant.mutate({ assessmentId: id, code: "CMEC100" });
-    else approve.mutate({ assessmentId: id, status: "approved", note: "Aprovado no painel." });
+    approve.mutate({ assessmentId: id, status: "approved", note: "Aprovado no painel." });
     setConfirm(null);
   };
 
@@ -151,7 +154,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
               <ActionButton primary icon={FileText} onClick={() => window.open(`/relatorio/${a.id}?revisao=1`, "_blank", "noopener")}>Analisar relatório</ActionButton>
               <ActionButton icon={CheckCircle2} disabled={busy} onClick={() => setConfirm({ kind: "approve", lead })}>Aprovar e liberar</ActionButton>
             </>}
-            {lead.stage === "initial_result" && a && <ActionButton primary icon={Gift} disabled={busy} onClick={() => setConfirm({ kind: "courtesy", lead })}>Liberar sem custo</ActionButton>}
+            {lead.stage === "initial_result" && a && <ActionButton primary icon={Gift} disabled={busy} onClick={() => openCourtesy(lead)}>Liberar sem custo</ActionButton>}
             {lead.stage === "session_booked" && lead.plan && <ActionButton primary icon={Sparkles} onClick={() => setLocation(`/admin/planejamento/${lead.plan!.id}`)}>Abrir planejamento</ActionButton>}
             {kind && (lead.phone || lead.email) && <ActionButton primary={lead.stage !== "initial_result"} icon={lead.phone ? MessageCircle : Mail} onClick={() => contact(lead, kind)}>{followUpLabel(lead.stage)}</ActionButton>}
 
@@ -166,7 +169,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
                   <DropdownMenuItem onSelect={() => onShowAnswers(a.id)}><ListChecks className="mr-2 h-4 w-4" />Ver respostas</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => window.open(`/relatorio/${a.id}?revisao=1`, "_blank", "noopener")}><ExternalLink className="mr-2 h-4 w-4" />Abrir relatório</DropdownMenuItem>
                 </>}
-                {a && a.paymentStatus !== "paid" && lead.stage !== "initial_result" && <DropdownMenuItem onSelect={() => setConfirm({ kind: "courtesy", lead })}><Gift className="mr-2 h-4 w-4" />{a.status === "approved" ? "Registrar cortesia CMEC100" : "Liberar sem custo (cortesia)"}</DropdownMenuItem>}
+                {a && a.paymentStatus !== "paid" && lead.stage !== "initial_result" && <DropdownMenuItem onSelect={() => openCourtesy(lead)}><Gift className="mr-2 h-4 w-4" />{a.status === "approved" ? "Registrar cortesia (voucher)" : "Liberar sem custo (voucher)"}</DropdownMenuItem>}
                 {a && a.status === "approved" && <DropdownMenuItem disabled={openPlan.isPending} onSelect={() => lead.plan ? setLocation(`/admin/planejamento/${lead.plan.id}`) : openPlan.mutate({ assessmentId: a.id })}><Sparkles className="mr-2 h-4 w-4" />{lead.plan ? "Abrir planejamento" : "Iniciar planejamento"}</DropdownMenuItem>}
                 {a && <>
                   <DropdownMenuSeparator />
@@ -182,14 +185,34 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
     <AlertDialog open={confirm !== null} onOpenChange={open => { if (!open) setConfirm(null); }}>
       <AlertDialogContent>
         {confirm && <AlertDialogHeader>
-          <AlertDialogTitle>{confirm.kind === "courtesy" ? `Liberar sem custo para ${confirm.lead.name || confirm.lead.email}?` : `Aprovar e liberar o relatório de ${confirm.lead.name || confirm.lead.email}?`}</AlertDialogTitle>
-          <AlertDialogDescription className="leading-6">{confirm.kind === "courtesy"
-            ? (confirm.lead.assessment?.status === "approved" ? "O relatório já está liberado. Isso só registra que foi uma cortesia CMEC100 (sem custo): nada muda para a cliente e nenhum e-mail é enviado." : confirm.lead.assessment?.status === "draft" ? "O pagamento fica dispensado (cortesia CMEC100). Ela ainda precisa terminar de responder; quando terminar, o relatório entra em “Para analisar”." : `O pagamento fica dispensado (cortesia CMEC100) e o relatório entra em “Para analisar”, com prazo de ${REVIEW_SLA_HOURS}h. Ela só vê o relatório completo depois que você aprovar.`)
-            : "A cliente recebe o e-mail “Relatório Diagnóstico 360º” e passa a ver o relatório completo, com o seu vídeo, se já tiver adicionado."}</AlertDialogDescription>
+          <AlertDialogTitle>{`Aprovar e liberar o relatório de ${confirm.lead.name || confirm.lead.email}?`}</AlertDialogTitle>
+          <AlertDialogDescription className="leading-6">A cliente recebe o e-mail “Relatório Diagnóstico 360º” e passa a ver o relatório completo, com o seu vídeo, se já tiver adicionado.</AlertDialogDescription>
         </AlertDialogHeader>}
-        <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={runConfirm} className="bg-[#a65e3f] hover:bg-[#86472f]">{confirm?.kind === "courtesy" ? (confirm.lead.assessment?.status === "approved" ? "Registrar cortesia" : "Liberar sem custo") : "Aprovar e liberar"}</AlertDialogAction></AlertDialogFooter>
+        <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={runConfirm} className="bg-[#a65e3f] hover:bg-[#86472f]">Aprovar e liberar</AlertDialogAction></AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    <Dialog open={courtesyFor !== null} onOpenChange={open => { if (!open) setCourtesyFor(null); }}>
+      <DialogContent>
+        {courtesyFor && <>
+          <DialogHeader>
+            <DialogTitle>{courtesyFor.assessment?.status === "approved" ? "Registrar cortesia" : "Liberar sem custo"} · {courtesyFor.name || courtesyFor.email}</DialogTitle>
+            <DialogDescription className="leading-6">{courtesyFor.assessment?.status === "approved"
+              ? "O relatório já está liberado. Informe o voucher usado: isso só registra a cortesia, sem mudar nada para a cliente e sem enviar e-mail."
+              : courtesyFor.assessment?.status === "draft"
+                ? "Informe o voucher. O pagamento fica dispensado; quando ela terminar de responder, o relatório entra em “Para analisar”."
+                : `Informe o voucher. O pagamento fica dispensado e o relatório entra em “Para analisar”, com prazo de ${REVIEW_SLA_HOURS}h. Ela só vê o relatório completo depois que você aprovar.`}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={event => { event.preventDefault(); if (courtesyFor.assessment && courtesyInput.trim()) grant.mutate({ assessmentId: courtesyFor.assessment.id, code: courtesyInput.trim() }); }} className="space-y-3">
+            <label className="block"><span className="text-sm font-semibold">Voucher</span>
+              <input autoFocus value={courtesyInput} onChange={event => setCourtesyInput(event.target.value.toUpperCase().replace(/\s+/g, ""))} maxLength={30} placeholder="Ex.: CMEC100, PARCERIA2026" className="mt-2 h-11 w-full rounded-xl border border-[#2a2622]/15 px-4 text-sm uppercase tracking-wide outline-none focus:border-[#a65e3f]" /></label>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#776e68]">Sugestão:<button type="button" onClick={() => setCourtesyInput("CMEC100")} className="rounded-full border border-[#a65e3f]/30 px-2.5 py-1 font-semibold text-[#a65e3f] hover:bg-[#fbf1eb]">CMEC100</button></div>
+            <p className="text-xs leading-5 text-[#776e68]">Pode ser qualquer código (letras, números, hífen). Ele aparece no painel como “Cortesia {"<voucher>"}”. Um cupom cadastrado com desconto parcial não serve aqui, porque a cortesia libera sem custo.</p>
+            <DialogFooter><button type="button" onClick={() => setCourtesyFor(null)} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold">Cancelar</button><button type="submit" disabled={grant.isPending || courtesyInput.trim().length < 2} className="rounded-full bg-[#a65e3f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#86472f] disabled:opacity-50">{grant.isPending ? "Salvando…" : courtesyFor.assessment?.status === "approved" ? "Registrar cortesia" : "Liberar sem custo"}</button></DialogFooter>
+          </form>
+        </>}
+      </DialogContent>
+    </Dialog>
 
     <Dialog open={noteFor !== null} onOpenChange={open => { if (!open) setNoteFor(null); }}>
       <DialogContent>
