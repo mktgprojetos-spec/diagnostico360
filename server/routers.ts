@@ -6,6 +6,7 @@ import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
 import { sendResumeLink } from "./emailAccess";
+import { normalizeInstagram } from "@shared/instagram";
 import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
@@ -27,7 +28,7 @@ const companyInput = z.object({
   responsibleName: z.string().min(2).max(180),
   email: z.union([z.string().email().max(320), z.literal("")]).optional().transform(value => value || null),
   phone: z.string().min(8).max(32),
-  socialUrl: z.string().max(320).optional().or(z.literal("")),
+  socialUrl: z.string().max(320).optional().or(z.literal("")).transform(value => normalizeInstagram(value)),
   sector: z.string().min(2).max(160),
   size: z.string().min(1).max(80),
 });
