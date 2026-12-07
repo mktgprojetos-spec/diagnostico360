@@ -162,6 +162,16 @@ export function sendPlanPaidOwnerEmail(input: { planId: number; companyName?: st
 }
 
 /** Link de acesso para quem já tem cadastro e voltou pelo e-mail. */
+export function sendResumeLinkEmail(input: { to: string; link: string; days: number; name?: string | null }) {
+  const first = firstNameOf(input.name);
+  const html = layout("Continue de onde parou", `
+<p>Olá${first ? `, ${escape(first)}` : ""}!</p>
+<p>Suas respostas do Diagnóstico Estratégico 360º estão salvas. Quando quiser continuar, é só clicar no botão abaixo: você volta direto para a etapa em que parou. O link vale por ${input.days} dias.</p>
+<p style="font-size:13px;color:#776e68">Depois desse prazo, entre pelo site com este mesmo e-mail que enviamos um novo link.</p>`, { label: "Continuar meu diagnóstico", url: input.link });
+  const text = `Olá${first ? `, ${first}` : ""}!\n\nSuas respostas do Diagnóstico Estratégico 360º estão salvas. Para continuar de onde parou, abra este link (vale por ${input.days} dias):\n${input.link}`;
+  return sendEmail(input.to, "Continue seu Diagnóstico Estratégico 360º", html, text);
+}
+
 export function sendLoginLinkEmail(input: { to: string; link: string; minutes: number }) {
   const html = layout("Seu link de acesso", `
 <p>Olá!</p>

@@ -22,3 +22,13 @@ describe("jornada do lead", () => {
     expect(reachedMilestones("report_viewed", { paid: true, emailSent: true })).toMatchObject({ paid: true, sent: true, viewed: true, session: false });
   });
 });
+
+import { confidenceExplanation } from "@shared/confidence";
+describe("explicação da confiança", () => {
+  it("explica o nível e quantas ficaram como Não informado", () => {
+    expect(confidenceExplanation("Moderada", 1)).toContain("1 pergunta como “Não informado”");
+    expect(confidenceExplanation("Moderada", 1)).toContain("sobe para alta");
+    expect(confidenceExplanation("Alta", 0)).not.toContain("Não informado");
+    expect(confidenceExplanation("Baixa", 6)).toContain("6 perguntas");
+  });
+});
