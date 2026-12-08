@@ -616,7 +616,8 @@ export function gutScore(problem: Pick<Problem, "g" | "u" | "t">) {
 }
 
 export function rankProblems(problems: Problem[]) {
-  return [...problems].map(problem => ({ ...problem, score: gutScore(problem) })).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+  // Empate mantém a ordem de cadastro, que segue as prioridades do diagnóstico (sort é estável).
+  return [...problems].map(problem => ({ ...problem, score: gutScore(problem) })).sort((a, b) => b.score - a.score);
 }
 
 export type BcgQuadrant = "estrela" | "vaca" | "interrogacao" | "abacaxi";
@@ -794,13 +795,21 @@ export function opportunityQuadrant(item: Pick<Opportunity, "impact" | "effort">
 export type OpportunitySuggestion = { title: string; description: string; impact: number; effort: number; origin: Origin };
 
 /** Coleta, de todas as matrizes, candidatos ao mapa de oportunidades que ainda não estão nele. */
+/** Corta um texto no limite, na última palavra inteira, com reticências. */
+export function clipText(text: string, max: number) {
+  const clean = text.trim();
+  if (clean.length <= max) return clean;
+  const space = clean.lastIndexOf(" ", max - 1);
+  return `${clean.slice(0, space > max * 0.6 ? space : max - 1).trimEnd()}…`;
+}
+
 export function collectOpportunitySuggestions(plan: PlanData, period?: PlanPeriod | null): OpportunitySuggestion[] {
   const allowed = (tool: PlanTool) => period === undefined || tierAllows(period, tool);
   const used = new Set([...plan.opportunities, ...plan.initiatives].map(item => `${item.origin.kind}:${item.origin.refId ?? ""}`));
   const suggestions: OpportunitySuggestion[] = [];
   const push = (s: OpportunitySuggestion) => { if (!used.has(`${s.origin.kind}:${s.origin.refId ?? ""}`)) suggestions.push(s); };
 
-  if (allowed("swot")) for (const item of plan.swot.filter(i => i.quadrant === "O")) push({ title: item.text.slice(0, 120), description: "Oportunidade externa registrada na SWOT.", impact: item.weight + 2, effort: 3, origin: { kind: "swot", refId: item.id, label: "Oportunidade" } });
+  if (allowed("swot")) for (const item of plan.swot.filter(i => i.quadrant === "O")) push({ title: clipText(item.text, 160), description: "Oportunidade externa registrada na SWOT.", impact: item.weight + 2, effort: 3, origin: { kind: "swot", refId: item.id, label: "Oportunidade" } });
   for (const item of plan.offerings) {
     const quadrant = bcgQuadrant(item, plan.bcgGrowthThreshold);
     if (allowed("bcg") && (quadrant === "estrela" || quadrant === "interrogacao")) push({ title: `${quadrant === "estrela" ? "Acelerar" : "Testar ganho de participação de"} ${item.name}`, description: `${BCG_LABELS[quadrant].label} na BCG: ${BCG_LABELS[quadrant].action}`, impact: quadrant === "estrela" ? 5 : 4, effort: quadrant === "estrela" ? 3 : 4, origin: { kind: "bcg", refId: item.id, label: BCG_LABELS[quadrant].label } });
@@ -819,10 +828,23 @@ export function collectOpportunitySuggestions(plan: PlanData, period?: PlanPerio
     const problem = plan.problems.find(p => p.id === diagram.problemId);
     for (const cause of diagram.causes.filter(c => c.isRoot)) push({ title: `Resolver causa: ${cause.text.slice(0, 100)}`, description: `Causa-raiz de “${problem?.title ?? "problema"}”.`, impact: problem ? Math.min(5, Math.max(3, problem.g)) : 4, effort: 3, origin: { kind: "ishikawa", refId: cause.id, label: `Causa-raiz de: ${(problem?.title ?? "").slice(0, 60)}` } });
   }
-  // Recomendações das dimensões prioritárias que a validação mostrou ainda não feitas.
+  // Recomendações das dimensões prioritárias que a validação mostrou ainda não feitas:
+  // uma sugestão por dimensão (o passo a dar primeiro), com as demais pendências na descrição,
+  // para não inundar o mapa. Ao promover uma, a próxima pendência da dimensão vira a sugestão.
+  const pendingByDimension = new Map<string, Array<[string, ReviewEntry]>>();
   for (const [key, entry] of Object.entries(plan.diagnosticReview.entries)) {
     if (!entry.priority || entry.checked || (entry.kind !== "passo" && entry.kind !== "acao")) continue;
-    push({ title: entry.text.slice(0, 120), description: `Recomendação do Diagnóstico 360º (${entry.dimensionTitle}) ainda não efetivada.${entry.note.trim() ? ` Obs.: ${entry.note.trim().slice(0, 300)}` : ""}`, impact: entry.kind === "passo" ? 4 : 3, effort: 2, origin: { kind: "diagnostico", refId: key.slice(0, 60), label: `Não efetivado: ${entry.dimensionTitle}`.slice(0, 200) } });
+    if (used.has(`diagnostico:${key.slice(0, 60)}`)) continue;
+    const list = pendingByDimension.get(entry.dimensionId) ?? [];
+    list.push([key, entry]);
+    pendingByDimension.set(entry.dimensionId, list);
+  }
+  for (const list of pendingByDimension.values()) {
+    list.sort((a, b) => (a[1].kind === "passo" ? 0 : 1) - (b[1].kind === "passo" ? 0 : 1));
+    const [[key, lead], ...others] = list;
+    const title = lead.text.replace(/^Próximo passo da prioridade:\s*/, "");
+    const rest = others.length ? ` Também pendente: ${others.slice(0, 4).map(([, e]) => clipText(e.text.replace(/^Próximo passo da prioridade:\s*/, ""), 90)).join("; ")}${others.length > 4 ? ` e mais ${others.length - 4}` : ""}.` : "";
+    push({ title: clipText(title, 160), description: clipText(`Recomendação do Diagnóstico 360º (${lead.dimensionTitle}) ainda não efetivada.${lead.note.trim() ? ` Obs.: ${lead.note.trim()}` : ""}${rest}`, 1000), impact: lead.kind === "passo" ? 4 : 3, effort: 2, origin: { kind: "diagnostico", refId: key.slice(0, 60), label: `Não efetivado: ${lead.dimensionTitle}`.slice(0, 200) } });
   }
   return suggestions;
 }
@@ -879,6 +901,11 @@ export function reviewForPrompt(plan: PlanData, limit = 40) {
  * causa-raiz do Ishikawa, herda a urgência (U) do problema na GUT; nos demais casos, 3.
  */
 export function inheritedUrgency(plan: PlanData, opportunity: Pick<Opportunity, "origin">) {
+  if (opportunity.origin.kind === "diagnostico") {
+    // Recomendação não efetivada (refId "dimensão:item"): herda a urgência do problema da GUT daquela dimensão.
+    const dimensionId = (opportunity.origin.refId ?? "").split(":")[0];
+    return plan.problems.find(p => p.origin.kind === "diagnostico" && p.origin.refId === dimensionId)?.u ?? 3;
+  }
   if (opportunity.origin.kind !== "ishikawa") return 3;
   const diagram = plan.ishikawa.find(d => d.causes.some(c => c.id === opportunity.origin.refId));
   return plan.problems.find(p => p.id === diagram?.problemId)?.u ?? 3;

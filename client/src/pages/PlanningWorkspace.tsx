@@ -49,6 +49,15 @@ export default function PlanningWorkspace() {
     if (query.data && data === null) { setData(query.data.plan.data); revision.current = query.data.plan.revision; }
   }, [query.data, data]);
 
+  // Ao liberar ou trocar o prazo, o servidor define o horizonte do plano (3, 6 ou 12 meses).
+  // A cópia local precisa acompanhar sem recarregar a página: avisos de ação fora do prazo,
+  // cronograma e limites dependem dele.
+  const serverHorizon = query.data?.plan.data.context.horizonMonths;
+  useEffect(() => {
+    if (serverHorizon === undefined) return;
+    setData(prev => (prev && prev.context.horizonMonths !== serverHorizon ? { ...prev, context: { ...prev.context, horizonMonths: serverHorizon } } : prev));
+  }, [serverHorizon, query.data?.plan.period]);
+
   const flush = useCallback(async () => {
     if (inflight.current || !pending.current) return;
     const snapshot = pending.current;

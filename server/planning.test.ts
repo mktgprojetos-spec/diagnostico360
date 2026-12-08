@@ -358,7 +358,7 @@ describe("validação do diagnóstico na sessão de clareza", () => {
     expect(summary.confirmed).toBe(items.filter(i => i.kind === "leitura").length);
     expect(summary.done).toBe(1);
     const fromReview = collectOpportunitySuggestions(plan).filter(s => s.origin.kind === "diagnostico");
-    expect(fromReview.length).toBe(items.filter(i => i.dimensionId === "strategy" && (i.kind === "passo" || i.kind === "acao")).length);
+    expect(fromReview.length).toBe(1);
     expect(fromReview.some(s => s.description.includes("Começou, mas parou"))).toBe(true);
     expect(reviewForPrompt(plan)).toContain("Ainda não efetivadas");
   });
@@ -369,5 +369,39 @@ describe("validação do diagnóstico na sessão de clareza", () => {
     expect(plan.diagnosticReview.entries).toEqual({});
     expect(reviewSummary(plan).started).toBe(false);
     expect(reviewForPrompt(plan)).toBeNull();
+  });
+});
+
+describe("correções do teste de ponta a ponta (08/12)", () => {
+  it("GUT empatada segue a ordem das prioridades do diagnóstico, não a ordem alfabética", async () => {
+    const { rankProblems } = await import("@shared/planning");
+    const base = { u: 3, t: 3, causesNote: "", validated: false, origin: { kind: "diagnostico" as const } };
+    const ranked = rankProblems([{ id: "1", title: "Indicadores e decisões", g: 5, ...base }, { id: "2", title: "Clareza estratégica", g: 5, ...base }] as never);
+    expect(ranked[0].title).toBe("Indicadores e decisões");
+  });
+
+  it("recomendações não efetivadas viram uma sugestão por dimensão, com as demais na descrição", async () => {
+    const { collectOpportunitySuggestions, parsePlanData, inheritedUrgency } = await import("@shared/planning");
+    const entry = (kind: string, text: string, dimensionId = "metrics", checked = false) => ({ checked, note: "", text, kind, dimensionId, dimensionTitle: dimensionId === "metrics" ? "Indicadores" : "Vendas", priority: true });
+    const plan = parsePlanData({
+      problems: [{ id: "p1", title: "Indicadores", g: 5, u: 5, t: 3, origin: { kind: "diagnostico", refId: "metrics" } }],
+      diagnosticReview: { entries: {
+        "metrics:passo": entry("passo", "Escolha de três a cinco indicadores ligados aos objetivos (por exemplo: faturamento, número de clientes, ticket médio) e acompanhe toda semana numa planilha simples"),
+        "metrics:acao:a": entry("acao", "Definir 3 indicadores semanais"),
+        "metrics:acao:b": entry("acao", "Registrar vendas numa planilha"),
+        "sales:passo": entry("passo", "Desenhar as etapas da venda", "sales"),
+        "sales:acao:c": entry("acao", "Fazer follow-up", "sales", true),
+      } },
+    });
+    const fromReview = collectOpportunitySuggestions(plan).filter(s => s.origin.kind === "diagnostico" && s.origin.refId?.includes(":"));
+    expect(fromReview).toHaveLength(2);
+    const metrics = fromReview.find(s => s.origin.refId === "metrics:passo")!;
+    expect(metrics.title.length).toBeLessThanOrEqual(160);
+    expect(metrics.title.endsWith("…")).toBe(true);
+    expect(metrics.description).toContain("Também pendente: Definir 3 indicadores semanais; Registrar vendas numa planilha");
+    expect(inheritedUrgency(plan, metrics)).toBe(5);
+    // Promovida a primeira, a próxima pendência da dimensão aparece.
+    const after = parsePlanData({ ...plan, opportunities: [{ id: "o1", title: metrics.title, impact: 4, effort: 2, origin: metrics.origin }] });
+    expect(collectOpportunitySuggestions(after).some(s => s.origin.refId === "metrics:acao:a")).toBe(true);
   });
 });

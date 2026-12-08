@@ -1,5 +1,5 @@
 import {
-  OBJECTIVE_PERSPECTIVES, OPPORTUNITY_QUADRANTS, PLAN_TIERS, SERVICE_MENU, planEndDate, tierAllows, actionSpan, approveInitiative, collectOpportunitySuggestions, formatBRL, initiativePriority,
+  ORIGIN_LABELS, OBJECTIVE_PERSPECTIVES, OPPORTUNITY_QUADRANTS, PLAN_TIERS, SERVICE_MENU, planEndDate, tierAllows, actionSpan, approveInitiative, collectOpportunitySuggestions, formatBRL, initiativePriority,
   inheritedUrgency, newId, opportunityQuadrant, rankInitiatives, riskLevel, roadmapMonths, unapproveInitiative,
   type Action, type DiagnosticInput, type Initiative, type Opportunity, type OpportunityQuadrant, type PlanData,
 } from "@shared/planning";
@@ -87,7 +87,7 @@ export function ObjectivesTab({ data, update, readOnly, diagnostic, period }: Ta
 /* Mapa de oportunidades --------------------------------------------- */
 
 function initiativeFromOpportunity(plan: PlanData, opportunity: Opportunity): Initiative {
-  return { id: newId(), title: opportunity.title, description: opportunity.description, objectiveId: "", impact: opportunity.impact, urgency: inheritedUrgency(plan, opportunity), effort: opportunity.effort, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "oportunidade", refId: opportunity.id, label: opportunity.origin.label ?? undefined } };
+  return { id: newId(), title: opportunity.title, description: opportunity.description, objectiveId: "", impact: opportunity.impact, urgency: inheritedUrgency(plan, opportunity), effort: opportunity.effort, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "oportunidade", refId: opportunity.id, label: opportunity.origin.kind === "manual" ? undefined : `${ORIGIN_LABELS[opportunity.origin.kind]}${opportunity.origin.label ? ` · ${opportunity.origin.label}` : ""}`.slice(0, 200) } };
 }
 
 export function OpportunitiesTab({ data, update, readOnly, period }: TabProps) {
@@ -97,7 +97,7 @@ export function OpportunitiesTab({ data, update, readOnly, period }: TabProps) {
   return (
     <div className="space-y-5">
       {!readOnly && (
-        <Section eyebrow="Conexões" title="Sugestões vindas das análises" description="Oportunidades da SWOT, estrelas e interrogações da BCG, “investir” da GE, movimentos da Ansoff, segmentos RFM relevantes e causas-raiz do Ishikawa. Revise o impacto e o esforço ao adicionar.">
+        <Section eyebrow="Conexões" title="Sugestões vindas das análises" description="Oportunidades da SWOT, estrelas e interrogações da BCG, “investir” da GE, movimentos da Ansoff, segmentos RFM relevantes, causas-raiz do Ishikawa e as recomendações do diagnóstico que a validação mostrou ainda não feitas. Revise o impacto e o esforço ao adicionar.">
           {!suggestions.length ? <Empty>Nenhuma sugestão nova. Preencha as matrizes para gerar candidatos.</Empty> : (
             <ul className="grid gap-2 md:grid-cols-2">
               {suggestions.map(s => (
