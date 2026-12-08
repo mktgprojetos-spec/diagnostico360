@@ -1,3 +1,4 @@
+import { PRICE_IN_CENTS } from "@shared/product";
 import { confidenceExplanation } from "@shared/confidence";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +25,8 @@ export default function ResultPage({ params }: { params: { id: string } }) {
   const [coupon, setCoupon] = useState<{ code: string; priceInCents: number } | null>(null);
   const applyCoupon = trpc.assessment.applyCoupon.useMutation({
     onSuccess: result => {
-      if (result.paid) { toast.success("Cupom aplicado. Seu diagnóstico foi liberado para a revisão final."); paymentQuery.refetch(); return; }
+      if (result.paid) { toast.success("Pronto! Seu diagnóstico foi liberado sem custo e entrou na revisão especializada."); setCoupon(null); paymentQuery.refetch(); return; }
+      if ("needsConfirm" in result && result.needsConfirm) return;
       toast.success(`Cupom aplicado: ${result.percentOff}% de desconto.`);
     },
     onError: error => toast.error(error.message),
@@ -36,7 +38,7 @@ export default function ResultPage({ params }: { params: { id: string } }) {
   }, [id, paymentId, paymentQuery.data?.paymentStatus]);
   if (paymentQuery.isLoading) return <Loading />;
   if (paymentQuery.isError) return <ErrorState />;
-  if (paymentQuery.data?.paymentStatus !== "paid") return <PaymentGate assessmentId={id} preview={previewQuery.data} onCheckout={() => { checkoutWindow.current = window.open("about:blank", "_blank"); checkout.mutate({ assessmentId: id, couponCode: coupon?.code }); }} pending={checkout.isPending} processing={paymentPending} couponPrice={coupon?.priceInCents ?? null} couponPending={applyCoupon.isPending} onApplyCoupon={code => applyCoupon.mutate({ assessmentId: id, code }, { onSuccess: result => { if (!result.paid) setCoupon({ code, priceInCents: result.priceInCents }); } })} />;
+  if (paymentQuery.data?.paymentStatus !== "paid") return <PaymentGate assessmentId={id} preview={previewQuery.data} onCheckout={() => { checkoutWindow.current = window.open("about:blank", "_blank"); checkout.mutate({ assessmentId: id, couponCode: coupon?.code }); }} pending={checkout.isPending} processing={paymentPending} couponPrice={coupon?.priceInCents ?? null} couponCode={coupon?.code ?? null} couponPending={applyCoupon.isPending} onApplyCoupon={code => applyCoupon.mutate({ assessmentId: id, code }, { onSuccess: result => { if (!result.paid) setCoupon({ code, priceInCents: result.priceInCents }); } })} onConfirmFree={() => coupon && applyCoupon.mutate({ assessmentId: id, code: coupon.code, confirm: true })} onRemoveCoupon={() => setCoupon(null)} />;
   if (paymentQuery.data?.status !== "approved") return <ReviewPending assessmentId={id} paidAt={paymentQuery.data?.paidAt} />;
   if (query.isLoading) return <Loading />;
   if (query.isError || !query.data) return <ErrorState />;
@@ -76,7 +78,9 @@ type Preview = {
   lockedPriorities: number;
 };
 
-function PaymentGate({ assessmentId, preview, onCheckout, pending, processing, onApplyCoupon, couponPending, couponPrice }: { assessmentId: number; preview?: Preview; onCheckout: () => void; pending: boolean; processing?: boolean; onApplyCoupon: (code: string) => void; couponPending: boolean; couponPrice: number | null }) {
+function PaymentGate({ assessmentId, preview, onCheckout, pending, processing, onApplyCoupon, couponPending, couponPrice, couponCode, onConfirmFree, onRemoveCoupon }: { assessmentId: number; preview?: Preview; onCheckout: () => void; pending: boolean; processing?: boolean; onApplyCoupon: (code: string) => void; couponPending: boolean; couponPrice: number | null; couponCode: string | null; onConfirmFree: () => void; onRemoveCoupon: () => void }) {
+  const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const free = couponPrice === 0;
   const [showCoupon, setShowCoupon] = useState(false);
   const [code, setCode] = useState("");
   const priceLabel = couponPrice === null ? "R$ 497" : (couponPrice / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -95,8 +99,17 @@ function PaymentGate({ assessmentId, preview, onCheckout, pending, processing, o
     <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#a65e3f]">Relatório completo + leitura especializada em vídeo</p>
     <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">{couponPrice !== null && <span className="text-lg text-[#776e68] line-through">R$ 497</span>}<span className="font-serif text-4xl text-[#a65e3f]">{priceLabel}</span><span className="text-sm text-[#776e68]">no Pix ou em até 3x sem juros no cartão</span></div>
     {processing && <p className="mt-4 rounded-xl bg-white/70 p-3 text-sm leading-6 text-[#514943]">Seu pagamento está em processamento. Se você escolheu Pix, conclua o pagamento no app do seu banco. Esta página se atualiza sozinha assim que o Mercado Pago confirmar.</p>}
-    <Button onClick={onCheckout} disabled={pending} className="mt-5 h-12 w-full rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f] sm:w-auto sm:px-7">{pending ? "Abrindo pagamento…" : "Quero a leitura especializada do meu diagnóstico"}<ArrowRight className="ml-2 h-4 w-4" /></Button>
-    <p className="mt-3 text-xs leading-5 text-[#776e68]">Pagamento seguro pelo Mercado Pago. Para parcelar, escolha <strong>Cartão de crédito</strong> na tela do Mercado Pago: as opções em até 3x aparecem depois de informar o cartão.</p>
+    {couponPrice !== null && couponCode && <div className="mt-4 rounded-xl border border-[#a65e3f]/25 bg-white p-4 text-sm">
+      <div className="flex justify-between gap-4 text-[#5f5650]"><span>Valor</span><span>{brl(PRICE_IN_CENTS)}</span></div>
+      <div className="mt-1 flex justify-between gap-4 text-[#4a6346]"><span>Cupom {couponCode}</span><span>− {brl(PRICE_IN_CENTS - couponPrice)}</span></div>
+      <div className="mt-2 flex justify-between gap-4 border-t border-[#2a2622]/10 pt-2 text-base font-bold text-[#2a2622]"><span>Total</span><span>{brl(couponPrice)}</span></div>
+      <p className="mt-2 text-xs leading-5 text-[#776e68]">{free ? `Total: R$ 0,00 (desconto de ${brl(PRICE_IN_CENTS)} aplicado). Nada será cobrado e nenhum dado de pagamento é pedido.` : `Total: ${brl(couponPrice)} (desconto de ${brl(PRICE_IN_CENTS - couponPrice)} aplicado).`}</p>
+      <button type="button" onClick={onRemoveCoupon} className="mt-2 text-xs font-semibold text-[#a65e3f] underline underline-offset-2">Remover cupom</button>
+    </div>}
+    {free
+      ? <Button onClick={onConfirmFree} disabled={couponPending} className="mt-5 h-12 w-full rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f] sm:w-auto sm:px-7">{couponPending ? "Liberando…" : "Confirmar e liberar sem custo"}<ArrowRight className="ml-2 h-4 w-4" /></Button>
+      : <Button onClick={onCheckout} disabled={pending} className="mt-5 h-12 w-full rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f] sm:w-auto sm:px-7">{pending ? "Abrindo pagamento…" : "Quero a leitura especializada do meu diagnóstico"}<ArrowRight className="ml-2 h-4 w-4" /></Button>}
+    {!free && <p className="mt-3 text-xs leading-5 text-[#776e68]">Pagamento seguro pelo Mercado Pago. Para parcelar, escolha <strong>Cartão de crédito</strong> na tela do Mercado Pago: as opções em até 3x aparecem depois de informar o cartão.</p>}
     <div className="mt-4 border-t border-[#a65e3f]/15 pt-4">{!showCoupon ? <button type="button" onClick={() => setShowCoupon(true)} className="text-sm font-semibold text-[#a65e3f] underline underline-offset-4">Tenho um cupom de desconto</button> : <form className="flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); if (code.trim()) onApplyCoupon(code.trim()); }}><input value={code} onChange={event => setCode(event.target.value.toUpperCase())} placeholder="Código do cupom" aria-label="Código do cupom" className="h-11 min-w-0 flex-1 rounded-full border border-[#2a2622]/15 bg-white px-4 text-sm uppercase tracking-wide outline-none focus:border-[#a65e3f]" /><Button type="submit" disabled={couponPending || !code.trim()} variant="outline" className="h-11 rounded-full border-[#a65e3f] px-5 text-[#a65e3f]">{couponPending ? "Aplicando…" : "Aplicar cupom"}</Button></form>}</div>
   </div>;
 
