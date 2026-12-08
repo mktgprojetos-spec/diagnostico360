@@ -36,7 +36,8 @@ export function Empty({ children }: { children: ReactNode }) {
 export function OriginBadge({ origin }: { origin: Origin }) {
   return (
     <span title={origin.label ?? ORIGIN_LABELS[origin.kind]} className="inline-flex max-w-full items-center truncate rounded-full bg-[#f1e8e1] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#86472f]">
-      {ORIGIN_LABELS[origin.kind]}{origin.label && origin.kind !== "manual" ? ` · ${origin.label}` : ""}
+      {/* Iniciativa vinda do mapa: mostra a origem real (ex.: "Diagnóstico 360º · Não efetivado: Vendas") */}
+      {origin.kind === "oportunidade" && origin.label?.includes(" · ") ? origin.label : <>{ORIGIN_LABELS[origin.kind]}{origin.label && origin.kind !== "manual" ? ` · ${origin.label}` : ""}</>}
     </span>
   );
 }

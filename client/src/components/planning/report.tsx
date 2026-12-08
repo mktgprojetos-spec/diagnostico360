@@ -58,7 +58,7 @@ export function PlanReport({ data, diagnostic, companyName, sector, period }: { 
       {reviewNotes.length > 0 && <div><p className="font-semibold">Complementos e ajustes à leitura do diagnóstico</p><ul className="mt-1 list-disc space-y-1 pl-5">{reviewNotes.map((e, i) => <li key={i}><span className="text-[#6b625c]">{e.dimensionTitle}:</span> {e.note.trim()}</li>)}</ul></div>}
       {data.diagnosticReview.generalNote.trim() && <p className="whitespace-pre-line rounded-xl bg-[#faf8f5] p-3">{data.diagnosticReview.generalNote.trim()}</p>}
     </div>
-  ), ["sessao"]);
+  ));
 
   add("O que a sessão de clareza revelou", Boolean(data.context.consultantNotes || revealed.length), (
     <div className="space-y-4">

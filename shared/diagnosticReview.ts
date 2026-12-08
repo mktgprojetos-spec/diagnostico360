@@ -13,7 +13,7 @@ import { getDiagnosticDimensions, questionText, type WorkMode } from "./diagnost
 import { getCentralPattern, getPriorityMeta, getProfile } from "./profiles";
 import { DEFAULT_STRATEGIC_QUESTIONS, bandFor, contentFor, type ReportEdits } from "./reportContent";
 
-export const REVIEW_KINDS = ["contexto", "leitura", "especialista", "ponto", "passo", "acao", "sinal", "pergunta", "lacuna"] as const;
+export const REVIEW_KINDS = ["leitura", "contexto", "especialista", "ponto", "passo", "acao", "sinal", "pergunta", "lacuna"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
 
 /** Itens que descrevem a realidade (o cliente confirma) e itens que recomendam (o cliente efetivou ou não). */

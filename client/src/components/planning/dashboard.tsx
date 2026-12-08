@@ -53,7 +53,7 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">O{index + 1}</p>
                 <p className="mt-1 font-serif text-xl leading-tight">{objective.title}</p>
                 <ul className="mt-3 space-y-1">
-                  {objective.kpis.length ? objective.kpis.map(kpi => <li key={kpi.id} className="flex justify-between gap-3 text-sm"><span className="text-[#6b625c]">{kpi.name || "Indicador"}</span><span className="shrink-0 font-mono text-xs">{kpi.baseline || "?"} → <strong>{kpi.target || "?"}</strong>{kpi.unit ? ` ${kpi.unit}` : ""}{kpi.deadline ? ` · ${new Date(`${kpi.deadline}T00:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" })}` : ""}</span></li>) : <li className="text-xs text-amber-800">Sem forma de medir definida</li>}
+                  {objective.kpis.length ? objective.kpis.map(kpi => <li key={kpi.id} className="flex justify-between gap-3 text-sm"><span className="text-[#6b625c]">{kpi.name || "Indicador"}</span><span className="shrink-0 font-mono text-xs">{kpi.baseline || "?"} → <strong>{kpi.target || "?"}</strong>{kpi.unit && !`${kpi.baseline} ${kpi.target}`.includes(kpi.unit) ? ` ${kpi.unit}` : ""}{kpi.deadline ? ` · ${new Date(`${kpi.deadline}T00:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" })}` : ""}</span></li>) : <li className="text-xs text-amber-800">Sem forma de medir definida</li>}
                 </ul>
                 <div className="mt-3 flex flex-wrap gap-2 text-[11px]"><Pill>{objective.initiatives} projeto(s)</Pill><Pill>{objective.actions} ação(ões)</Pill><Pill>{formatBRL(objective.cost)}</Pill></div>
               </div>
