@@ -169,13 +169,15 @@ export const appRouter = router({
       const paid = await confirmAssessmentCheckout(input.paymentId, input.assessmentId);
       return { paid };
     }),
-    applyCoupon: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), code: z.string().min(2).max(40) })).mutation(async ({ ctx, input }) => {
+    applyCoupon: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), code: z.string().min(2).max(40), confirm: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
       const assessment = await requireAssessmentOwner(ctx.user.id, input.assessmentId);
       if (assessment.status === "draft") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Finalize o preenchimento do diagnóstico antes de usar o cupom." });
       const check = checkCoupon(input.code);
       if (!check.ok) throw new TRPCError({ code: "BAD_REQUEST", message: check.message });
       if (assessment.paymentStatus === "paid") return { paid: true as const, percentOff: check.coupon.percentOff, priceInCents: 0 };
       if (check.priceInCents === 0) {
+        // Cupom de 100%: primeiro mostramos o total zerado; só libera quando a cliente confirma.
+        if (!input.confirm) return { paid: false as const, needsConfirm: true as const, percentOff: check.coupon.percentOff, priceInCents: 0 };
         await markAssessmentPaid(assessment.id, couponPaymentId(check.coupon));
         return { paid: true as const, percentOff: check.coupon.percentOff, priceInCents: 0 };
       }
