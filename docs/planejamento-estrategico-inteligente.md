@@ -121,6 +121,16 @@ Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação.
 - **Mapa de oportunidades**: contagem por quadrante (Fazer já, Planejar, Se sobrar tempo, Adiar) e a matriz resultado × esforço em 5×5 com bolinhas numeradas; clicar numa bolinha abre o detalhe ao lado (ajuste das notas, origem, contexto recolhido e “Transformar em projeto”), e clicar numa casa do mapa move a ideia selecionada.
 - **Projetos prioritários**: vagas do plano preenchidas, investimento aprovado e quantos aguardam decisão; lista em “Para decidir”, “Aprovados” e “Deixados para depois”, cada linha com meta ligada, medidores de impacto, urgência e facilidade e a nota. Sem meta ligada, o botão vira “Escolher meta”; os campos de edição abrem só ao expandir a linha.
 
+**Etapa Análise** (`client/src/components/planning/analysis.tsx`): toda matriz abre com o cartão “Leitura rápida”, que diz em uma frase o que ela mostra, e traz o gráfico como peça principal; os campos de edição só aparecem ao clicar no item.
+- **SWOT**: estratégia sugerida pelo cruzamento dos pesos (Ofensiva, Proteção, Reforço ou Sobrevivência), barras de forças × fraquezas e oportunidades × ameaças e a matriz com eixos Ajuda/Atrapalha × Interno/Externo; fraqueza vira problema na GUT pelo detalhe do item.
+- **GUT**: o problema a atacar primeiro, quantos são críticos e quantos falta validar; ranking com medidores de G, U e T e barra da nota colorida por gravidade (crítico ≥ 64, alto ≥ 27, moderado).
+- **Ishikawa**: problemas em abas, espinha de peixe com as seis áreas acima e abaixo da linha até o efeito, causas como etiquetas (clique marca causa-raiz) e a leitura com as causas-raiz a resolver.
+- **BCG**: participação da receita por quadrante, alertas de portfólio (nada em crescimento, receita em produtos para rever, dependência de produtos maduros), quadrantes coloridos e detalhe do produto ao clicar na bolha, onde também se editam receita, crescimento e participação.
+- **GE-McKinsey**: onde colocar recursos e onde tirar o pé, contagem por estratégia, matriz 3×3 com cada produto posicionado pela nota dentro da faixa e barras de mercado e força; as notas dos fatores abrem ao expandir o produto.
+- **Ansoff**: termômetro do risco médio dos caminhos e quadrantes coloridos pelo risco.
+- **RFM**: o grupo que concentra a receita, ticket por cliente e quanto da receita está em clientes que estão se afastando; cada grupo compara % de clientes × % de receita, com a ação.
+- **Conteúdo**: funil com a quantidade por etapa, lacunas (frente sem conteúdo, etapa vazia, conteúdo sem meta) e a matriz Atrai/Converte × Emocional/Racional.
+
 **Relatório**: abre com capa, índice clicável e visão executiva (o plano em 30 segundos, onde o plano atua nas 8 dimensões do diagnóstico, o que fazer primeiro, onde investir e como saber que funcionou); o detalhamento por ferramenta vem depois.
 
 ## 6. Cardápio de serviços
