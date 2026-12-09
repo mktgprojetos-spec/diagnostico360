@@ -38,7 +38,8 @@ Ao abrir o planejamento de um diagnóstico aprovado:
 
 - dimensões com nota ≥ 62 viram **Forças** (peso 3 se ≥ 75); notas < 50 viram **Fraquezas** (peso 3 se < 25);
 - as cinco prioridades viram **problemas na GUT**, com gravidade pela nota (< 25 → 5; < 50 → 4; < 75 → 3; demais → 2) e urgência/tendência neutras (3), marcadas como “a validar”;
-- o **roteiro da sessão** recebe o desafio declarado, duas perguntas para cada uma das quatro dimensões mais frágeis, perguntas de confirmação para as lacunas e uma pergunta que transforma a expectativa em objetivo mensurável;
+- o **roteiro da sessão** recebe o desafio declarado, uma pergunta para cada uma das três dimensões mais frágeis e uma pergunta que transforma a expectativa em objetivo mensurável (lacunas e perguntas estratégicas ficam no questionário de validação);
+- na prioridade dos problemas (GUT), empates seguem a ordem das prioridades do diagnóstico;
 - o plano começa no primeiro dia do mês seguinte; o horizonte é definido pelo prazo contratado (3, 6 ou 12 meses).
 
 ## 3. Sessão de clareza e IA

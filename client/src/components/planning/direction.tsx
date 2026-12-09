@@ -202,7 +202,7 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
   const risksIncluded = period === undefined || tierAllows(period, "riscos");
   const planEnd = planEndDate(data.context);
   const approved = rankInitiatives(data.initiatives.filter(i => i.status === "aprovada"));
-  const addAction = (initiative: Initiative) => update(d => ({ ...d, actions: [...d.actions, { id: newId(), initiativeId: initiative.id, what: "Nova etapa", why: "", where: "", who: "", start: "", end: "", how: "", howMuch: 0, resources: "", status: "nao_iniciada" }] }));
+  const addAction = (initiative: Initiative) => update(d => ({ ...d, actions: [...d.actions, { id: newId(), initiativeId: initiative.id, what: "Nova etapa", why: "", where: "", who: "", start: "", end: "", how: "", howMuch: 0, resources: "", status: "nao_iniciada", hours: 0 }] }));
   const total = data.actions.filter(a => approved.some(i => i.id === a.initiativeId)).reduce((s, a) => s + a.howMuch, 0);
   const initiativeOptions = [{ value: "", label: "Plano geral" }, ...approved.map(i => ({ value: i.id, label: i.title }))];
   return (
@@ -266,7 +266,7 @@ function ActionRow({ action, update, readOnly, planEnd }: { action: Action; upda
         <div><Label>Por quê (why)</Label><AreaField value={action.why} onChange={why => set({ why })} readOnly={readOnly} rows={2} /></div>
         <div><Label>Como (how)</Label><AreaField value={action.how} onChange={how => set({ how })} readOnly={readOnly} rows={2} placeholder="Passos, método" /></div>
         <div><Label>Onde (where)</Label><TextField value={action.where} onChange={where => set({ where })} placeholder="Área, canal, unidade" readOnly={readOnly} /><div className="mt-2"><Label>Recursos</Label><TextField value={action.resources} onChange={resources => set({ resources })} readOnly={readOnly} /></div></div>
-        <div><Label>Quanto (R$)</Label><NumberField value={action.howMuch} min={0} onChange={howMuch => set({ howMuch })} readOnly={readOnly} /></div>
+        <div><Label>Quanto (R$)</Label><NumberField value={action.howMuch} min={0} onChange={howMuch => set({ howMuch })} readOnly={readOnly} /><div className="mt-2"><Label>Horas por mês</Label><NumberField value={action.hours} min={0} onChange={hours => set({ hours: Math.max(0, Math.round(hours)) })} readOnly={readOnly} /></div></div>
       </div>
       {beyond && <p className="mt-2 text-xs font-semibold text-amber-900">Esta ação vai além do fim do prazo do plano ({planEnd!.split("-").reverse().join("/")}). Encurte as datas ou contrate um prazo maior.</p>}
     </div>
