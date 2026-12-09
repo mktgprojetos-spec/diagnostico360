@@ -26,9 +26,10 @@ describe("ponte diagnóstico → planejamento", () => {
     expect(plan.problems.every(p => p.u === 3 && p.t === 3 && !p.validated)).toBe(true);
   });
 
-  it("monta o roteiro da sessão com desafio, dimensões frágeis e lacunas", () => {
+  it("monta um roteiro enxuto: desafio, uma pergunta por dimensão frágil e a expectativa (lacunas ficam no questionário)", () => {
     expect(plan.questions[0].text).toContain("Vendas caíram");
-    expect(plan.questions.some(q => q.linkedTo === "lacunas")).toBe(true);
+    expect(plan.questions.some(q => q.linkedTo === "lacunas")).toBe(false);
+    expect(plan.questions.filter(q => q.linkedTo.startsWith("dimensao:")).length).toBeLessThanOrEqual(3);
     expect(plan.questions.some(q => q.linkedTo === "objetivos")).toBe(true);
     expect(plan.context.startDate).toBe("2026-12-01");
   });
@@ -403,5 +404,53 @@ describe("correções do teste de ponta a ponta (08/12)", () => {
     // Promovida a primeira, a próxima pendência da dimensão aparece.
     const after = parsePlanData({ ...plan, opportunities: [{ id: "o1", title: metrics.title, impact: 4, effort: 2, origin: metrics.origin }] });
     expect(collectOpportunitySuggestions(after).some(s => s.origin.refId === "metrics:acao:a")).toBe(true);
+  });
+});
+
+describe("ajustes de 08/12: textos, repetição e cupons", () => {
+  it("reconhece textos que dizem a mesma coisa e preserva os diferentes", async () => {
+    const { isSimilarText } = await import("@shared/planning");
+    expect(isSimilarText("Escreva até três objetivos para os próximos 12 meses, em ordem de importância, cada um com um resultado que possa ser verificado.", "Definir até três objetivos para 12 meses, com resultado esperado e prazo.", 0.5)).toBe(true);
+    expect(isSimilarText("Registrar todas as oportunidades em uma lista ou planilha com o próximo passo e a data.", "Desenhe as etapas entre o primeiro contato e o fechamento e registre em que etapa está cada oportunidade aberta.", 0.5)).toBe(false);
+    expect(isSimilarText("Qual meta de faturamento faz sentido para os próximos 6 meses?", "Quantos clientes novos por mês o negócio consegue atender?")).toBe(false);
+  });
+
+  it("o questionário não repete a ação que diz o mesmo que o primeiro passo", async () => {
+    const { buildReviewItems } = await import("@shared/diagnosticReview");
+    const result = { overallScore: 40, dimensions: [{ id: "strategy", title: "Estratégia", score: 20, label: "Inicial" }], priorities: [{ dimensionId: "strategy", score: 20 }], gaps: [] };
+    const items = buildReviewItems({ result, answers: [], workMode: "solo", edits: { dimensions: { strategy: { firstStep: "Escreva até três objetivos para os próximos 12 meses, cada um com resultado verificável.", actions: "Definir até três objetivos para 12 meses, com resultado esperado e prazo.\nListar o que ocupa o seu tempo hoje." } } } });
+    const recs = items.filter(i => i.dimensionId === "strategy" && (i.kind === "passo" || i.kind === "acao")).map(i => i.text);
+    expect(recs).toEqual(["Escreva até três objetivos para os próximos 12 meses, cada um com resultado verificável.", "Listar o que ocupa o seu tempo hoje."]);
+  });
+
+  it("perguntas da IA parecidas com o roteiro ou com o questionário ficam de fora", async () => {
+    const { newDistinctQuestions } = await import("@shared/planning");
+    const kept = newDistinctQuestions(
+      [{ text: "Qual meta de faturamento faz sentido para os próximos 6 meses?" }],
+      [{ text: "Que meta de faturamento faz sentido nos próximos seis meses?" }, { text: "Quem decide a compra do lado do cliente?" }, { text: "Quem decide a compra do cliente?" }, { text: "O que ficou sem resposta sobre o ticket médio?" }],
+      ["Sem informação sobre o ticket médio."],
+    );
+    // Fica só a pergunta nova; a do ticket médio repete a lacuna que já está no questionário.
+    expect(kept.map(q => q.text)).toEqual(["Quem decide a compra do lado do cliente?"]);
+  });
+
+  it("corta textos longos na palavra, com reticências", async () => {
+    const { clipText } = await import("@shared/planning");
+    expect(clipText("curto", 10)).toBe("curto");
+    const clipped = clipText("Escolha de três a cinco indicadores ligados aos objetivos e acompanhe toda semana", 40);
+    expect(clipped.endsWith("…")).toBe(true);
+    expect(clipped.length).toBeLessThanOrEqual(40);
+    expect(clipped).not.toMatch(/ \S{1,2}…$/);
+  });
+});
+
+describe("lista de ações que repetem o primeiro passo", () => {
+  it("toda ação da lista existe no conteúdo do relatório (evita item órfão quando o texto mudar)", async () => {
+    const { ACTIONS_COVERED_BY_FIRST_STEP } = await import("@shared/diagnosticReview");
+    const { contentFor } = await import("@shared/reportContent");
+    const { getDiagnosticDimensions } = await import("@shared/diagnostic");
+    const all = new Set<string>();
+    for (const d of getDiagnosticDimensions()) for (const band of ["initial", "developing", "structured"] as const) for (const mode of ["solo", "team"] as const) contentFor(d.id, band, mode)?.actions.forEach(a => all.add(a));
+    for (const action of ACTIONS_COVERED_BY_FIRST_STEP) expect(all.has(action), action).toBe(true);
   });
 });

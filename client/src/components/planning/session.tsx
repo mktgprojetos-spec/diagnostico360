@@ -1,4 +1,4 @@
-import { INSIGHT_LABELS, newId, rankProblems, type Insight, type PlanData } from "@shared/planning";
+import { INSIGHT_LABELS, clipText, newDistinctQuestions, newId, rankProblems, type Insight, type PlanData } from "@shared/planning";
 import { Check, FileText, Loader2, Sparkles, Upload, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -25,21 +25,23 @@ export function applyInsight(data: PlanData, insight: Insight, problemId?: strin
     const quadrant = swotMap[insight.type as keyof typeof swotMap];
     return mark({ ...data, swot: [...data.swot, { id: newId(), quadrant, text: insight.text, weight: 2, origin }] }, `swot:${quadrant}`);
   }
-  if (insight.type === "problema" || insight.type === "dor") return mark({ ...data, problems: [...data.problems, { id: newId(), title: insight.text.slice(0, 200), description: insight.evidence ? `Na sessão: “${insight.evidence.slice(0, 600)}”` : "", g: 3, u: 3, t: 3, validated: true, origin }] }, "gut");
+  if (insight.type === "problema" || insight.type === "dor") return mark({ ...data, problems: [...data.problems, { id: newId(), title: clipText(insight.text, 300), description: insight.evidence ? `Na sessão: “${clipText(insight.evidence, 600)}”` : "", g: 3, u: 3, t: 3, validated: true, origin }] }, "gut");
   if (insight.type === "causa" && problemId) {
     const has = data.ishikawa.some(d => d.problemId === problemId);
     const cause = { id: newId(), category: "metodo" as const, text: insight.text, isRoot: false };
     const ishikawa = has ? data.ishikawa.map(d => d.problemId === problemId ? { ...d, causes: [...d.causes, cause] } : d) : [...data.ishikawa, { problemId, causes: [cause] }];
     return mark({ ...data, ishikawa }, `ishikawa:${problemId}`);
   }
-  if (insight.type === "objetivo") return mark({ ...data, objectives: data.objectives.length >= 8 ? data.objectives : [...data.objectives, { id: newId(), title: insight.text.slice(0, 200), description: insight.evidence ? `Na sessão: “${insight.evidence.slice(0, 600)}”` : "", perspective: "clientes", dimensionIds: [], kpis: [] }] }, "objetivo");
-  if (insight.type === "oferta") return mark({ ...data, offerings: [...data.offerings, { id: newId(), name: insight.text.slice(0, 120), revenue: 0, marketGrowth: 0, relativeShare: 1, attractiveness: {}, strength: {}, notes: insight.evidence ? `Na sessão: “${insight.evidence.slice(0, 600)}”` : "" }] }, "portfolio");
+  if (insight.type === "objetivo") return mark({ ...data, objectives: data.objectives.length >= 8 ? data.objectives : [...data.objectives, { id: newId(), title: clipText(insight.text, 300), description: insight.evidence ? `Na sessão: “${clipText(insight.evidence, 600)}”` : "", perspective: "clientes", dimensionIds: [], kpis: [] }] }, "objetivo");
+  if (insight.type === "oferta") return mark({ ...data, offerings: [...data.offerings, { id: newId(), name: clipText(insight.text, 120), revenue: 0, marketGrowth: 0, relativeShare: 1, attractiveness: {}, strength: {}, notes: insight.evidence ? `Na sessão: “${clipText(insight.evidence, 600)}”` : "" }] }, "portfolio");
   if (insight.type === "restricao") return mark({ ...data, risks: [...data.risks, { id: newId(), initiativeId: "", text: insight.text, probability: 2, impact: 2, mitigation: "", owner: "" }] }, "risco");
   if (insight.type === "contradicao") return mark({ ...data, questions: [...data.questions, { id: newId(), text: `Confirmar: ${insight.text}`, purpose: "Resolver contradição com o diagnóstico", linkedTo: "contradicao", status: "pendente", answer: "", fromAI: true }] }, "pergunta");
   return mark(data, "registro");
 }
 
 export function SessionTab({ data, update, readOnly, planId, sources, refetch, reviewItems }: TabProps & { planId: number; sources: Source[]; refetch: () => void; reviewItems: ReviewItem[] }) {
+  // Perguntas estratégicas e lacunas já estão no questionário de validação: o roteiro não as repete.
+  const reviewQuestionTexts = useMemo(() => reviewItems.filter(item => item.kind === "pergunta" || item.kind === "lacuna").map(item => item.text), [reviewItems]);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<Source["kind"]>("transcript");
   const [content, setContent] = useState("");
@@ -54,7 +56,7 @@ export function SessionTab({ data, update, readOnly, planId, sources, refetch, r
       update(d => ({
         ...d,
         insights: [...d.insights, ...result.insights],
-        questions: [...d.questions, ...result.questions.filter(q => !d.questions.some(x => x.text === q.text))],
+        questions: [...d.questions, ...newDistinctQuestions(d.questions, result.questions, reviewQuestionTexts)],
         context: { ...d.context, consultantNotes: result.summary ? `${result.summary}${d.context.consultantNotes ? `\n\n— Anterior —\n${d.context.consultantNotes}` : ""}`.slice(0, 8000) : d.context.consultantNotes },
       }));
       setSelected([]);
@@ -64,10 +66,26 @@ export function SessionTab({ data, update, readOnly, planId, sources, refetch, r
     },
     onError: e => toast.error(e.message),
   });
-  const suggest = trpc.planning.suggestQuestions.useMutation({ onSuccess: questions => { update(d => ({ ...d, questions: [...d.questions, ...questions] })); toast.success(`${questions.length} perguntas adicionadas ao roteiro.`); }, onError: e => toast.error(e.message) });
+  const suggest = trpc.planning.suggestQuestions.useMutation({ onSuccess: questions => {
+    const fresh = newDistinctQuestions(data.questions, questions, reviewQuestionTexts);
+    update(d => ({ ...d, questions: [...d.questions, ...newDistinctQuestions(d.questions, fresh, reviewQuestionTexts)] }));
+    const skipped = questions.length - fresh.length;
+    toast.success(fresh.length ? `${fresh.length} perguntas adicionadas ao roteiro.${skipped ? ` ${skipped} parecidas com as que já existem ficaram de fora.` : ""}` : "As perguntas sugeridas repetiam o roteiro ou o questionário; nada novo foi adicionado.");
+  }, onError: e => toast.error(e.message) });
 
   const problems = rankProblems(data.problems);
   const insights = useMemo(() => data.insights.filter(i => i.status === filter), [data.insights, filter]);
+  // Aceite em lote: todos os insights pendentes de um mesmo tipo vão para o destino de uma vez.
+  const pendingByType = useMemo(() => {
+    const groups = new Map<Insight["type"], number>();
+    for (const insight of data.insights) if (insight.status === "pendente") groups.set(insight.type, (groups.get(insight.type) ?? 0) + 1);
+    return [...groups.entries()].sort((a, b) => b[1] - a[1]);
+  }, [data.insights]);
+  const acceptAllOfType = (type: Insight["type"]) => {
+    const total = data.insights.filter(i => i.status === "pendente" && i.type === type).length;
+    update(d => d.insights.filter(i => i.status === "pendente" && i.type === type).reduce((acc, insight) => applyInsight(acc, insight, causeTarget[insight.id] ?? problems[0]?.id), d));
+    toast.success(`${total} insight(s) do tipo “${INSIGHT_LABELS[type]}” aceitos${DESTINATION[type] ? ` e enviados para ${DESTINATION[type]}` : ""}.`);
+  };
   const counts = { pendente: data.insights.filter(i => i.status === "pendente").length, aceito: data.insights.filter(i => i.status === "aceito").length, descartado: data.insights.filter(i => i.status === "descartado").length };
   const pendingQuestions = data.questions.filter(q => q.status !== "respondida");
   const answered = data.questions.filter(q => q.status === "respondida");
@@ -125,6 +143,17 @@ export function SessionTab({ data, update, readOnly, planId, sources, refetch, r
 
       <Section eyebrow="Etapa 2" title="Insights para revisar" description="Cada insight traz o trecho que o sustenta. Aceitar envia o item para a matriz indicada; descartar mantém o registro fora do plano."
         actions={<div className="flex gap-1">{(["pendente", "aceito", "descartado"] as const).map(f => <button key={f} type="button" onClick={() => setFilter(f)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === f ? "bg-[#2a2622] text-white" : "bg-[#f1e8e1] text-[#6b625c]"}`}>{f === "pendente" ? "Pendentes" : f === "aceito" ? "Aceitos" : "Descartados"} ({counts[f]})</button>)}</div>}>
+        {filter === "pendente" && !readOnly && pendingByType.length > 0 && (
+          <div className="mb-4 rounded-2xl bg-[#faf8f5] p-3">
+            <p className="text-xs font-semibold text-[#4a433e]">Aceitar todos de um tipo <span className="font-normal text-[#776e68]">— revise o texto antes, se precisar; cada um vai para o destino indicado.</span></p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {pendingByType.map(([type, total]) => {
+                const blocked = type === "causa" && !problems.length;
+                return <button key={type} type="button" disabled={blocked} title={blocked ? "Cadastre um problema na GUT primeiro." : DESTINATION[type] ? `Enviar para ${DESTINATION[type]}` : "Guardar no registro do plano"} onClick={() => acceptAllOfType(type)} className="inline-flex items-center gap-1 rounded-full border border-emerald-700/30 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-40"><Check className="h-3.5 w-3.5" /> {INSIGHT_LABELS[type]} ({total})</button>;
+              })}
+            </div>
+          </div>
+        )}
         {!insights.length ? <Empty>{filter === "pendente" ? "Nenhum insight pendente. Selecione materiais e clique em “Organizar com IA”." : "Nada aqui."}</Empty> : (
           <ul className="grid gap-3 md:grid-cols-2">
             {insights.map(insight => (
@@ -146,7 +175,7 @@ export function SessionTab({ data, update, readOnly, planId, sources, refetch, r
         )}
       </Section>
 
-      <Section eyebrow="Etapa 3" title="Roteiro de perguntas" description="Perguntas geradas a partir do diagnóstico (dimensões frágeis, lacunas, desafio e expectativa declarados) e dos materiais. Registre a resposta durante a reunião: as respostas alimentam a IA nas próximas análises."
+      <Section eyebrow="Etapa 3" title="Roteiro de perguntas" description="Perguntas de aprofundamento geradas a partir do diagnóstico (uma por dimensão mais frágil, desafio e expectativa) e dos materiais. Lacunas e perguntas estratégicas do relatório já estão no questionário de validação, e a IA não sugere perguntas parecidas com as que já existem. Registre a resposta durante a reunião: as respostas alimentam a IA nas próximas análises."
         actions={!readOnly && <><GhostButton disabled={suggest.isPending} onClick={() => suggest.mutate({ planId })}>{suggest.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />} Sugerir perguntas com IA</GhostButton><AddButton onClick={() => update(d => ({ ...d, questions: [...d.questions, { id: newId(), text: "", purpose: "", linkedTo: "manual", status: "pendente", answer: "", fromAI: false }] }))}>Pergunta</AddButton></>}>
         {!data.questions.length ? <Empty>Sem perguntas no roteiro.</Empty> : (
           <div className="space-y-3">
