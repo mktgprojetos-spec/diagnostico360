@@ -11,7 +11,9 @@ const GENERAL_GROUPS = new Set(["geral", "perguntas", "lacunas"]);
  * com um check (confere / efetivado) e uma observação por item.
  */
 export function DiagnosticReviewSection({ data, update, readOnly, items }: TabProps & { items: ReviewItem[] }) {
-  const [filter, setFilter] = useState<"todos" | "prioridades" | "sem_check">("todos");
+  // Abre no que importa para a reunião: visão geral e as três primeiras prioridades. O resto fica em "Todos".
+  const [filter, setFilter] = useState<"todos" | "prioridades" | "sem_check">("prioridades");
+  const inMeeting = (item: ReviewItem) => item.dimensionId === "geral" || (item.priorityRank !== null && item.priorityRank <= 3);
   const [openNotes, setOpenNotes] = useState<Record<string, boolean>>({});
   const entries = data.diagnosticReview.entries;
   const summary = reviewSummary(data);
@@ -35,7 +37,7 @@ export function DiagnosticReviewSection({ data, update, readOnly, items }: TabPr
   const groups = useMemo(() => {
     const map = new Map<string, { title: string; score: number | null; rank: number | null; items: ReviewItem[] }>();
     for (const item of items) {
-      if (filter === "prioridades" && item.priorityRank === null) continue;
+      if (filter === "prioridades" && !inMeeting(item)) continue;
       if (filter === "sem_check" && entries[item.key]?.checked) continue;
       const group = map.get(item.dimensionId) ?? { title: item.dimensionTitle, score: item.score, rank: item.priorityRank, items: [] };
       group.items.push(item);
@@ -46,8 +48,8 @@ export function DiagnosticReviewSection({ data, update, readOnly, items }: TabPr
 
   return (
     <Section eyebrow="Questionário da sessão" title="Validação do diagnóstico"
-      description="O relatório exatamente como este cliente recebeu, com tudo o que foi ajustado na sua revisão: perfil, contexto, padrão central, suas observações, cada dimensão, perguntas estratégicas e lacunas. Marque o que confere e o que já foi feito desde a entrega; use a observação para complementar, corrigir ou registrar o que foi feito em parte. As recomendações das prioridades que ainda não foram feitas aparecem como sugestão no mapa de oportunidades."
-      actions={<div className="flex gap-1">{([["todos", "Todos"], ["prioridades", "Prioridades"], ["sem_check", "Sem check"]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setFilter(value)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === value ? "bg-[#2a2622] text-white" : "bg-[#f1e8e1] text-[#6b625c]"}`}>{label}</button>)}</div>}>
+      description="O relatório exatamente como este cliente recebeu, com tudo o que foi ajustado na sua revisão: perfil, contexto, padrão central, suas observações, cada dimensão, perguntas estratégicas e lacunas. Marque o que confere e o que já foi feito desde a entrega; use a observação para complementar, corrigir ou registrar o que foi feito em parte. Abre nas prioridades da reunião (visão geral e as três primeiras prioridades); o restante fica em “Todos” para depois. As recomendações das prioridades que ainda não foram feitas aparecem como sugestão no mapa de oportunidades."
+      actions={<div className="flex gap-1">{([["prioridades", `Prioridades (${items.filter(inMeeting).length})`], ["todos", `Todos (${items.length})`], ["sem_check", "Sem check"]] as const).map(([value, label]) => <button key={value} type="button" onClick={() => setFilter(value)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter === value ? "bg-[#2a2622] text-white" : "bg-[#f1e8e1] text-[#6b625c]"}`}>{label}</button>)}</div>}>
       {!items.length ? <Empty>O relatório deste diagnóstico não tem itens para validar.</Empty> : (
         <>
           <div className="mb-4 flex flex-wrap gap-2 text-xs">

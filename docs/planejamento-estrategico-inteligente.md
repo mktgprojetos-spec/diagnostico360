@@ -1,6 +1,6 @@
 # Planejamento Estratégico Inteligente — especificação do Produto 2
 
-**Versão do método:** p1.4 · **Data:** 04/12/2026
+**Versão do método:** p1.5 · **Data:** 08/12/2026
 
 Produto de maior profundidade da esteira. Transforma um Diagnóstico Estratégico 360º aprovado em um plano estruturado, com matrizes conectadas, plano de ação e relatório. É operado pela consultora (painel administrativo); o cliente recebe um painel simples e o relatório quando o plano é publicado.
 
@@ -57,6 +57,8 @@ Ao abrir o planejamento de um diagnóstico aprovado:
   - gera sugestões no mapa de oportunidades para os passos e ações das dimensões prioritárias que ainda não foram efetivados (origem “Diagnóstico 360º”, com a observação);
   - aparece no relatório do planejamento na seção “O que mudou desde o diagnóstico”.
   Os itens têm chave estável por texto: se a especialista reescrever um item no relatório depois da sessão, ele vira um item novo para validar. O padrão central e os rótulos de impacto e urgência vêm das mesmas funções usadas pelo relatório (`shared/profiles.ts`).
+- **Sem repetição:** o questionário não repete a ação que diz o mesmo que o “Comece por” (lista revisada à mão em `ACTIONS_COVERED_BY_FIRST_STEP` e comparação de texto para o que a especialista reescreveu) e abre no filtro **Prioridades** (visão geral e as três primeiras prioridades); o restante fica em “Todos”. O roteiro da sessão tem só uma pergunta por dimensão frágil, mais desafio e expectativa (lacunas e perguntas estratégicas ficam no questionário), e perguntas da IA parecidas com as existentes são descartadas (`newDistinctQuestions`).
+- **Aceitar todos de um tipo:** na revisão dos insights, um botão por tipo (Objetivo, Fraqueza, Oportunidade…) aceita de uma vez todos os pendentes daquele tipo, cada um para o seu destino.
 - A IA nunca grava direto nas matrizes: todo insight fica pendente até ser aceito. O uso (chamadas, tokens, falhas) é registrado por plano para estimar custo.
 
 ## 4. Regras de cálculo
@@ -144,7 +146,7 @@ Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano pass
 
 **Fim do prazo:** o plano termina no último dia do horizonte (início + 3, 6 ou 12 meses). Ações aprovadas que passam dessa data geram alerta no painel e aviso no 5W2H. A aba se chama “Plano de ação” (ou “Plano de ação e riscos” quando o prazo inclui riscos).
 
-**Quem escolhe:** o cliente escolhe o prazo e paga na Minha área depois que a consultora conclui a sessão; a consultora também pode gerar o link do prazo combinado na aba Contratação. Diagnósticos de teste podem ser liberados sem cobrança. A referência do pagamento é `plano:<id>:<prazo>`; o pagamento é reconsultado na API do Mercado Pago e o valor pago precisa ser igual ou maior que o do prazo.
+**Quem escolhe:** o cliente escolhe o prazo e paga na Minha área depois que a consultora conclui a sessão; a consultora também pode gerar o link do prazo combinado na aba Contratação. Diagnósticos de teste podem ser liberados sem cobrança. A referência do pagamento é `plano:<id>:<prazo>`; o pagamento é reconsultado na API do Mercado Pago e o valor pago precisa ser igual ou maior que o do prazo. **Cupons do Mercado Pago não são aceitos** (vale também para o diagnóstico): um pagamento com `coupon_amount`, `campaign_id` ou `coupon_code` não libera o acesso, e a responsável recebe um e-mail para liberar manualmente ou devolver o valor. Só os cupons criados na plataforma valem.
 
 ## 10. Modo teste (somente admin)
 

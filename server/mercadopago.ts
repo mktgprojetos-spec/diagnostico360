@@ -2,7 +2,7 @@ import { InvalidWebhookSignatureError, MercadoPagoConfig, Payment, Preference, W
 import type { Request, Response } from "express";
 import { MAX_INSTALLMENTS, PRICE_IN_CENTS } from "@shared/product";
 import { getAssessmentById, getCompanyById, markAssessmentPaid as markAssessmentPaidInDb } from "./db";
-import { appUrl, sendPaymentReceivedOwnerEmail } from "./email";
+import { appUrl, sendPaymentHeldOwnerEmail, sendPaymentReceivedOwnerEmail } from "./email";
 import { PLAN_PERIODS, PLAN_TIERS, PRODUCT2_NAME, type PlanPeriod, type PlanPriceQuote } from "@shared/planning";
 import { getPlanById, markPlanPaid, planQuote } from "./planning";
 
@@ -102,6 +102,43 @@ export function parsePlanReference(reference: string | null | undefined) {
   return { planId: Number(match[1]), period: match[2] as PlanPeriod };
 }
 
+type MpPayment = { id?: number | string; status?: string; transaction_amount?: number; coupon_amount?: number | null; campaign_id?: string | number | null; coupon_code?: string | null; additional_info?: { items?: Array<{ unit_price?: number | string; quantity?: number | string }> } | null };
+
+/**
+ * Regras de preço da plataforma, aplicadas a todo pagamento aprovado:
+ * - nenhum cupom do Mercado Pago é aceito (só os cupons criados na plataforma, que já
+ *   chegam ao checkout como preço menor); num pagamento com cupom do Mercado Pago o valor
+ *   da compra continua cheio e o desconto vem em coupon_amount / campaign_id;
+ * - o valor da compra não pode ser menor que o esperado.
+ * Devolve o motivo da recusa, ou null quando o pagamento pode liberar o acesso.
+ */
+export function paymentRuleViolation(payment: MpPayment, expectedCents: number) {
+  const couponCents = Math.round(Number(payment.coupon_amount ?? 0) * 100);
+  if (couponCents > 0 || payment.campaign_id || payment.coupon_code) {
+    return `Cupom do Mercado Pago aplicado${payment.coupon_code ? ` (${payment.coupon_code})` : ""}${couponCents > 0 ? `: desconto de ${formatCents(couponCents)}` : ""}. A plataforma aceita apenas os cupons criados por você.`;
+  }
+  const paidCents = Math.round(Number(payment.transaction_amount ?? 0) * 100);
+  if (paidCents < expectedCents) return `Valor pago (${formatCents(paidCents)}) menor que o preço esperado (${formatCents(expectedCents)}).`;
+  return null;
+}
+
+const formatCents = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** Preço que a própria plataforma colocou na preferência (o item é criado no servidor). */
+function preferencePriceCents(payment: MpPayment) {
+  const item = payment.additional_info?.items?.[0];
+  return item ? Math.round(Number(item.unit_price ?? 0) * Number(item.quantity ?? 1) * 100) : 0;
+}
+
+// Evita repetir o aviso quando o webhook e a volta do cliente consultam o mesmo pagamento.
+const heldNotified = new Set<string>();
+async function notifyHeld(input: Omit<Parameters<typeof sendPaymentHeldOwnerEmail>[0], "baseUrl">) {
+  if (heldNotified.has(input.paymentId)) return;
+  heldNotified.add(input.paymentId);
+  console.warn(`[MercadoPago] Pagamento ${input.paymentId} não liberado: ${input.reason}`);
+  await sendPaymentHeldOwnerEmail({ ...input, baseUrl: appUrl() }).catch(error => console.error("[MercadoPago] Falha ao avisar pagamento retido", error));
+}
+
 /** Consulta o pagamento na API (fonte da verdade) e libera a avaliação ou o planejamento se estiver aprovado. */
 async function syncPayment(paymentId: string, expectedAssessmentId?: number, expectedPlanId?: number) {
   const payment = await new Payment(config()).get({ id: paymentId });
@@ -111,12 +148,16 @@ async function syncPayment(paymentId: string, expectedAssessmentId?: number, exp
     if (expectedAssessmentId !== undefined) return false;
     if (payment.status !== "approved" || !PLAN_PERIODS.includes(planRef.period)) return false;
     const paidCents = Math.round(Number(payment.transaction_amount ?? 0) * 100);
-    // Recusa valor menor que o preço do prazo na data do pagamento (lançamento ou desconto do diagnóstico inclusos).
+    // Preço do prazo na data do pagamento (lançamento ou desconto do diagnóstico inclusos); sem cupom do Mercado Pago.
     const plan = await getPlanById(planRef.planId);
     if (!plan) return false;
     const paidOn = payment.date_created ? new Date(payment.date_created) : new Date();
     const quote = await planQuote(plan, planRef.period, paidOn);
-    if (paidCents < quote.priceInCents) return false;
+    const violation = paymentRuleViolation(payment as MpPayment, quote.priceInCents);
+    if (violation) {
+      await notifyHeld({ product: `Planejamento ${PLAN_TIERS[planRef.period].label}`, reference: `Plano nº ${planRef.planId}`, paymentId: String(payment.id), reason: violation, amountLabel: `compra ${formatCents(paidCents)} · cupom ${formatCents(Math.round(Number((payment as MpPayment).coupon_amount ?? 0) * 100))} · preço ${formatCents(quote.priceInCents)}`, adminPath: `/admin/planejamento/${planRef.planId}` });
+      return false;
+    }
     await markPlanPaid(planRef.planId, planRef.period, String(payment.id), paidCents);
     return true;
   }
@@ -125,6 +166,13 @@ async function syncPayment(paymentId: string, expectedAssessmentId?: number, exp
   if (!Number.isInteger(assessmentId)) return false;
   if (expectedAssessmentId !== undefined && assessmentId !== expectedAssessmentId) return false;
   if (payment.status !== "approved") return false;
+  // Diagnóstico: o preço esperado é o que a plataforma pôs na preferência (já com cupom da plataforma, se houver).
+  const expected = preferencePriceCents(payment as MpPayment);
+  const violation = paymentRuleViolation(payment as MpPayment, expected);
+  if (violation) {
+    await notifyHeld({ product: "Diagnóstico Estratégico 360º", reference: `Diagnóstico nº ${assessmentId}`, paymentId: String(payment.id), reason: violation, amountLabel: `compra ${formatCents(Math.round(Number(payment.transaction_amount ?? 0) * 100))} · cupom ${formatCents(Math.round(Number((payment as MpPayment).coupon_amount ?? 0) * 100))} · preço ${formatCents(expected)}`, adminPath: "/admin" });
+    return false;
+  }
   await markAssessmentPaid(assessmentId, String(payment.id));
   return true;
 }

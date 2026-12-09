@@ -12,6 +12,7 @@
 import { getDiagnosticDimensions, questionText, type WorkMode } from "./diagnostic";
 import { getCentralPattern, getPriorityMeta, getProfile } from "./profiles";
 import { DEFAULT_STRATEGIC_QUESTIONS, bandFor, contentFor, type ReportEdits } from "./reportContent";
+import { isSimilarText } from "./planning";
 
 export const REVIEW_KINDS = ["leitura", "contexto", "especialista", "ponto", "passo", "acao", "sinal", "pergunta", "lacuna"] as const;
 export type ReviewKind = (typeof REVIEW_KINDS)[number];
@@ -50,6 +51,39 @@ type DiagnosticLike = {
   priorities: Array<{ dimensionId: string; score: number }>;
   gaps: string[];
 };
+
+/**
+ * Ações padrão do relatório que repetem, com outras palavras, o "Comece por" da mesma faixa.
+ * No questionário elas não viram item próprio: o primeiro passo já cobre. Lista revisada à mão
+ * sobre o conteúdo do relatório (shared/reportContent.ts); vale só para o texto padrão — se a
+ * especialista reescrever a ação na revisão, ela volta a aparecer.
+ */
+export const ACTIONS_COVERED_BY_FIRST_STEP = new Set([
+  "Definir até três objetivos para 12 meses, com resultado esperado e prazo.",
+  "Revisar os objetivos a cada trimestre com base nos resultados.",
+  "Revisar os objetivos a cada trimestre com base em resultados e mudanças de mercado.",
+  "Escrever a proposta de valor em uma frase e usá-la como base de toda a comunicação.",
+  "Alinhar perfil, site, propostas e atendimento à mesma proposta de valor.",
+  "Acompanhar como os clientes descrevem o negócio e ajustar a mensagem quando houver diferença.",
+  "Registrar as principais necessidades, objeções e critérios de decisão desse público.",
+  "Criar um registro simples de feedbacks, objeções e pedidos dos clientes.",
+  "Acompanhar sinais de mudança no comportamento dos clientes e no mercado.",
+  "Ligar cada canal ativo a um objetivo e a um indicador de resultado.",
+  "Calcular o custo por oportunidade ou por cliente em cada canal.",
+  "Definir as etapas da venda e o que precisa acontecer para avançar de uma para a outra.",
+  "Registrar os motivos de perda e usar essas informações para ajustar a oferta ou a abordagem.",
+  "Dar prazo e um horário na agenda para cada prioridade, em vez de encaixar quando sobra tempo.",
+  "Definir responsável, prazo e recursos para cada iniciativa prioritária.",
+  "Documentar os processos críticos para reduzir a dependência de uma única pessoa.",
+  "Definir poucos indicadores, cada um ligado a um objetivo do negócio.",
+  "Registrar os valores atuais como ponto de partida para comparação.",
+  "Reservar 30 minutos por mês, sempre na mesma data, para olhar os números e decidir um ajuste.",
+  "Usar os indicadores como pauta fixa nas reuniões de acompanhamento.",
+  "Reservar um momento semanal fixo para revisar o negócio, protegido como um compromisso com cliente.",
+  "Criar um encontro regular (semanal ou mensal) para acompanhar as prioridades.",
+  "Seguir um roteiro fixo na revisão semanal.",
+  "Definir uma pauta fixa para os encontros de acompanhamento.",
+]);
 
 const toLines = (text: string) => text.split("\n").map(line => line.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
 const paragraphs = (text: string) => text.split(/\n{2,}/).map(p => p.trim()).filter(Boolean);
@@ -124,18 +158,34 @@ export function buildReviewItems(input: {
       .map(question => content.weakPoints[question.id] ?? questionText(question, workMode, version));
     for (const point of toLines(texts[`weak.${dimension.id}`] ?? weak.join("\n"))) add(group, "ponto", point, `ponto:${textKey(point)}`);
 
+    // Recomendações sem repetição: o relatório costuma dizer o mesmo no "Comece por", no
+    // próximo passo da prioridade e na primeira ação. Item muito parecido com um anterior
+    // da mesma dimensão não vira pergunta nova.
+    const said: string[] = [];
+    const isRepeated = (text: string) => said.some(previous => isSimilarText(previous, text, 0.5));
     const firstStep = (dimEdits.firstStep || content.firstStep).trim();
     add(group, "passo", firstStep, "passo");
+    said.push(firstStep);
     // No bloco de prioridades, a revisão pode ter escrito um próximo passo diferente do "Comece por".
     const priorityStep = position !== null && position <= 3 ? texts[`priority.${dimension.id}.step`]?.trim() : undefined;
-    if (priorityStep && priorityStep !== firstStep) add(group, "passo", `Próximo passo da prioridade: ${priorityStep}`, "passo-prioridade");
-    for (const action of toLines(dimEdits.actions ?? content.actions.join("\n"))) add(group, "acao", action, `acao:${textKey(action)}`);
+    if (priorityStep && !isRepeated(priorityStep)) { add(group, "passo", `Próximo passo da prioridade: ${priorityStep}`, "passo-prioridade"); said.push(priorityStep); }
+    const firstStepIsDefault = !dimEdits.firstStep || dimEdits.firstStep.trim() === content.firstStep.trim();
+    for (const action of toLines(dimEdits.actions ?? content.actions.join("\n"))) {
+      if (isRepeated(action) || (firstStepIsDefault && ACTIONS_COVERED_BY_FIRST_STEP.has(action))) continue;
+      add(group, "acao", action, `acao:${textKey(action)}`);
+      said.push(action);
+    }
     add(group, "sinal", dimEdits.signal || content.signal, "sinal");
   }
 
   /* Perguntas estratégicas e lacunas ------------------------------ */
   const questionsGroup = { id: "perguntas", title: "Perguntas estratégicas" };
-  for (const question of toLines(edits.questions ?? DEFAULT_STRATEGIC_QUESTIONS.join("\n"))) add(questionsGroup, "pergunta", question, textKey(question));
+  const asked: string[] = [];
+  for (const question of toLines(edits.questions ?? DEFAULT_STRATEGIC_QUESTIONS.join("\n"))) {
+    if (asked.some(previous => isSimilarText(previous, question))) continue;
+    add(questionsGroup, "pergunta", question, textKey(question));
+    asked.push(question);
+  }
   const gapsGroup = { id: "lacunas", title: "Lacunas de informação" };
   for (const gap of result.gaps) add(gapsGroup, "lacuna", gap, textKey(gap));
 

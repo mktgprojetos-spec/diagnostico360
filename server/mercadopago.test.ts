@@ -19,7 +19,8 @@ vi.mock("./db", () => ({
   getAssessmentById: vi.fn(async () => ({ id: 7, companyId: 1 })),
   getCompanyById: vi.fn(async () => ({ name: "Empresa Teste" })),
 }));
-vi.mock("./email", () => ({ appUrl: () => "https://exemplo.com", sendPaymentReceivedOwnerEmail: vi.fn() }));
+const heldEmail = vi.fn(async () => true);
+vi.mock("./email", () => ({ appUrl: () => "https://exemplo.com", sendPaymentReceivedOwnerEmail: vi.fn(), sendPaymentHeldOwnerEmail: (...args: unknown[]) => heldEmail(...(args as [])) }));
 
 const { handleMercadoPagoWebhook, confirmAssessmentCheckout, createAssessmentCheckout } = await import("./mercadopago");
 
@@ -109,5 +110,30 @@ describe("referência de pagamento do planejamento", () => {
     expect(parsePlanReference("plano:12:semestral")).toEqual({ planId: 12, period: "semestral" });
     expect(parsePlanReference("12")).toBeNull();
     expect(parsePlanReference("plano:12:mensal")).toBeNull();
+  });
+});
+
+describe("cupons do Mercado Pago não são aceitos", () => {
+  it("regra de preço: recusa cupom do Mercado Pago e valor abaixo do esperado", async () => {
+    const { paymentRuleViolation } = await import("./mercadopago");
+    expect(paymentRuleViolation({ transaction_amount: 497 }, 49700)).toBeNull();
+    expect(paymentRuleViolation({ transaction_amount: 497, coupon_amount: 50, campaign_id: "123" }, 49700)).toContain("Cupom do Mercado Pago");
+    expect(paymentRuleViolation({ transaction_amount: 497, coupon_code: "BLACK10" }, 49700)).toContain("BLACK10");
+    expect(paymentRuleViolation({ transaction_amount: 400 }, 49700)).toContain("menor que o preço");
+  });
+
+  it("diagnóstico pago com cupom do Mercado Pago não é liberado e a responsável é avisada", async () => {
+    markPaid.mockClear(); heldEmail.mockClear();
+    paymentGet.mockResolvedValueOnce({ id: 991, status: "approved", external_reference: "7", transaction_amount: 497, coupon_amount: 100, campaign_id: "camp-1", additional_info: { items: [{ unit_price: "497", quantity: "1" }] } });
+    await expect(confirmAssessmentCheckout("991", 7)).resolves.toBe(false);
+    expect(markPaid).not.toHaveBeenCalled();
+    expect(heldEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("diagnóstico pago no preço da preferência é liberado", async () => {
+    markPaid.mockClear();
+    paymentGet.mockResolvedValueOnce({ id: 992, status: "approved", external_reference: "7", transaction_amount: 497, coupon_amount: 0, additional_info: { items: [{ unit_price: "497", quantity: "1" }] } });
+    await expect(confirmAssessmentCheckout("992", 7)).resolves.toBe(true);
+    expect(markPaid).toHaveBeenCalled();
   });
 });

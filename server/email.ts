@@ -161,6 +161,24 @@ export function sendPlanPaidOwnerEmail(input: { planId: number; companyName?: st
   return sendEmail(env.ownerEmail, subject, html, text);
 }
 
+/** Aviso interno: pagamento aprovado no Mercado Pago, mas não liberado (cupom do Mercado Pago ou valor abaixo do preço). */
+export function sendPaymentHeldOwnerEmail(input: { product: string; reference: string; paymentId: string; reason: string; amountLabel: string; baseUrl: string; adminPath: string }) {
+  if (!env.ownerEmail) return Promise.resolve(false);
+  const subject = `Pagamento não liberado · ${input.product} · Mercado Pago nº ${input.paymentId}`;
+  const rows: [string, string][] = [
+    ["Produto", input.product],
+    ["Referência", input.reference],
+    ["Pagamento", `Mercado Pago nº ${input.paymentId}`],
+    ["Valores", input.amountLabel],
+    ["Motivo", input.reason],
+  ];
+  const table = `<table style="width:100%;border-collapse:collapse;margin:8px 0 4px">${rows.map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#776e68;font-size:14px;white-space:nowrap;vertical-align:top">${escape(k)}</td><td style="padding:6px 0;font-size:14px;font-weight:600">${escape(v)}</td></tr>`).join("")}</table>`;
+  const url = input.baseUrl ? `${input.baseUrl}${input.adminPath}` : "";
+  const html = layout("Pagamento não liberado automaticamente", `<p>O Mercado Pago aprovou um pagamento, mas a plataforma não liberou o acesso porque ele não segue as suas regras de preço. Confira no Mercado Pago e decida: liberar manualmente pelo painel ou devolver o valor.</p>${table}${url ? `<p><a href="${url}">Abrir no painel</a></p>` : ""}`);
+  const text = `Pagamento não liberado automaticamente.\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n${url}`;
+  return sendEmail(env.ownerEmail, subject, html, text);
+}
+
 /** Link de acesso para quem já tem cadastro e voltou pelo e-mail. */
 export function sendResumeLinkEmail(input: { to: string; link: string; days: number; name?: string | null }) {
   const first = firstNameOf(input.name);

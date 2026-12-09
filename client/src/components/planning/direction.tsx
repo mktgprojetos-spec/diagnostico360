@@ -5,7 +5,7 @@ import {
 } from "@shared/planning";
 import { ArrowRight, Check, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { AddButton, AreaField, DeleteButton, Empty, GhostButton, Label, NumberField, OriginBadge, Pill, ScorePicker, Section, SelectField, TextField, patchItem, removeItem, type TabProps } from "./ui";
+import { AddButton, AreaField, DeleteButton, Empty, GhostButton, Label, NumberField, OriginBadge, Pill, ScorePicker, Section, SelectField, TextField, TitleField, patchItem, removeItem, type TabProps } from "./ui";
 
 /* Objetivos e indicadores ------------------------------------------- */
 
@@ -40,7 +40,7 @@ export function ObjectivesTab({ data, update, readOnly, diagnostic, period }: Ta
               <div key={objective.id} className="rounded-2xl border border-[#2a2622]/10 p-4">
                 <div className="grid gap-3 md:grid-cols-[2rem_1fr_12rem_auto]">
                   <span className="font-serif text-2xl text-[#a65e3f]">O{index + 1}</span>
-                  <TextField value={objective.title} onChange={title => update(patchItem("objectives", objective.id, { title }))} readOnly={readOnly} className="font-semibold" />
+                  <TitleField value={objective.title} onChange={title => update(patchItem("objectives", objective.id, { title }))} readOnly={readOnly} className="font-semibold" />
                   <SelectField value={objective.perspective} onChange={perspective => update(patchItem("objectives", objective.id, { perspective }))} options={OBJECTIVE_PERSPECTIVES.map(p => ({ value: p.id, label: p.label }))} readOnly={readOnly} />
                   <DeleteButton readOnly={readOnly} onClick={() => update(d => ({ ...removeItem("objectives", objective.id)(d), initiatives: d.initiatives.map(i => i.objectiveId === objective.id ? { ...i, objectiveId: "" } : i) }))} />
                 </div>
@@ -120,7 +120,7 @@ export function OpportunitiesTab({ data, update, readOnly, period }: TabProps) {
               <div className="mt-3 space-y-2">
                 {data.opportunities.filter(o => opportunityQuadrant(o) === q).map(o => (
                   <div key={o.id} className="rounded-xl bg-white p-3">
-                    <div className="flex gap-1"><TextField value={o.title} onChange={title => update(patchItem("opportunities", o.id, { title }))} readOnly={readOnly} className="font-semibold" /><DeleteButton readOnly={readOnly} onClick={() => update(removeItem("opportunities", o.id))} /></div>
+                    <div className="flex gap-1"><TitleField value={o.title} onChange={title => update(patchItem("opportunities", o.id, { title }))} readOnly={readOnly} className="font-semibold" /><DeleteButton readOnly={readOnly} onClick={() => update(removeItem("opportunities", o.id))} /></div>
                     <div className="mt-2 flex flex-wrap items-center gap-3 text-xs">
                       <span className="flex items-center gap-1.5 text-[#6b625c]">Impacto <ScorePicker value={o.impact} onChange={impact => update(patchItem("opportunities", o.id, { impact }))} readOnly={readOnly} /></span>
                       <span className="flex items-center gap-1.5 text-[#6b625c]">Esforço <ScorePicker value={o.effort} onChange={effort => update(patchItem("opportunities", o.id, { effort }))} readOnly={readOnly} /></span>
@@ -162,9 +162,9 @@ export function InitiativesTab({ data, update, readOnly, period }: TabProps) {
               <div className="grid gap-3 lg:grid-cols-[2.5rem_1fr_auto]">
                 <div className="text-center"><span className="font-serif text-xl text-[#a65e3f]">{index + 1}º</span><span className="mt-1 block rounded-lg bg-[#2a2622] py-0.5 font-mono text-xs font-semibold text-white" title="Prioridade">{item.priority}</span></div>
                 <div className="space-y-2">
-                  <TextField value={item.title} onChange={title => update(patchItem("initiatives", item.id, { title }))} readOnly={readOnly} className="font-semibold" />
+                  <TitleField value={item.title} onChange={title => update(patchItem("initiatives", item.id, { title }))} readOnly={readOnly} className="font-semibold" />
                   <div className="grid gap-2 md:grid-cols-2">
-                    <SelectField value={item.objectiveId} onChange={objectiveId => update(patchItem("initiatives", item.id, { objectiveId }))} options={objectiveOptions} readOnly={readOnly || item.status === "aprovada"} />
+                    <SelectField value={item.objectiveId} onChange={objectiveId => update(patchItem("initiatives", item.id, { objectiveId }))} options={objectiveOptions} readOnly={readOnly || item.status === "aprovada"} className="md:col-span-2" />
                     <div className="grid grid-cols-[minmax(11rem,1fr)_auto] gap-2"><SelectField value={item.execution} onChange={execution => update(patchItem("initiatives", item.id, { execution }))} options={[{ value: "interna", label: "Execução interna" }, { value: "apoio", label: "Apoio especializado" }]} readOnly={readOnly} />
                       <div className="flex items-center gap-1 text-xs text-[#776e68]">R$<NumberField value={item.costEstimate} min={0} onChange={costEstimate => update(patchItem("initiatives", item.id, { costEstimate }))} readOnly={readOnly} className="w-24" /></div></div>
                     {item.execution === "apoio" && <SelectField value={item.serviceId} onChange={serviceId => update(patchItem("initiatives", item.id, { serviceId }))} options={[{ value: "", label: "— serviço do cardápio —" }, ...SERVICE_MENU.map(s => ({ value: s.id, label: `${s.area} · ${s.name}` }))]} readOnly={readOnly} className="md:col-span-2" />}
@@ -232,7 +232,7 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
           <div className="space-y-2">
             {[...data.risks].sort((a, b) => riskLevel(b).value - riskLevel(a).value).map(risk => { const level = riskLevel(risk); return (
               <div key={risk.id} className="grid gap-2 rounded-xl border border-[#2a2622]/10 p-3 lg:grid-cols-[1.4fr_1fr_auto_auto_1.4fr_0.8fr_auto]">
-                <TextField value={risk.text} onChange={text => update(patchItem("risks", risk.id, { text }))} placeholder="Risco" readOnly={readOnly} />
+                <TitleField value={risk.text} onChange={text => update(patchItem("risks", risk.id, { text }))} placeholder="Risco" readOnly={readOnly} />
                 <SelectField value={risk.initiativeId} onChange={initiativeId => update(patchItem("risks", risk.id, { initiativeId }))} options={initiativeOptions} readOnly={readOnly} />
                 <div><span className="block text-[10px] uppercase text-[#776e68]">Prob.</span><ScorePicker max={3} value={risk.probability} onChange={probability => update(patchItem("risks", risk.id, { probability }))} readOnly={readOnly} /></div>
                 <div><span className="block text-[10px] uppercase text-[#776e68]">Impacto</span><ScorePicker max={3} value={risk.impact} onChange={impact => update(patchItem("risks", risk.id, { impact }))} readOnly={readOnly} /></div>
@@ -255,7 +255,7 @@ function ActionRow({ action, update, readOnly, planEnd }: { action: Action; upda
   return (
     <div className={`rounded-xl p-3 ${missing ? "bg-amber-50/60 ring-1 ring-amber-200" : "bg-[#faf8f5]"}`}>
       <div className="grid gap-2 md:grid-cols-[1.5fr_1fr_0.8fr_0.8fr_0.8fr_auto]">
-        <div><Label>O quê (what)</Label><TextField value={action.what} onChange={what => set({ what })} readOnly={readOnly} className="font-semibold" /></div>
+        <div><Label>O quê (what)</Label><TitleField value={action.what} onChange={what => set({ what })} readOnly={readOnly} className="font-semibold" /></div>
         <div><Label>Quem (who)</Label><TextField value={action.who} onChange={who => set({ who })} placeholder="Responsável" readOnly={readOnly} /></div>
         <div><Label>Início (when)</Label><TextField type="date" value={action.start} onChange={start => set({ start })} readOnly={readOnly} /></div>
         <div><Label>Fim</Label><TextField type="date" value={action.end} onChange={end => set({ end })} readOnly={readOnly} /></div>

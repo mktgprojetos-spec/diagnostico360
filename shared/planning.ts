@@ -584,20 +584,18 @@ export function seedPlanFromDiagnostic(result: DiagnosticInput, context: Diagnos
     });
   }
 
-  const weakIds = result.priorities.slice(0, 4).map(item => item.dimensionId);
+  // Roteiro enxuto: uma pergunta de aprofundamento para cada uma das três dimensões mais frágeis.
+  // As lacunas e as perguntas estratégicas do relatório já estão no questionário de validação.
+  const weakIds = result.priorities.slice(0, 3).map(item => item.dimensionId);
   for (const dimensionId of weakIds) {
-    for (const question of CLARITY_QUESTION_BANK[dimensionId] ?? []) {
-      plan.questions.push({ id: newId(), text: question.text, purpose: question.purpose, linkedTo: `dimensao:${dimensionId}`, status: "pendente", answer: "", fromAI: false });
-    }
-  }
-  for (const gap of result.gaps.slice(0, 4)) {
-    plan.questions.push({ id: newId(), text: `Confirmar o que ficou sem resposta no diagnóstico — ${gap}`, purpose: "Fechar lacunas de informação", linkedTo: "lacunas", status: "pendente", answer: "", fromAI: false });
+    const question = (CLARITY_QUESTION_BANK[dimensionId] ?? [])[0];
+    if (question) plan.questions.push({ id: newId(), text: question.text, purpose: question.purpose, linkedTo: `dimensao:${dimensionId}`, status: "pendente", answer: "", fromAI: false });
   }
   if (context.challenge) {
-    plan.questions.unshift({ id: newId(), text: `No diagnóstico, o principal desafio foi descrito assim: “${context.challenge.slice(0, 280)}”. O que está por trás disso? Desde quando acontece e quanto custa para a empresa?`, purpose: "Aprofundar o desafio declarado até a necessidade real", linkedTo: "desafio", status: "pendente", answer: "", fromAI: false });
+    plan.questions.unshift({ id: newId(), text: `No diagnóstico, o principal desafio foi descrito assim: “${clipText(context.challenge, 280)}”. O que está por trás disso? Desde quando acontece e quanto custa para a empresa?`, purpose: "Aprofundar o desafio declarado até a necessidade real", linkedTo: "desafio", status: "pendente", answer: "", fromAI: false });
   }
   if (context.expectation) {
-    plan.questions.push({ id: newId(), text: `A expectativa registrada foi: “${context.expectation.slice(0, 240)}”. Como você vai saber, daqui a 12 meses, que isso foi alcançado?`, purpose: "Transformar expectativa em objetivo mensurável", linkedTo: "objetivos", status: "pendente", answer: "", fromAI: false });
+    plan.questions.push({ id: newId(), text: `A expectativa registrada foi: “${clipText(context.expectation, 240)}”. Como você vai saber, ao fim do período do plano, que isso foi alcançado?`, purpose: "Transformar expectativa em objetivo mensurável", linkedTo: "objetivos", status: "pendente", answer: "", fromAI: false });
   }
   return plan;
 }
@@ -795,6 +793,39 @@ export function opportunityQuadrant(item: Pick<Opportunity, "impact" | "effort">
 export type OpportunitySuggestion = { title: string; description: string; impact: number; effort: number; origin: Origin };
 
 /** Coleta, de todas as matrizes, candidatos ao mapa de oportunidades que ainda não estão nele. */
+/* Semelhança entre textos ---------------------------------------- */
+
+const STOPWORDS = new Set("para pelo pela pelos pelas como com sem sobre entre ante desde ate até mais menos muito muita muitos muitas cada todo toda todos todas outro outra outros outras esse essa esses essas este esta estes estas isso isto aquilo qual quais quando onde porque porquê que uma umas uns dos das nos nas aos seu sua seus suas voce você negocio negócio empresa hoje ainda tambem também ser ter faz fazer feito está esta são sao foi vai".split(" ").map(w => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+
+/** Palavras significativas de um texto, sem acento e reduzidas ao radical (5 letras). */
+export function textTokens(text: string) {
+  return new Set(text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !STOPWORDS.has(w)).map(w => w.slice(0, 5)));
+}
+
+/**
+ * Dois textos dizem praticamente a mesma coisa? Compara as palavras significativas pela
+ * sobreposição sobre o texto mais curto (um texto curto contido num longo também conta).
+ */
+export function isSimilarText(a: string, b: string, threshold = 0.6) {
+  const ta = textTokens(a), tb = textTokens(b);
+  const small = ta.size <= tb.size ? ta : tb, large = ta.size <= tb.size ? tb : ta;
+  if (small.size < 3) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  let shared = 0;
+  small.forEach(token => { if (large.has(token)) shared++; });
+  return shared / small.size >= threshold;
+}
+
+/** Perguntas novas que não repetem as existentes (nem umas às outras), nem os textos de referência. */
+export function newDistinctQuestions<T extends { text: string }>(existing: Array<{ text: string }>, incoming: T[], reference: string[] = []) {
+  const kept: T[] = [];
+  for (const question of incoming) {
+    const pool = [...existing.map(q => q.text), ...reference, ...kept.map(q => q.text)];
+    if (!question.text.trim() || pool.some(text => isSimilarText(text, question.text))) continue;
+    kept.push(question);
+  }
+  return kept;
+}
+
 /** Corta um texto no limite, na última palavra inteira, com reticências. */
 export function clipText(text: string, max: number) {
   const clean = text.trim();
@@ -826,7 +857,7 @@ export function collectOpportunitySuggestions(plan: PlanData, period?: PlanPerio
   }
   for (const diagram of allowed("ishikawa") ? plan.ishikawa : []) {
     const problem = plan.problems.find(p => p.id === diagram.problemId);
-    for (const cause of diagram.causes.filter(c => c.isRoot)) push({ title: `Resolver causa: ${cause.text.slice(0, 100)}`, description: `Causa-raiz de “${problem?.title ?? "problema"}”.`, impact: problem ? Math.min(5, Math.max(3, problem.g)) : 4, effort: 3, origin: { kind: "ishikawa", refId: cause.id, label: `Causa-raiz de: ${(problem?.title ?? "").slice(0, 60)}` } });
+    for (const cause of diagram.causes.filter(c => c.isRoot)) push({ title: `Resolver causa: ${clipText(cause.text, 140)}`, description: `Causa-raiz de “${problem?.title ?? "problema"}”.`, impact: problem ? Math.min(5, Math.max(3, problem.g)) : 4, effort: 3, origin: { kind: "ishikawa", refId: cause.id, label: `Causa-raiz de: ${clipText(problem?.title ?? "", 80)}` } });
   }
   // Recomendações das dimensões prioritárias que a validação mostrou ainda não feitas:
   // uma sugestão por dimensão (o passo a dar primeiro), com as demais pendências na descrição,
@@ -843,8 +874,9 @@ export function collectOpportunitySuggestions(plan: PlanData, period?: PlanPerio
     list.sort((a, b) => (a[1].kind === "passo" ? 0 : 1) - (b[1].kind === "passo" ? 0 : 1));
     const [[key, lead], ...others] = list;
     const title = lead.text.replace(/^Próximo passo da prioridade:\s*/, "");
-    const rest = others.length ? ` Também pendente: ${others.slice(0, 4).map(([, e]) => clipText(e.text.replace(/^Próximo passo da prioridade:\s*/, ""), 90)).join("; ")}${others.length > 4 ? ` e mais ${others.length - 4}` : ""}.` : "";
-    push({ title: clipText(title, 160), description: clipText(`Recomendação do Diagnóstico 360º (${lead.dimensionTitle}) ainda não efetivada.${lead.note.trim() ? ` Obs.: ${lead.note.trim()}` : ""}${rest}`, 1000), impact: lead.kind === "passo" ? 4 : 3, effort: 2, origin: { kind: "diagnostico", refId: key.slice(0, 60), label: `Não efetivado: ${lead.dimensionTitle}`.slice(0, 200) } });
+    const plain = (text: string) => text.replace(/^Próximo passo da prioridade:\s*/, "").trim().replace(/[.;:\s]+$/, "");
+    const rest = others.length ? ` Também pendente: ${others.slice(0, 4).map(([, e]) => plain(e.text)).join("; ")}${others.length > 4 ? `; e mais ${others.length - 4}` : ""}.` : "";
+    push({ title: clipText(title, 160), description: clipText(`Recomendação do Diagnóstico 360º (${lead.dimensionTitle}) ainda não efetivada.${lead.note.trim() ? ` Obs.: ${lead.note.trim().replace(/[.\s]+$/, "")}.` : ""}${rest}`, 2000), impact: lead.kind === "passo" ? 4 : 3, effort: 2, origin: { kind: "diagnostico", refId: key.slice(0, 60), label: `Não efetivado: ${lead.dimensionTitle}`.slice(0, 200) } });
   }
   return suggestions;
 }

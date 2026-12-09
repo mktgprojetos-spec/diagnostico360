@@ -1,3 +1,4 @@
+import type React from "react";
 import { ORIGIN_LABELS, TOOL_GUIDE, type GuideKey, type Origin, type PlanData, type PlanPeriod } from "@shared/planning";
 import { Plus, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -35,7 +36,7 @@ export function Empty({ children }: { children: ReactNode }) {
 
 export function OriginBadge({ origin }: { origin: Origin }) {
   return (
-    <span title={origin.label ?? ORIGIN_LABELS[origin.kind]} className="inline-flex max-w-full items-center truncate rounded-full bg-[#f1e8e1] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#86472f]">
+    <span title={origin.label ?? ORIGIN_LABELS[origin.kind]} className="inline-flex max-w-full items-center whitespace-normal break-words rounded-xl bg-[#f1e8e1] px-2 py-0.5 text-[10px] font-semibold uppercase leading-4 tracking-wide text-[#86472f]">
       {/* Iniciativa vinda do mapa: mostra a origem real (ex.: "Diagnóstico 360º · Não efetivado: Vendas") */}
       {origin.kind === "oportunidade" && origin.label?.includes(" · ") ? origin.label : <>{ORIGIN_LABELS[origin.kind]}{origin.label && origin.kind !== "manual" ? ` · ${origin.label}` : ""}</>}
     </span>
@@ -52,13 +53,19 @@ export function NumberField({ value, onChange, readOnly, className = "", step = 
   return <input type="number" inputMode="decimal" step={step} min={min} value={Number.isFinite(value) ? value : 0} onChange={event => onChange(event.target.value === "" ? 0 : Number(event.target.value))} disabled={readOnly} className={`${fieldClass} ${className}`} />;
 }
 
+/** Texto longo: cresce com o conteúdo (nada fica escondido atrás da barra de rolagem). */
 export function AreaField({ value, onChange, placeholder, readOnly, rows = 3 }: { value: string; onChange: (value: string) => void; placeholder?: string; readOnly?: boolean; rows?: number }) {
-  return <textarea value={value} onChange={event => onChange(event.target.value)} placeholder={placeholder} disabled={readOnly} rows={rows} className={`${fieldClass} resize-y leading-6`} />;
+  return <textarea value={value} onChange={event => onChange(event.target.value)} placeholder={placeholder} disabled={readOnly} rows={rows} style={{ fieldSizing: "content", minHeight: `${rows * 1.5 + 1}rem` } as React.CSSProperties} className={`${fieldClass} resize-y leading-6`} />;
+}
+
+/** Título de uma linha que quebra em várias quando é longo, em vez de cortar o texto. */
+export function TitleField({ value, onChange, placeholder, readOnly, className = "" }: { value: string; onChange: (value: string) => void; placeholder?: string; readOnly?: boolean; className?: string }) {
+  return <textarea value={value} rows={1} onChange={event => onChange(event.target.value.replace(/\n/g, " "))} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} placeholder={placeholder} disabled={readOnly} style={{ fieldSizing: "content" } as React.CSSProperties} className={`${fieldClass} resize-none leading-6 ${className}`} />;
 }
 
 export function SelectField<T extends string>({ value, onChange, options, readOnly, className = "" }: { value: T; onChange: (value: T) => void; options: ReadonlyArray<{ value: T; label: string }>; readOnly?: boolean; className?: string }) {
   return (
-    <select value={value} onChange={event => onChange(event.target.value as T)} disabled={readOnly} className={`${fieldClass} ${className}`}>
+    <select value={value} title={options.find(option => option.value === value)?.label} onChange={event => onChange(event.target.value as T)} disabled={readOnly} className={`${fieldClass} ${className}`}>
       {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
   );

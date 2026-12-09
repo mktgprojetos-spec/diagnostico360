@@ -5,7 +5,7 @@ import {
 } from "@shared/planning";
 import { AlertTriangle, ArrowRight, Check, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
-import { AddButton, AreaField, DeleteButton, Empty, GhostButton, Label, NumberField, OriginBadge, Pill, ScorePicker, Section, SelectField, TextField, patchItem, removeItem, type TabProps } from "./ui";
+import { AddButton, AreaField, DeleteButton, Empty, GhostButton, Label, NumberField, OriginBadge, Pill, ScorePicker, Section, SelectField, TextField, TitleField, patchItem, removeItem, type TabProps } from "./ui";
 
 /* SWOT / FOFA ------------------------------------------------------- */
 
@@ -78,7 +78,7 @@ export function GutTab({ data, update, readOnly }: TabProps) {
             <div key={problem.id} className={`grid gap-4 rounded-2xl border p-4 lg:grid-cols-[2.2rem_1fr_auto] ${index === 0 ? "border-[#a65e3f]/40 bg-[#f8eee8]" : "border-[#2a2622]/10"}`}>
               <span className="font-serif text-2xl text-[#a65e3f]">{index + 1}º</span>
               <div className="space-y-2">
-                <TextField value={problem.title} onChange={title => update(patchItem("problems", problem.id, { title }))} readOnly={readOnly} className="font-semibold" />
+                <TitleField value={problem.title} onChange={title => update(patchItem("problems", problem.id, { title }))} readOnly={readOnly} className="font-semibold" />
                 <AreaField value={problem.description} onChange={description => update(patchItem("problems", problem.id, { description }))} readOnly={readOnly} rows={2} placeholder="Como o problema aparece no dia a dia" />
                 <div className="flex flex-wrap items-center gap-2"><OriginBadge origin={problem.origin} />
                   <label className="inline-flex items-center gap-1.5 text-xs text-[#6b625c]"><input type="checkbox" checked={problem.validated} disabled={readOnly} onChange={event => update(patchItem("problems", problem.id, { validated: event.target.checked }))} /> Validado com o cliente</label>
@@ -306,7 +306,7 @@ export function AnsoffTab({ data, update, readOnly }: TabProps) {
                 <div className="mt-2 space-y-2">
                   {moves.map(move => (
                     <div key={move.id} className="rounded-xl bg-white p-2.5">
-                      <div className="flex gap-1"><TextField value={move.title} onChange={title => update(patchItem("ansoff", move.id, { title }))} readOnly={readOnly} className="font-semibold" /><DeleteButton readOnly={readOnly} onClick={() => update(removeItem("ansoff", move.id))} /></div>
+                      <div className="flex gap-1"><TitleField value={move.title} onChange={title => update(patchItem("ansoff", move.id, { title }))} readOnly={readOnly} className="font-semibold" /><DeleteButton readOnly={readOnly} onClick={() => update(removeItem("ansoff", move.id))} /></div>
                       <div className="mt-1.5"><AreaField value={move.notes} onChange={notes => update(patchItem("ansoff", move.id, { notes }))} readOnly={readOnly} rows={1} placeholder="Como, para quem, com que evidência" /></div>
                     </div>
                   ))}
@@ -391,7 +391,7 @@ export function ContentTab({ data, update, readOnly }: TabProps) {
             <div className="mt-3 space-y-2">
               {data.content.filter(item => item.quadrant === quadrant.id).map(item => (
                 <div key={item.id} className="space-y-1.5 rounded-xl bg-white p-3">
-                  <div className="flex gap-1"><TextField value={item.title} onChange={title => update(patchItem("content", item.id, { title }))} readOnly={readOnly} className="font-semibold" /><DeleteButton readOnly={readOnly} onClick={() => update(removeItem("content", item.id))} /></div>
+                  <div className="flex gap-1"><TitleField value={item.title} onChange={title => update(patchItem("content", item.id, { title }))} readOnly={readOnly} className="font-semibold" /><DeleteButton readOnly={readOnly} onClick={() => update(removeItem("content", item.id))} /></div>
                   <div className="grid gap-1.5 sm:grid-cols-2">
                     <SelectField value={item.funnel} onChange={funnel => update(patchItem("content", item.id, { funnel }))} options={FUNNEL_STAGES.map(s => ({ value: s.id, label: `Funil: ${s.label}` }))} readOnly={readOnly} />
                     <TextField value={item.channel} onChange={channel => update(patchItem("content", item.id, { channel }))} placeholder="Canal" readOnly={readOnly} />
