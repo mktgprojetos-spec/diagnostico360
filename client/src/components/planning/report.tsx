@@ -1,10 +1,13 @@
 import {
   reviewSummary, ANSOFF_LABELS, BCG_LABELS, PLAN_TIERS, TOOL_GUIDE, tierAllows, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PLAN_METHOD_VERSION, PRODUCT2_NAME, SERVICE_MENU,
-  ansoffStrategy, bcgQuadrant, computeRfm, formatBRL, geEvaluation, initiativePriority, opportunityQuadrant, planSummary, rankInitiatives, rankProblems, riskLevel, roadmapMonths, actionSpan,
+  ansoffStrategy, bcgQuadrant, planEndDate, computeRfm, formatBRL, geEvaluation, initiativePriority, opportunityQuadrant, planSummary, rankInitiatives, rankProblems, riskLevel, roadmapMonths, actionSpan,
   type DiagnosticInput, type OpportunityQuadrant, type PlanData, type GuideKey, type PlanPeriod, type PlanTool,
 } from "@shared/planning";
 import type { ReactNode } from "react";
+import { approvedProjects, attackOrder, dimensionFocus, kpiTrajectory } from "@shared/planDecisions";
+import { TrajectoryChart } from "./dashboard";
 
+const INVEST_COLORS = ["#a65e3f", "#2f6b4f", "#5e8fb0", "#c9885f", "#7a9e8b", "#8c6ba8"];
 const fmtDate = (iso: string) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR") : "—";
 
 export function PlanReport({ data, diagnostic, companyName, sector, period }: { data: PlanData; diagnostic?: DiagnosticInput; companyName: string | null; sector?: string | null; period?: PlanPeriod | null }) {
@@ -129,14 +132,87 @@ export function PlanReport({ data, diagnostic, companyName, sector, period }: { 
   add("Recursos e investimento", actions.length > 0, <p className="text-[15px] leading-7">Investimento total estimado: <strong>{formatBRL(summary.totalCost)}</strong>, distribuído em {summary.approvedInitiatives} projeto(s) e {summary.actions} ação(ões). {approved.filter(i => i.execution === "apoio").length > 0 ? `${approved.filter(i => i.execution === "apoio").length} projeto(s) preveem apoio especializado.` : ""} Os valores são estimativas para orientar decisão e devem ser confirmados com orçamentos.</p>);
 
   const usedMethods = Array.from(new Set(sections.flatMap(section => section.guide ?? [])));
+  const projects = attackOrder(approvedProjects(data));
+  const invest = projects.reduce((sum, p) => sum + p.cost, 0);
+  const paid = projects.filter(p => p.cost > 0).sort((a, b) => b.cost - a.cost);
+  const focus = diagnostic ? dimensionFocus(data, diagnostic.dimensions) : {};
+  const scored = (diagnostic?.dimensions ?? []).filter((d): d is typeof d & { score: number } => d.score !== null);
+  const focusDims = [...scored].sort((a, b) => a.score - b.score);
+  const weakest = focusDims.slice(0, 2).map(d => d.title);
+  const strongest = focusDims.length > 2 ? focusDims[focusDims.length - 1].title : "";
+  const goals = data.objectives.map(objective => ({ objective, kpi: objective.kpis.find(k => k.target) })).filter((g): g is { objective: typeof g.objective; kpi: NonNullable<typeof g.kpi> } => Boolean(g.kpi)).filter(g => kpiTrajectory(g.kpi, data));
+  const lead = data.context.executiveSummary.split(/\n\s*\n/)[0]?.trim() ?? "";
+
   return (
-    <article className="mx-auto max-w-4xl bg-white text-[#2a2622] print:max-w-none">
-      <header className="border-b border-[#2a2622]/10 px-8 py-12 sm:px-12">
-        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#a65e3f]">{PRODUCT2_NAME}</p>
+    <article className="mx-auto max-w-4xl overflow-hidden bg-white text-[#2a2622] print:max-w-none">
+      <header className="bg-[#2a2622] px-8 py-12 text-[#faf8f5] sm:px-12 print:bg-white print:text-[#2a2622]">
+        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#e8b9a3] print:text-[#a65e3f]">{PRODUCT2_NAME}{period ? ` · Plano ${PLAN_TIERS[period].label}` : ""}{data.context.startDate ? ` · ${fmtDate(data.context.startDate)} a ${fmtDate(planEndDate(data.context))}` : ""}</p>
         <h1 className="mt-4 font-serif text-5xl tracking-[-0.04em]">{companyName ?? "Empresa"}</h1>
-        <p className="mt-3 text-sm text-[#776e68]">{sector ? `${sector} · ` : ""}{period ? `Plano ${PLAN_TIERS[period].label} · ` : ""}Horizonte de {data.context.horizonMonths} meses a partir de {fmtDate(data.context.startDate)} · emitido em {new Date().toLocaleDateString("pt-BR")} · método {PLAN_METHOD_VERSION}</p>
+        {lead && <p className="mt-4 max-w-2xl text-lg leading-8 opacity-90">{lead}</p>}
+        <p className="mt-3 text-sm opacity-70">{sector ? `${sector} · ` : ""}Horizonte de {data.context.horizonMonths} meses · emitido em {new Date().toLocaleDateString("pt-BR")}</p>
+        <nav aria-label="Índice do relatório" className="mt-6 flex flex-wrap gap-2 print:hidden">
+          {[["visao", "Em 30 segundos"], ...(focusDims.length ? [["atua", "Onde o plano atua"]] : []), ...(projects.length ? [["primeiro", "O que fazer primeiro"]] : []), ...(paid.length || goals.length ? [["investir", "Onde investir e metas"]] : []), ["detalhes", "Detalhamento"]].map(([id, label]) => <a key={id} href={`#${id}`} className="rounded-full border border-white/30 px-3.5 py-1.5 text-xs font-semibold text-[#faf8f5] no-underline hover:bg-white/10">{label}</a>)}
+        </nav>
       </header>
       <div className="space-y-10 px-8 py-10 sm:px-12">
+        <section id="visao" className="scroll-mt-6 break-inside-avoid-page space-y-4">
+          <h2 className="font-serif text-3xl tracking-[-0.02em]">O plano em 30 segundos</h2>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl bg-[#faf8f5] p-5"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">Onde estamos</p><p className="mt-2 text-3xl font-semibold">{diagnostic?.overallScore ?? "—"}<span className="text-base font-normal text-[#6b625c]">/100</span></p><p className="mt-1 text-sm leading-6">{weakest.length ? `Mais frágil: ${weakest.join(" e ")}.` : "Nota do Diagnóstico 360º."}{strongest ? ` Mais forte: ${strongest}.` : ""}</p></div>
+            <div className="rounded-2xl bg-[#faf8f5] p-5"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">Aonde vamos</p><p className="mt-2 text-3xl font-semibold">{data.objectives.length} meta{data.objectives.length === 1 ? "" : "s"}</p><p className="mt-1 line-clamp-3 text-sm leading-6">{data.objectives.map(o => o.title).join(" · ") || "A definir."}</p></div>
+            <div className="rounded-2xl bg-[#faf8f5] p-5"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">Como chegamos</p><p className="mt-2 text-3xl font-semibold">{projects.length} projeto{projects.length === 1 ? "" : "s"}</p><p className="mt-1 text-sm leading-6">{invest ? `${formatBRL(invest)} de investimento no período.` : "Sem custo além do tempo da equipe."}</p></div>
+          </div>
+          {review.started && <p className="rounded-2xl bg-emerald-50 p-4 text-sm leading-6 text-emerald-950">Desde o diagnóstico: {review.confirmed} de {review.findings} leituras se confirmaram e {review.done} de {review.suggestions} recomendações já estavam em prática.</p>}
+        </section>
+
+        {focusDims.length > 0 && (
+          <section id="atua" className="scroll-mt-6 break-inside-avoid-page space-y-4">
+            <div><h2 className="font-serif text-3xl tracking-[-0.02em]">Onde o plano atua</h2><p className="mt-1 text-sm text-[#6b625c]">Nota de cada dimensão no Diagnóstico 360º (0 a 100). Em terracota, as que os projetos deste plano atacam.</p></div>
+            <div className="space-y-2.5">
+              {focusDims.map(dimension => { const projectsHere = focus[dimension.id] ?? []; return (
+                <div key={dimension.id} className="grid items-center gap-3 sm:grid-cols-[13rem_1fr_8rem]">
+                  <span className={`text-sm ${projectsHere.length ? "font-semibold" : ""}`}>{dimension.title}</span>
+                  <span className="relative h-3.5 rounded-full bg-[#f4efe9]"><span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${dimension.score}%`, background: projectsHere.length ? "#a65e3f" : "#d9cfc6" }} /><span className="absolute -top-0.5 text-xs font-bold" style={{ left: `calc(${dimension.score}% + 8px)` }}>{dimension.score}</span></span>
+                  {projectsHere.length ? <span className="justify-self-start rounded-full bg-[#f8eee8] px-2.5 py-0.5 text-xs font-bold text-[#86472f]">Projeto{projectsHere.length > 1 ? "s" : ""} {projectsHere.join(" e ")}</span> : <span className="text-xs text-[#6b625c]">fora do foco</span>}
+                </div>
+              ); })}
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs text-[#4a433e]"><span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#a65e3f]" />Atacada pelo plano</span><span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#d9cfc6]" />Fora do foco agora</span></div>
+          </section>
+        )}
+
+        {projects.length > 0 && (
+          <section id="primeiro" className="scroll-mt-6 space-y-4">
+            <div><h2 className="font-serif text-3xl tracking-[-0.02em]">O que fazer primeiro</h2><p className="mt-1 text-sm text-[#6b625c]">Na ordem de prioridade: impacto × urgência × facilidade.</p></div>
+            <ol className="space-y-2.5">
+              {projects.map((project, index) => (
+                <li key={project.id} className="flex break-inside-avoid gap-4 rounded-2xl border border-[#2a2622]/10 p-4">
+                  <span className="w-7 shrink-0 font-serif text-3xl leading-none text-[#a65e3f]">{index + 1}</span>
+                  <div className="min-w-0"><p className="text-[16px] font-semibold leading-snug">{project.title}</p><p className="mt-1 text-sm leading-6 text-[#6b625c]">{[project.start ? `${fmtDate(project.start)} a ${fmtDate(project.end)}` : "", project.owner, project.cost ? formatBRL(project.cost) : "sem custo"].filter(Boolean).join(" · ")}{project.initiative.description ? `. ${project.initiative.description}` : ""}</p></div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {(paid.length > 0 || goals.length > 0) && (
+          <section id="investir" className="scroll-mt-6 break-inside-avoid-page grid gap-6 md:grid-cols-2">
+            <div className="space-y-3">
+              <h2 className="font-serif text-3xl tracking-[-0.02em]">Onde investir</h2>
+              {paid.length ? (<>
+                <div className="flex h-7 overflow-hidden rounded-xl">{paid.map((p, i) => <span key={p.id} style={{ width: `${(p.cost / invest) * 100}%`, background: INVEST_COLORS[i % INVEST_COLORS.length] }} />)}</div>
+                <ul className="space-y-1.5 text-sm">{paid.map((p, i) => <li key={p.id} className="flex items-center justify-between gap-3"><span className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded" style={{ background: INVEST_COLORS[i % INVEST_COLORS.length] }} />{p.title}</span><strong className="shrink-0">{formatBRL(p.cost)}</strong></li>)}</ul>
+                {projects.length > paid.length && <p className="text-sm text-[#6b625c]">{projects.length - paid.length} projeto(s) não custam nada além de tempo.</p>}
+              </>) : <p className="text-sm text-[#6b625c]">Os projetos deste plano não têm custo além do tempo da equipe.</p>}
+            </div>
+            <div className="space-y-3">
+              <h2 className="font-serif text-3xl tracking-[-0.02em]">Como saber que funcionou</h2>
+              {goals.length ? goals.map(({ objective, kpi }) => <div key={objective.id} className="rounded-2xl border border-[#2a2622]/10 p-4"><TrajectoryChart kpi={kpi} data={data} /></div>) : <p className="text-sm text-[#6b625c]">As metas aparecem aqui quando tiverem valor de hoje e alvo em número.</p>}
+            </div>
+          </section>
+        )}
+
+        <div id="detalhes" className="scroll-mt-6 border-t border-[#2a2622]/10 pt-8"><p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#a65e3f]">Detalhamento do plano</p><p className="mt-1 text-sm text-[#6b625c]">As análises que sustentam as escolhas acima, uma por seção.</p></div>
         {sections.map((section, index) => (
           <section key={section.title} className="break-inside-avoid-page">
             <h2 className="font-serif text-2xl tracking-[-0.02em]"><span className="mr-3 text-[#a65e3f]">{String(index + 1).padStart(2, "0")}</span>{section.title}</h2>

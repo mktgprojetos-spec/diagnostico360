@@ -253,3 +253,90 @@ export function applyDecision(plan: PlanData, decision: PlanDecision, choice: De
   const entry = { id: newId(), at: now.toISOString(), text: `${decision.title.replace(/\?$/, "")}: ${choice.label.toLowerCase()}`.slice(0, 400) };
   return { plan: { ...result.plan, decisionLog: [entry, ...result.plan.decisionLog].slice(0, 100) } };
 }
+
+/* Etapas da área de trabalho ---------------------------------------------------- */
+
+export type StageId = "escuta" | "direcao" | "analise" | "decisao" | "execucao";
+export type StageStatus = { id: StageId; n: number; label: string; hint: string; tabs: string[]; done: number; pending: number; firstTab: string };
+
+const ANALYSIS_TOOLS = ["swot", "gut", "ishikawa", "bcg", "ge", "ansoff", "rfm", "conteudo"] as const;
+
+/** Progresso de cada etapa (0–100) e pendências que pedem ação, a partir dos dados do plano. */
+export function stageProgress(plan: PlanData, period: PlanPeriod | null | undefined, alerts: Array<{ tab: string; level: string }>): StageStatus[] {
+  const allowed = (tool: (typeof ANALYSIS_TOOLS)[number]) => !period || PLAN_TIERS[period].tools.includes(tool as never);
+  const pct = (part: number, total: number) => (total ? Math.round((part / total) * 100) : 0);
+  const pendingIn = (tabs: string[]) => alerts.filter(a => a.level !== "info" && tabs.includes(a.tab)).length;
+
+  const insights = plan.insights.length;
+  const reviewed = plan.insights.filter(i => i.status !== "pendente").length;
+  const escuta = (plan.context.diagnosticValidated ? 50 : 0) + (insights ? Math.round((reviewed / insights) * 50) : 50);
+
+  const objectivesOk = plan.objectives.filter(o => o.kpis.length && o.kpis.every(k => k.target)).length;
+  const direcao = pct(objectivesOk, plan.objectives.length);
+
+  const filled: Record<(typeof ANALYSIS_TOOLS)[number], boolean> = {
+    swot: plan.swot.length > 0,
+    gut: plan.problems.some(p => p.validated),
+    ishikawa: plan.ishikawa.some(d => d.causes.length > 0),
+    bcg: plan.offerings.length > 0,
+    ge: plan.offerings.some(o => Object.keys(o.attractiveness).length > 0),
+    ansoff: plan.ansoff.length > 0,
+    rfm: plan.rfmCustomers.length > 0,
+    conteudo: plan.content.length > 0,
+  };
+  const tools = ANALYSIS_TOOLS.filter(allowed);
+  const analise = pct(tools.filter(t => filled[t]).length, tools.length);
+  const firstMissingTool = tools.find(t => !filled[t]) ?? tools[0] ?? "swot";
+
+  const live = plan.initiatives.filter(i => i.status !== "descartada");
+  const approved = live.filter(i => i.status === "aprovada").length;
+  const decisao = approved ? pct(approved, live.length) : 0;
+
+  const approvedIds = new Set(plan.initiatives.filter(i => i.status === "aprovada").map(i => i.id));
+  const actions = plan.actions.filter(a => approvedIds.has(a.initiativeId));
+  const end = planEndDate(plan.context);
+  const ready = actions.filter(a => a.who && a.start && a.end && (!end || a.end <= end)).length;
+  const execucao = pct(ready, actions.length);
+
+  const stages: Array<Omit<StageStatus, "pending">> = [
+    { id: "escuta", n: 1, label: "Escuta", hint: "Sessão, validação e insights", tabs: ["sessao"], done: escuta, firstTab: "sessao" },
+    { id: "direcao", n: 2, label: "Direção", hint: "Metas e como medir", tabs: ["objetivos"], done: direcao, firstTab: "objetivos" },
+    { id: "analise", n: 3, label: "Análise", hint: `${tools.length} ferramenta(s) do plano`, tabs: [...ANALYSIS_TOOLS], done: analise, firstTab: firstMissingTool },
+    { id: "decisao", n: 4, label: "Decisão", hint: "O que vira projeto", tabs: ["oportunidades", "iniciativas"], done: decisao, firstTab: live.length && !approved ? "iniciativas" : "oportunidades" },
+    { id: "execucao", n: 5, label: "Execução", hint: "Quem faz o quê e quando", tabs: ["acao", "roadmap"], done: execucao, firstTab: "acao" },
+  ];
+  return stages.map(stage => ({ ...stage, pending: pendingIn(stage.tabs) }));
+}
+
+/** A próxima coisa a fazer no plano, com a aba onde se resolve. */
+export function nextBestAction(plan: PlanData, period: PlanPeriod | null | undefined, alerts: Array<{ tab: string; level: string; text: string }>) {
+  const decision = pendingDecisions(plan, period)[0];
+  if (decision) {
+    const navigate = decision.choices.find(c => c.navigate)?.navigate;
+    return { title: decision.title, why: decision.why, tab: navigate ?? "painel", cta: navigate ? decision.choices[0].label : "Decidir no painel" };
+  }
+  const alert = alerts.find(a => a.level === "alto") ?? alerts.find(a => a.level === "medio");
+  if (alert) return { title: alert.text, why: "É o que hoje impede o plano de ficar completo.", tab: alert.tab, cta: "Resolver" };
+  return { title: "Revisar o relatório e publicar", why: "Tudo decidido. Falta conferir o relatório do cliente.", tab: "relatorio", cta: "Abrir o relatório" };
+}
+
+/* Onde o plano atua ------------------------------------------------------------- */
+
+/**
+ * Para cada dimensão do diagnóstico, os projetos (pela posição na ordem de ataque) que
+ * atuam nela: pelas dimensões ligadas à meta do projeto ou pela origem do projeto
+ * (ex.: "Diagnóstico 360º · Não efetivado: Vendas e processo comercial").
+ */
+export function dimensionFocus(plan: PlanData, dimensions: Array<{ id: string; title: string }>) {
+  const order = attackOrder(approvedProjects(plan));
+  const focus: Record<string, number[]> = {};
+  order.forEach((project, index) => {
+    const objective = plan.objectives.find(o => o.id === project.initiative.objectiveId);
+    const text = `${project.initiative.origin.label ?? ""} ${project.initiative.description}`.toLowerCase();
+    for (const dimension of dimensions) {
+      const linked = objective?.dimensionIds.includes(dimension.id) || text.includes(dimension.title.toLowerCase());
+      if (linked) (focus[dimension.id] ??= []).push(index + 1);
+    }
+  });
+  return focus;
+}
