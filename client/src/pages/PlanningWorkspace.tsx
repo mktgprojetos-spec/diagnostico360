@@ -7,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import NotFound from "@/pages/NotFound";
 import { AnsoffTab, BcgTab, ContentTab, GeTab, GutTab, IshikawaTab, RfmTab, SwotTab } from "@/components/planning/analysis";
 import { PlanDashboard } from "@/components/planning/dashboard";
+import { WorkspaceStepper } from "@/components/planning/stepper";
 import { ActionPlanTab, InitiativesTab, ObjectivesTab, OpportunitiesTab, RoadmapTab } from "@/components/planning/direction";
 import { PlanReport } from "@/components/planning/report";
 import { SessionTab } from "@/components/planning/session";
@@ -123,6 +124,8 @@ export default function PlanningWorkspace() {
   const fallbackTab = released ? "painel" : plan.stage === "contratacao" ? "contratacao" : "sessao";
   const currentTab = navItems.some(group => group.items.some(item => item.id === tab)) ? tab : fallbackTab;
   const currentItem = allItems.find(item => item.id === currentTab);
+  // Com o plano liberado, a barra de etapas guia o caminho; o menu lateral mostra só as ferramentas da etapa atual.
+  const visibleNav = released ? navItems.filter(group => group.group === "Visão geral" || group.group === "Entrega" || group.items.some(item => item.id === currentTab)) : navItems;
 
   const content: Record<string, ReactNode> = {
     painel: <PlanDashboard data={data} diagnostic={diagnostic} onNavigate={go} period={period} update={released ? update : undefined} />,
@@ -179,10 +182,11 @@ export default function PlanningWorkspace() {
           </div>
         </div>
       </header>
+      {released && <div className="mx-auto max-w-[90rem] px-4 pt-5 lg:px-8"><WorkspaceStepper data={data} period={period} alerts={alerts} currentTab={currentTab} onNavigate={go} /></div>}
       <div className="mx-auto grid max-w-[90rem] gap-6 px-4 py-6 lg:grid-cols-[15rem_1fr] lg:px-8">
         <nav className="print:hidden lg:sticky lg:top-20 lg:self-start" aria-label="Etapas do planejamento">
           <div className="flex gap-2 overflow-x-auto pb-2 lg:block lg:space-y-4 lg:overflow-visible">
-            {navItems.map(group => (
+            {visibleNav.map(group => (
               <div key={group.group} className="flex shrink-0 gap-1 lg:block">
                 <p className="hidden px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#776e68] lg:block">{group.group}</p>
                 {group.items.map(item => { const count = alerts.filter(a => a.tab === item.id && a.level !== "info").length; const locked = isLocked(item); return (

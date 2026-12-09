@@ -1,4 +1,4 @@
-import { BCG_LABELS, GE_LABELS, PLAN_TIERS, bcgQuadrant, computeRfm, formatBRL, geEvaluation, planEndDate, planSummary, roadmapMonths, tierAllows, type DiagnosticInput, type PlanData, type PlanPeriod } from "@shared/planning";
+import { BCG_LABELS, GE_LABELS, PLAN_TIERS, bcgQuadrant, computeRfm, formatBRL, geEvaluation, planEndDate, planSummary, roadmapMonths, tierAllows, type DiagnosticInput, type Kpi, type PlanData, type PlanPeriod } from "@shared/planning";
 import { applyDecision, approvedProjects, attackOrder, formatKpiValue, kpiTrajectory, monthlyLoad, pendingDecisions, type DecisionChoice, type DeltaTone, type PlanDecision } from "@shared/planDecisions";
 import { AlertTriangle, ArrowRight, ChevronDown, Info } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
@@ -13,6 +13,8 @@ const shortMonth = (label: string) => label.replace(/\.? de /, "/");
 const br = (iso: string) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "—");
 
 type Props = { data: PlanData; diagnostic?: DiagnosticInput; onNavigate?: (tab: string) => void; showAlerts?: boolean; period?: PlanPeriod | null; update?: TabProps["update"] };
+
+export { shortMonth };
 
 export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true, period, update }: Props) {
   const summary = planSummary(data, new Date(), period);
@@ -306,22 +308,9 @@ function GoalsColumn({ data, onNavigate }: { data: PlanData; onNavigate?: (tab: 
             </section>
           );
         }
-        const all = [{ value: trajectory.from, label: "hoje" }, ...trajectory.points.map(p => ({ value: p.value, label: shortMonth(p.label) }))];
-        const lo = Math.min(trajectory.from, trajectory.to), hi = Math.max(trajectory.from, trajectory.to);
-        const x = (i: number) => 16 + (i / (all.length - 1)) * 308;
-        const y = (v: number) => 128 - ((v - lo) / (hi - lo || 1)) * 104;
-        const mid = Math.floor(all.length / 2);
         return (
           <section key={objective.id} className="space-y-2 rounded-[1.75rem] bg-white p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm"><strong>{kpi.name || objective.title}</strong><span className="font-semibold text-emerald-800">{trajectory.step >= 0 ? "+" : "−"}{formatKpiValue(Math.abs(trajectory.step), kpi)} por mês</span></div>
-            <svg viewBox="0 0 340 150" className="h-auto w-full" role="img" aria-label={`${kpi.name}: de ${formatKpiValue(trajectory.from, kpi)} hoje a ${formatKpiValue(trajectory.to, kpi)} em ${all[all.length - 1].label}`}>
-              <line x1="16" y1="128" x2="324" y2="128" stroke="#EAE2DA" />
-              <polyline points={all.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} fill="none" stroke="#2F6B4F" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              {all.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.value)} r={i === 0 ? 5 : i === all.length - 1 ? 6 : 3.5} fill={i === 0 ? "#2A2622" : i === all.length - 1 ? "#2F6B4F" : "#FFFFFF"} stroke="#2F6B4F" strokeWidth={i === 0 || i === all.length - 1 ? 0 : 2} />)}
-              <text x="20" y="144" fontSize="11" fill="#6B625C">Hoje {formatKpiValue(trajectory.from, kpi)}</text>
-              <text x="324" y={y(trajectory.to) + (trajectory.to >= trajectory.from ? 22 : -12)} fontSize="11" fill="#2A2622" fontWeight="700" textAnchor="end">{all[all.length - 1].label} {formatKpiValue(trajectory.to, kpi)}</text>
-              {all.length > 3 && <text x={x(mid) + 6} y={y(all[mid].value) + (trajectory.to >= trajectory.from ? 18 : -10)} fontSize="11" fill="#6B625C">{all[mid].label} {formatKpiValue(all[mid].value, kpi)}</text>}
-            </svg>
+            <TrajectoryChart kpi={kpi} data={data} />
             <p className="text-xs leading-5 text-[#6b625c]">{objective.title}. Cada ponto é o marco do mês; dois meses seguidos abaixo dele pedem revisão do plano.</p>
           </section>
         );
@@ -330,3 +319,26 @@ function GoalsColumn({ data, onNavigate }: { data: PlanData; onNavigate?: (tab: 
   );
 }
 
+/** Linha da meta mês a mês: de hoje até o alvo, com os marcos mensais. */
+export function TrajectoryChart({ kpi, data }: { kpi: Kpi; data: PlanData }) {
+  const trajectory = kpiTrajectory(kpi, data);
+  if (!trajectory) return null;
+  const all = [{ value: trajectory.from, label: "hoje" }, ...trajectory.points.map(p => ({ value: p.value, label: shortMonth(p.label) }))];
+  const lo = Math.min(trajectory.from, trajectory.to), hi = Math.max(trajectory.from, trajectory.to);
+  const x = (i: number) => 16 + (i / (all.length - 1)) * 308;
+  const y = (v: number) => 128 - ((v - lo) / (hi - lo || 1)) * 104;
+  const mid = Math.floor(all.length / 2);
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm"><strong>{kpi.name || "Meta"}</strong><span className="font-semibold text-emerald-800">{trajectory.step >= 0 ? "+" : "−"}{formatKpiValue(Math.abs(trajectory.step), kpi)} por mês</span></div>
+      <svg viewBox="0 -6 340 156" className="h-auto w-full" role="img" aria-label={`${kpi.name}: de ${formatKpiValue(trajectory.from, kpi)} hoje a ${formatKpiValue(trajectory.to, kpi)} em ${all[all.length - 1].label}`}>
+        <line x1="16" y1="128" x2="324" y2="128" stroke="#EAE2DA" />
+        <polyline points={all.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} fill="none" stroke="#2F6B4F" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        {all.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.value)} r={i === 0 ? 5 : i === all.length - 1 ? 6 : 3.5} fill={i === 0 ? "#2A2622" : i === all.length - 1 ? "#2F6B4F" : "#FFFFFF"} stroke="#2F6B4F" strokeWidth={i === 0 || i === all.length - 1 ? 0 : 2} />)}
+        <text x="20" y="144" fontSize="11" fill="#6B625C">Hoje {formatKpiValue(trajectory.from, kpi)}</text>
+        <text x="324" y={y(trajectory.to) + (trajectory.to >= trajectory.from ? -12 : 20)} fontSize="11" fill="#2A2622" fontWeight="700" textAnchor="end">{all[all.length - 1].label} {formatKpiValue(trajectory.to, kpi)}</text>
+        {all.length > 3 && <text x={x(mid) + 6} y={y(all[mid].value) + (trajectory.to >= trajectory.from ? 18 : -10)} fontSize="11" fill="#6B625C">{all[mid].label} {formatKpiValue(all[mid].value, kpi)}</text>}
+      </svg>
+    </>
+  );
+}

@@ -1,6 +1,6 @@
 # Planejamento Estratégico Inteligente — especificação do Produto 2
 
-**Versão do método:** p1.5 · **Data:** 08/12/2026
+**Versão do método:** p1.6 · **Data:** 09/12/2026
 
 Produto de maior profundidade da esteira. Transforma um Diagnóstico Estratégico 360º aprovado em um plano estruturado, com matrizes conectadas, plano de ação e relatório. É operado pela consultora (painel administrativo); o cliente recebe um painel simples e o relatório quando o plano é publicado.
 
@@ -105,9 +105,18 @@ O público é leigo em planejamento. Cada ferramenta aparece com três camadas, 
 
 Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação. O relatório abre cada seção com a pergunta e o "como ler" e termina com o quadro "Métodos usados neste planejamento". Na área de trabalho, o menu mostra o nome simples com o nome técnico embaixo.
 
-## 5.1 Painel e alertas
+## 5.1 Painel de decisão, etapas e relatório
 
-O painel mostra prontidão, objetivos, iniciativas, investimento, riscos altos, o fio condutor objetivo → iniciativas → ações, os três problemas mais críticos, o que começa nos próximos 90 dias e a leitura de portfólio e clientes. Para a consultora, lista o que falta para fechar o plano, com atalho para a aba: objetivo sem indicador ou sem meta, objetivo sem iniciativa, mais de cinco objetivos, problema crítico sem causas, iniciativa sem objetivo, ação sem responsável/prazo, risco alto sem mitigação, mais de 12 iniciativas aprovadas e insights pendentes.
+**Painel** (`client/src/components/planning/dashboard.tsx`, regras em `shared/planDecisions.ts`):
+- **Uma decisão de cada vez** no topo (só para a consultora), na ordem em que travam o plano: projeto aprovado que passa do fim do prazo (adiar para o próximo plano ou encurtar até o fim), meta sem indicador (abre Metas), projeto proposto aguardando aprovação (aprovar ou agora não) e ações sem responsável ou data (abre o plano de ação). Cada opção mostra o impacto antes do clique: investimento, meses que passam a caber ou a estourar o limite de horas e número de projetos. “Decidir depois” passa para a próxima. Cada escolha entra no histórico de decisões (`decisionLog`).
+- **Projetos**: ordem de ataque (prioridade = impacto × urgência × facilidade) com cronograma do período, ou visão por investimento (barra empilhada e participação de cada projeto); clicar num projeto abre o detalhe ao lado (meta, quem, quando, custo, prioridade, por que importa, primeiro passo, origem).
+- **“Cabe na agenda?”**: horas por mês pedidas pelas ações aprovadas (campo “Horas por mês” em cada ação), empilhadas por projeto, contra as horas disponíveis por mês (`capacityHours`, editável no próprio gráfico). Meses acima do limite ficam destacados.
+- **Trajetória das metas**: para cada meta com valor de hoje e alvo em número (“R$ 25 mil”, “25.000”, “40k”…), a linha mês a mês até o prazo, com o crescimento necessário por mês.
+- Os demais pontos de atenção ficam numa lista recolhível. A visão do cliente mostra o mesmo painel sem decisões nem histórico.
+
+**Área de trabalho**: com o plano liberado, uma faixa de etapas (Escuta, Direção, Análise, Decisão, Execução) mostra progresso e pendências de cada uma, e o cartão “Próxima ação” leva para onde ela se resolve. O menu lateral mostra só as ferramentas da etapa atual, além de Painel e Relatório.
+
+**Relatório**: abre com capa, índice clicável e visão executiva (o plano em 30 segundos, onde o plano atua nas 8 dimensões do diagnóstico, o que fazer primeiro, onde investir e como saber que funcionou); o detalhamento por ferramenta vem depois.
 
 ## 6. Cardápio de serviços
 
