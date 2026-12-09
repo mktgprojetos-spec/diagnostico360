@@ -112,7 +112,13 @@ Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação.
 - **Projetos**: ordem de ataque (prioridade = impacto × urgência × facilidade) com cronograma do período, ou visão por investimento (barra empilhada e participação de cada projeto); clicar num projeto abre o detalhe ao lado (meta, quem, quando, custo, prioridade, por que importa, primeiro passo, origem).
 - **“Cabe na agenda?”**: horas por mês pedidas pelas ações aprovadas (campo “Horas por mês” em cada ação), empilhadas por projeto, contra as horas disponíveis por mês (`capacityHours`, editável no próprio gráfico). Meses acima do limite ficam destacados.
 - **Trajetória das metas**: para cada meta com valor de hoje e alvo em número (“R$ 25 mil”, “25.000”, “40k”…), a linha mês a mês até o prazo, com o crescimento necessário por mês.
-- Os demais pontos de atenção ficam numa lista recolhível. A visão do cliente mostra o mesmo painel sem decisões nem histórico.
+- Os demais pontos de atenção ficam numa lista recolhível.
+
+**Painel do cliente** (`client/src/components/planning/clientDashboard.tsx`): enxuto, sem investimentos detalhados, carga de horas, alertas nem histórico de decisões (ficam com a consultora). Mostra, nesta ordem:
+- **Para onde vamos**: a meta principal, o prazo, os meses do plano (“Mês 2 de 6”) e quantas etapas já foram feitas.
+- **O que fazer agora**: as 3 próximas etapas (travadas e atrasadas primeiro, depois as em andamento e as que começam antes), com quem faz, até quando e a situação.
+- **Mapa das metas**: um caminho mês a mês até a chegada, com o trecho já percorrido e “Você está aqui”; cada projeto é uma parada no mês em que termina (concluído em verde, contorno vermelho se tem etapa atrasada). Escolher uma meta acende só os projetos dela e mostra o valor-alvo na chegada; tocar numa parada abre a meta, as etapas feitas, os meses, o responsável e o próximo passo. No celular o mapa rola para o lado.
+- **Os projetos, em ordem**: lista com progresso das etapas, meses e responsável, e o botão para o relatório completo.
 
 **Área de trabalho**: com o plano liberado, uma faixa de etapas (Escuta, Direção, Análise, Decisão, Execução) mostra progresso e pendências de cada uma, e o cartão “Próxima ação” leva para onde ela se resolve. O menu lateral mostra só as ferramentas da etapa atual, além de Painel e Relatório.
 
