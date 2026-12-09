@@ -125,7 +125,7 @@ export default function PlanningWorkspace() {
   const currentItem = allItems.find(item => item.id === currentTab);
 
   const content: Record<string, ReactNode> = {
-    painel: <PlanDashboard data={data} diagnostic={diagnostic} onNavigate={go} period={period} />,
+    painel: <PlanDashboard data={data} diagnostic={diagnostic} onNavigate={go} period={period} update={released ? update : undefined} />,
     contratacao: <ContractTab data={data} update={update} plan={plan} quotes={query.data.quotes} bookingConfigured={query.data.bookingConfigured} sourcesCount={sources.length} isTest={isTest} clientEnabled={clientEnabled} saveState={saveState} refetch={() => query.refetch()} onNavigate={go} />,
     diagnostico: <DiagnosticTab diagnostic={diagnostic} challenge={assessment.contextChallenge} expectation={assessment.contextExpectation} />,
     sessao: <SessionTab {...props} planId={planId} sources={sources} reviewItems={query.data.reviewItems} refetch={() => query.refetch()} />,

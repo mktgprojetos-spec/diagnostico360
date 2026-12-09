@@ -202,6 +202,8 @@ export const actionSchema = z.object({
   howMuch: z.number().min(0).max(1e10).default(0),
   resources: longText.default(""),
   status: z.enum(["nao_iniciada", "em_andamento", "concluida", "bloqueada"]).default("nao_iniciada"),
+  /** Horas por mês que a ação pede enquanto dura (estimativa; alimenta o gráfico de carga). */
+  hours: z.number().min(0).max(744).default(0),
 });
 
 export const riskSchema = z.object({ id, initiativeId: z.string().max(40).default(""), text: longText, probability: scale3, impact: scale3, mitigation: longText.default(""), owner: shortText.default("") });
@@ -230,7 +232,11 @@ export const planDataSchema = z.object({
     consultantNotes: z.string().max(8000).default(""),
     /** Marcado na sessão de clareza quando o diagnóstico foi revisto e confirmado com o cliente. */
     diagnosticValidated: z.boolean().default(false),
+    /** Horas por mês disponíveis para executar o plano (somando a equipe). 0 = não informado. */
+    capacityHours: z.number().min(0).max(10000).default(0),
   }).prefault({}),
+  /** Decisões tomadas no painel, para o histórico (mais recente primeiro). */
+  decisionLog: z.array(z.object({ id, at: z.string().max(40), text: z.string().max(400) })).max(100).default([]),
   insights: z.array(insightSchema).max(400).default([]),
   questions: z.array(sessionQuestionSchema).max(150).default([]),
   swot: z.array(swotItemSchema).max(120).default([]),
@@ -986,6 +992,7 @@ export function approveInitiative(plan: PlanData, initiativeId: string, period?:
     howMuch: initiative.costEstimate,
     resources: initiative.execution === "apoio" ? `Apoio especializado: ${SERVICE_MENU.find(s => s.id === initiative.serviceId)?.name ?? "a definir"}` : "",
     status: "nao_iniciada" as const,
+    hours: 0,
   }];
   return { plan: { ...plan, initiatives, actions } };
 }
