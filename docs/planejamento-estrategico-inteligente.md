@@ -116,6 +116,11 @@ Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação.
 
 **Área de trabalho**: com o plano liberado, uma faixa de etapas (Escuta, Direção, Análise, Decisão, Execução) mostra progresso e pendências de cada uma, e o cartão “Próxima ação” leva para onde ela se resolve. O menu lateral mostra só as ferramentas da etapa atual, além de Painel e Relatório.
 
+**Etapa Decisão** (`client/src/components/planning/decision.tsx`):
+- **Caixa de sugestões**: as ideias vindas do diagnóstico e das ferramentas aparecem como cartões curtos (origem, quadrante previsto, observação da sessão e “+N pendências do mesmo tema” recolhidas), com filtro por origem, “Levar ao mapa”, “Ignorar” (guardado em `dismissedSuggestions`; ignorar uma recomendação do diagnóstico ignora também as pendências do mesmo tema), “Levar todas” e “Rever ignoradas”.
+- **Mapa de oportunidades**: contagem por quadrante (Fazer já, Planejar, Se sobrar tempo, Adiar) e a matriz resultado × esforço em 5×5 com bolinhas numeradas; clicar numa bolinha abre o detalhe ao lado (ajuste das notas, origem, contexto recolhido e “Transformar em projeto”), e clicar numa casa do mapa move a ideia selecionada.
+- **Projetos prioritários**: vagas do plano preenchidas, investimento aprovado e quantos aguardam decisão; lista em “Para decidir”, “Aprovados” e “Deixados para depois”, cada linha com meta ligada, medidores de impacto, urgência e facilidade e a nota. Sem meta ligada, o botão vira “Escolher meta”; os campos de edição abrem só ao expandir a linha.
+
 **Relatório**: abre com capa, índice clicável e visão executiva (o plano em 30 segundos, onde o plano atua nas 8 dimensões do diagnóstico, o que fazer primeiro, onde investir e como saber que funcionou); o detalhamento por ferramenta vem depois.
 
 ## 6. Cardápio de serviços

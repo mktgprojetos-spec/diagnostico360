@@ -237,6 +237,8 @@ export const planDataSchema = z.object({
   }).prefault({}),
   /** Decisões tomadas no painel, para o histórico (mais recente primeiro). */
   decisionLog: z.array(z.object({ id, at: z.string().max(40), text: z.string().max(400) })).max(100).default([]),
+  /** Sugestões do mapa de oportunidades que a consultora ignorou (chave "origem:refId"). */
+  dismissedSuggestions: z.array(z.string().max(120)).max(500).default([]),
   insights: z.array(insightSchema).max(400).default([]),
   questions: z.array(sessionQuestionSchema).max(150).default([]),
   swot: z.array(swotItemSchema).max(120).default([]),
@@ -796,7 +798,12 @@ export function opportunityQuadrant(item: Pick<Opportunity, "impact" | "effort">
   return "evitar";
 }
 
-export type OpportunitySuggestion = { title: string; description: string; impact: number; effort: number; origin: Origin };
+export type OpportunitySuggestion = {
+  title: string; description: string; impact: number; effort: number; origin: Origin;
+  /** Para a tela: chave estável, observação da sessão e outras pendências da mesma dimensão. */
+  key?: string; note?: string; related?: string[]; relatedKeys?: string[];
+};
+export const suggestionKey = (origin: Origin) => `${origin.kind}:${origin.refId ?? ""}`;
 
 /** Coleta, de todas as matrizes, candidatos ao mapa de oportunidades que ainda não estão nele. */
 /* Semelhança entre textos ---------------------------------------- */
@@ -842,9 +849,9 @@ export function clipText(text: string, max: number) {
 
 export function collectOpportunitySuggestions(plan: PlanData, period?: PlanPeriod | null): OpportunitySuggestion[] {
   const allowed = (tool: PlanTool) => period === undefined || tierAllows(period, tool);
-  const used = new Set([...plan.opportunities, ...plan.initiatives].map(item => `${item.origin.kind}:${item.origin.refId ?? ""}`));
+  const used = new Set([...[...plan.opportunities, ...plan.initiatives].map(item => suggestionKey(item.origin)), ...plan.dismissedSuggestions]);
   const suggestions: OpportunitySuggestion[] = [];
-  const push = (s: OpportunitySuggestion) => { if (!used.has(`${s.origin.kind}:${s.origin.refId ?? ""}`)) suggestions.push(s); };
+  const push = (s: OpportunitySuggestion) => { const key = suggestionKey(s.origin); if (!used.has(key)) suggestions.push({ ...s, key }); };
 
   if (allowed("swot")) for (const item of plan.swot.filter(i => i.quadrant === "O")) push({ title: clipText(item.text, 160), description: "Oportunidade externa registrada na SWOT.", impact: item.weight + 2, effort: 3, origin: { kind: "swot", refId: item.id, label: "Oportunidade" } });
   for (const item of plan.offerings) {
@@ -882,7 +889,7 @@ export function collectOpportunitySuggestions(plan: PlanData, period?: PlanPerio
     const title = lead.text.replace(/^Próximo passo da prioridade:\s*/, "");
     const plain = (text: string) => text.replace(/^Próximo passo da prioridade:\s*/, "").trim().replace(/[.;:\s]+$/, "");
     const rest = others.length ? ` Também pendente: ${others.slice(0, 4).map(([, e]) => plain(e.text)).join("; ")}${others.length > 4 ? `; e mais ${others.length - 4}` : ""}.` : "";
-    push({ title: clipText(title, 160), description: clipText(`Recomendação do Diagnóstico 360º (${lead.dimensionTitle}) ainda não efetivada.${lead.note.trim() ? ` Obs.: ${lead.note.trim().replace(/[.\s]+$/, "")}.` : ""}${rest}`, 2000), impact: lead.kind === "passo" ? 4 : 3, effort: 2, origin: { kind: "diagnostico", refId: key.slice(0, 60), label: `Não efetivado: ${lead.dimensionTitle}`.slice(0, 200) } });
+    push({ title: clipText(title, 160), description: clipText(`Recomendação do Diagnóstico 360º (${lead.dimensionTitle}) ainda não efetivada.${lead.note.trim() ? ` Obs.: ${lead.note.trim().replace(/[.\s]+$/, "")}.` : ""}${rest}`, 2000), impact: lead.kind === "passo" ? 4 : 3, effort: 2, origin: { kind: "diagnostico", refId: key.slice(0, 60), label: `Não efetivado: ${lead.dimensionTitle}`.slice(0, 200) }, note: lead.note.trim() || undefined, related: others.map(([, e]) => plain(e.text)), relatedKeys: others.map(([k]) => `diagnostico:${k.slice(0, 60)}`) });
   }
   return suggestions;
 }
