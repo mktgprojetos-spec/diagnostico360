@@ -19,7 +19,7 @@ import { confirmAssessmentCheckout, confirmPlanCheckout, createAssessmentCheckou
 import { checkCoupon, couponPaymentId, courtesyCode } from "./coupons";
 import { calculateDiagnostic } from "./diagnostic";
 import { startEmailAccess } from "./emailAccess";
-import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
+import { appUrl, lastEmailError, sendFollowUpEmail, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
 import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations } from "@shared/planning";
 import { clarityBookingUrl, reviewItemsFor, planQuote, planQuotes, recordBooking, getPlanByAssessment, isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, updateActionStatus, suggestQuestions, toClientPlan } from "./planning";
@@ -315,6 +315,16 @@ export const appRouter = router({
       const result = await deleteLeadCompletely(input.userId);
       if (!result.deleted) throw new TRPCError({ code: "BAD_REQUEST", message: result.reason });
       return result;
+    }),
+    /** Envia o e-mail de acompanhamento direto pela plataforma (contato@), sem abrir programa de e-mail. */
+    sendLeadEmail: adminProcedure.input(z.object({ userId: z.number().int().positive(), subject: z.string().trim().min(3).max(160), text: z.string().trim().min(10).max(6000) })).mutation(async ({ input }) => {
+      const { userRows } = await getLeadData();
+      const lead = userRows.find(user => user.id === input.userId);
+      if (!lead?.email) throw new TRPCError({ code: "BAD_REQUEST", message: "Este lead não tem e-mail cadastrado." });
+      const sent = await sendFollowUpEmail({ to: lead.email, subject: input.subject, text: input.text });
+      if (!sent) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `O e-mail não foi enviado: ${lastEmailError() ?? "erro desconhecido"}. Tente pelo Gmail ou WhatsApp.` });
+      await setLeadFollowUp(input.userId, { contacted: true });
+      return { sent: true, to: lead.email };
     }),
     leadFollowUp: adminProcedure.input(z.object({ userId: z.number().int().positive(), note: z.string().max(4000).nullable().optional(), contacted: z.boolean().optional() })).mutation(async ({ input }) => {
       await setLeadFollowUp(input.userId, { note: input.note, contacted: input.contacted });
