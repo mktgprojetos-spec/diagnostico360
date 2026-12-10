@@ -15,7 +15,7 @@ export default function AdminPage() {
   const [, setLocation] = useLocation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   useEffect(() => { if (selectedId === null) return; const t = setTimeout(() => document.getElementById("detalhes-avaliacao")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); return () => clearTimeout(t); }, [selectedId]);
-  const query = trpc.admin.list.useQuery();
+  const query = trpc.admin.list.useQuery(undefined, { refetchInterval: 60000, refetchOnWindowFocus: true });
   const plans = trpc.planning.list.useQuery(undefined, { retry: false });
   const openPlan = trpc.planning.open.useMutation({ onSuccess: result => setLocation(`/admin/planejamento/${result.planId}`), onError: error => toast.error(error.message) });
   const planByAssessment = new Map((plans.data ?? []).map(plan => [plan.assessmentId, plan]));

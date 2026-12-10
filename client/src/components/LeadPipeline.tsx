@@ -26,6 +26,15 @@ const STAGE_TONE: Record<LeadStage, string> = {
   session_booked: "bg-[#2a2622] text-white",
 };
 
+const EMAIL_SUBJECT: Record<Message, string> = {
+  start: "Seu Diagnóstico Estratégico 360º está esperando por você",
+  finish: "Falta pouco para terminar o seu Diagnóstico 360º",
+  payment: "Sobre o seu Diagnóstico Estratégico 360º",
+  courtesy: "Liberei o seu relatório completo 🎁",
+  released: "O seu relatório do Diagnóstico 360º está pronto",
+  session: "Vamos marcar a sua sessão de clareza?",
+};
+
 const BOOKING_FALLBACK = "https://calendar.app.google/wssMYSfNUkYopJpRA";
 
 type Confirm = { kind: "approve"; lead: Lead } | null;
@@ -33,7 +42,7 @@ type Confirm = { kind: "approve"; lead: Lead } | null;
 export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: number) => void }) {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
-  const leads = trpc.admin.leads.useQuery();
+  const leads = trpc.admin.leads.useQuery(undefined, { refetchInterval: 60000, refetchOnWindowFocus: true });
   const booking = trpc.planning.bookingUrl.useQuery(undefined, { retry: false, staleTime: 3600000 });
   const [stageFilter, setStageFilter] = useState<LeadStage | "all">("all");
   const [showTests, setShowTests] = useState(false);
@@ -43,6 +52,15 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
   const [courtesyInput, setCourtesyInput] = useState("");
   const openCourtesy = (lead: Lead) => { setCourtesyFor(lead); setCourtesyInput(""); };
   const [deleteFor, setDeleteFor] = useState<Lead | null>(null);
+  const [emailFor, setEmailFor] = useState<{ lead: Lead; subject: string; text: string } | null>(null);
+  const sendEmail = trpc.admin.sendLeadEmail.useMutation({ onSuccess: result => { refresh(); setEmailFor(null); toast.success(`E-mail enviado para ${result.to}, de contato@taynaracampos.com.br.`); }, onError: error => toast.error(error.message) });
+  const openGmail = () => {
+    if (!emailFor?.lead.email) return;
+    const url = `https://mail.google.com/mail/?authuser=mkt.gprojetos@gmail.com&view=cm&fs=1&to=${encodeURIComponent(emailFor.lead.email)}&su=${encodeURIComponent(emailFor.subject)}&body=${encodeURIComponent(emailFor.text)}`;
+    window.open(url, "_blank", "noopener");
+    followUp.mutate({ userId: emailFor.lead.userId, contacted: true });
+    setEmailFor(null);
+  };
   const [deleteTyped, setDeleteTyped] = useState("");
   const removeLead = trpc.admin.deleteLead.useMutation({ onSuccess: result => { refresh(); setDeleteFor(null); toast.success(`Lead ${result.email ?? ""} excluído.`); }, onError: error => toast.error(error.message) });
   const [noteFor, setNoteFor] = useState<Lead | null>(null);
@@ -95,7 +113,8 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
       const number = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
       window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
     } else if (lead.email) {
-      window.open(`mailto:${lead.email}?subject=${encodeURIComponent("Diagnóstico Estratégico 360º")}&body=${encodeURIComponent(text)}`, "_blank");
+      setEmailFor({ lead, subject: EMAIL_SUBJECT[kind], text });
+      return;
     } else { toast.error("Este lead não tem WhatsApp nem e-mail cadastrado."); return; }
     followUp.mutate({ userId: lead.userId, contacted: true });
   }
@@ -159,7 +178,8 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
             </>}
             {lead.stage === "initial_result" && a && <ActionButton primary icon={Gift} disabled={busy} onClick={() => openCourtesy(lead)}>Liberar sem custo</ActionButton>}
             {lead.stage === "session_booked" && lead.plan && <ActionButton primary icon={Sparkles} onClick={() => setLocation(`/admin/planejamento/${lead.plan!.id}`)}>Abrir planejamento</ActionButton>}
-            {kind && (lead.phone || lead.email) && <ActionButton primary={lead.stage !== "initial_result"} icon={lead.phone ? MessageCircle : Mail} onClick={() => contact(lead, kind)}>{followUpLabel(lead.stage)}</ActionButton>}
+            {kind && lead.phone && <ActionButton primary={lead.stage !== "initial_result"} icon={MessageCircle} onClick={() => contact(lead, kind, "whatsapp")}>{followUpLabel(lead.stage)}</ActionButton>}
+            {kind && lead.email && <ActionButton primary={!lead.phone && lead.stage !== "initial_result"} icon={Mail} onClick={() => contact(lead, kind, "email")}>{lead.phone ? "E-mail" : followUpLabel(lead.stage)}</ActionButton>}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button type="button" aria-label="Mais ações" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#2a2622]/12 text-[#5f5650] hover:border-[#a65e3f]/50"><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
@@ -221,6 +241,20 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
         <DialogHeader><DialogTitle>Excluir {deleteFor?.name || deleteFor?.email}?</DialogTitle><DialogDescription className="leading-6">Apaga a conta, os dados do negócio, os diagnósticos, as respostas e os planejamentos deste lead. Não dá para desfazer. Use para testes ou cadastros indevidos. Leads com pagamento real não podem ser excluídos.</DialogDescription></DialogHeader>
         <label className="block text-sm"><span className="font-semibold">Digite EXCLUIR para confirmar</span><input value={deleteTyped} onChange={event => setDeleteTyped(event.target.value.toUpperCase())} className="mt-2 h-11 w-full rounded-xl border border-[#2a2622]/15 px-4 outline-none focus:border-red-700" /></label>
         <DialogFooter><button type="button" onClick={() => setDeleteFor(null)} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold">Cancelar</button><button type="button" disabled={deleteTyped !== "EXCLUIR" || removeLead.isPending} onClick={() => deleteFor && removeLead.mutate({ userId: deleteFor.userId, confirm: "EXCLUIR" })} className="rounded-full bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-50">{removeLead.isPending ? "Excluindo…" : "Excluir"}</button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog open={emailFor !== null} onOpenChange={open => { if (!open) setEmailFor(null); }}>
+      <DialogContent className="sm:max-w-xl">
+        {emailFor && <>
+          <DialogHeader><DialogTitle>E-mail para {emailFor.lead.name || emailFor.lead.email}</DialogTitle><DialogDescription>Para: {emailFor.lead.email}. Ajuste o texto se quiser. “Enviar agora” manda na hora, de contato@taynaracampos.com.br; as respostas chegam no seu Gmail.</DialogDescription></DialogHeader>
+          <label className="block text-sm"><span className="font-semibold">Assunto</span><input value={emailFor.subject} onChange={event => setEmailFor(current => current && { ...current, subject: event.target.value })} maxLength={160} className="mt-1.5 h-10 w-full rounded-xl border border-[#2a2622]/15 px-3 outline-none focus:border-[#a65e3f]" /></label>
+          <label className="block text-sm"><span className="font-semibold">Mensagem</span><textarea value={emailFor.text} onChange={event => setEmailFor(current => current && { ...current, text: event.target.value })} rows={9} className="mt-1.5 w-full resize-y rounded-xl border border-[#2a2622]/15 p-3 leading-6 outline-none focus:border-[#a65e3f]" /></label>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <button type="button" onClick={openGmail} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold">Abrir no Gmail</button>
+            <button type="button" disabled={sendEmail.isPending || emailFor.text.trim().length < 10} onClick={() => sendEmail.mutate({ userId: emailFor.lead.userId, subject: emailFor.subject, text: emailFor.text })} className="rounded-full bg-[#a65e3f] px-5 py-2 text-sm font-semibold text-white hover:bg-[#86472f] disabled:opacity-50">{sendEmail.isPending ? "Enviando…" : "Enviar agora"}</button>
+          </DialogFooter>
+        </>}
       </DialogContent>
     </Dialog>
 

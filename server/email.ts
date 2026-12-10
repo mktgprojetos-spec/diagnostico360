@@ -95,6 +95,13 @@ ${cta ? `<p style="margin:28px 0"><a href="${cta.url}" style="background:#a65e3f
 </div></body></html>`;
 }
 
+/** E-mail de acompanhamento escrito pela administradora no painel (texto simples; links viram clicáveis). */
+export function sendFollowUpEmail(input: { to: string; subject: string; text: string }) {
+  const body = input.text.split(/\n{2,}/).map(paragraph => `<p>${escape(paragraph).replace(/\n/g, "<br>").replace(/(https?:\/\/[^\s<]+)/g, url => `<a href="${url}" style="color:#a65e3f">${url}</a>`)}</p>`).join("");
+  const html = layout(input.subject, body).replace("Este é um e-mail automático do Diagnóstico Estratégico 360º.", "Taynara Campos · Diagnóstico Estratégico 360º · Responda este e-mail se quiser falar comigo.");
+  return sendEmail(input.to, input.subject, html, input.text);
+}
+
 /** E-mail para o cliente quando o relatório é aprovado. */
 export function sendReportReleasedEmail(input: { to: string; responsibleName?: string | null; assessmentId: number; baseUrl: string; hasVideo?: boolean }) {
   const reportUrl = `${input.baseUrl}/relatorio/${input.assessmentId}`;
