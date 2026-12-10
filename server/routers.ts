@@ -21,7 +21,7 @@ import { startEmailAccess } from "./emailAccess";
 import { appUrl, lastEmailError, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
 import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations } from "@shared/planning";
-import { clarityBookingUrl, reviewItemsFor, planQuote, planQuotes, recordBooking, getPlanByAssessment, isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, suggestQuestions, toClientPlan } from "./planning";
+import { clarityBookingUrl, reviewItemsFor, planQuote, planQuotes, recordBooking, getPlanByAssessment, isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, updateActionStatus, suggestQuestions, toClientPlan } from "./planning";
 
 const companyInput = z.object({
   name: z.string().min(2).max(180),
@@ -507,6 +507,13 @@ export const appRouter = router({
       }
       await setPlanStatus(input.planId, input.published ? "published" : "draft");
       return { published: input.published };
+    }),
+    /** O cliente (dono do plano publicado) e a consultora marcam a situação de uma etapa. */
+    setActionStatus: protectedProcedure.input(z.object({ planId: z.number().int().positive(), actionId: z.string().min(1).max(40), status: z.enum(["nao_iniciada", "em_andamento", "concluida", "bloqueada"]) })).mutation(async ({ ctx, input }) => {
+      const plan = await getPlanById(input.planId);
+      const isAdmin = ctx.user.role === "admin";
+      if (!plan || (!isAdmin && (!planningClientEnabled() || plan.userId !== ctx.user.id || plan.status !== "published"))) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+      return updateActionStatus(input.planId, input.actionId, input.status);
     }),
     mine: protectedProcedure.query(({ ctx }) => (planningClientEnabled() ? listPublishedPlansForUser(ctx.user.id) : [])),
     view: protectedProcedure.input(z.object({ planId: z.number().int().positive() })).query(async ({ ctx, input }) => {

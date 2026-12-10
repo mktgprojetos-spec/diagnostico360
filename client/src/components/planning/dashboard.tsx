@@ -1,6 +1,7 @@
 import { BCG_LABELS, GE_LABELS, PLAN_TIERS, bcgQuadrant, computeRfm, formatBRL, geEvaluation, planEndDate, planSummary, roadmapMonths, tierAllows, type DiagnosticInput, type Kpi, type PlanData, type PlanPeriod } from "@shared/planning";
 import { applyDecision, approvedProjects, attackOrder, formatKpiValue, kpiTrajectory, monthlyLoad, pendingDecisions, type DecisionChoice, type DeltaTone, type PlanDecision } from "@shared/planDecisions";
-import { AlertTriangle, ArrowRight, ChevronDown, Info } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, ChevronDown, Info } from "lucide-react";
+import { GOAL_STAGES, goalProgress, todayIso, type GoalStage } from "@shared/planProgress";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Empty, NumberField, OriginBadge, Pill, Section, type TabProps } from "./ui";
@@ -45,7 +46,8 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
             </svg>
             <div><p className="text-3xl font-semibold">{summary.readiness}%</p><p className="text-sm opacity-75">pronto para executar</p></div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <GoalStatusBlock data={data} />
+          <div className="grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
             <div><p className="text-xs opacity-70">Projetos</p><p className="text-xl font-semibold">{summary.approvedInitiatives}{period ? <span className="text-sm font-normal opacity-70"> de {PLAN_TIERS[period].maxApprovedInitiatives}</span> : null}</p></div>
             <div><p className="text-xs opacity-70">Investimento</p><p className="text-xl font-semibold">{formatBRL(summary.totalCost)}</p></div>
           </div>
@@ -59,6 +61,8 @@ export function PlanDashboard({ data, diagnostic, onNavigate, showAlerts = true,
           )}
         </section>
       </div>
+
+      <GoalsRoadmap data={data} />
 
       <ProjectsBoard data={data} projects={projects} colorOf={colorOf} />
 
@@ -340,5 +344,123 @@ export function TrajectoryChart({ kpi, data }: { kpi: Kpi; data: PlanData }) {
         {all.length > 3 && <text x={x(mid) + 6} y={y(all[mid].value) + (trajectory.to >= trajectory.from ? 18 : -10)} fontSize="11" fill="#6B625C">{all[mid].label} {formatKpiValue(all[mid].value, kpi)}</text>}
       </svg>
     </>
+  );
+}
+
+/* Metas: situação e roadmap ----------------------------------------------------------------- */
+
+export const GOAL_COLORS = ["#A65E3F", "#2F6B4F", "#4F6A86", "#A8701A", "#8C6BA8"];
+const STAGE_STYLE: Record<GoalStage, { dot: string; chip: string }> = {
+  a_decidir: { dot: "rgba(250,248,245,.25)", chip: "bg-[#f3f1ef] text-[#6b625c]" },
+  decidida: { dot: "#E8B9A0", chip: "bg-[#f8eee8] text-[#86472f]" },
+  em_execucao: { dot: "#F2C98A", chip: "bg-amber-50 text-amber-900" },
+  concluida: { dot: "#8FD1AE", chip: "bg-emerald-50 text-emerald-900" },
+};
+
+/** Quantas metas estão decididas, em execução e concluídas (quadro escuro do painel). */
+function GoalStatusBlock({ data }: { data: PlanData }) {
+  const goals = goalProgress(data);
+  if (!goals.length) return <p className="text-sm opacity-70">Defina as metas para acompanhar o andamento.</p>;
+  const stages: GoalStage[] = ["decidida", "em_execucao", "concluida"];
+  const pending = goals.filter(g => g.stage === "a_decidir").length;
+  const steps = goals.reduce((sum, g) => sum + g.steps, 0), done = goals.reduce((sum, g) => sum + g.done, 0);
+  return (
+    <div>
+      <p className="text-xs opacity-70">Metas do plano · {goals.length}</p>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        {stages.map(stage => {
+          const n = goals.filter(g => g.stage === stage).length;
+          return (
+            <div key={stage} className="rounded-2xl bg-white/[.06] p-3" title={GOAL_STAGES[stage].hint}>
+              <span className="block h-1.5 w-6 rounded-full" style={{ background: STAGE_STYLE[stage].dot }} />
+              <p className="mt-2 font-serif text-3xl leading-none">{n}</p>
+              <p className="mt-1 text-[11px] leading-tight opacity-75">{GOAL_STAGES[stage].label}{n === 1 ? "" : "s"}</p>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex h-2 gap-1" aria-hidden>{goals.map(g => <span key={g.id} className="flex-1 rounded-full" style={{ background: STAGE_STYLE[g.stage].dot }} />)}</div>
+      <p className="mt-2 text-xs opacity-70">{pending ? `${pending} meta${pending > 1 ? "s" : ""} ainda sem projeto aprovado · ` : ""}{done} de {steps} etapas feitas</p>
+    </div>
+  );
+}
+
+/** Roadmap das metas: uma faixa por meta, com os projetos no tempo e a situação de cada uma. */
+export function GoalsRoadmap({ data, title = "Roadmap das metas", bare }: { data: PlanData; title?: string; bare?: boolean }) {
+  const goals = goalProgress(data);
+  const months = roadmapMonths(data.context.startDate, data.context.horizonMonths);
+  const today = todayIso();
+  const [focus, setFocus] = useState<string | null>(null);
+  if (!goals.length || !months.length) return null;
+  const last = months[months.length - 1].key;
+  const col = (iso: string) => { const k = iso.slice(0, 7); const i = months.findIndex(m => m.key === k); return i >= 0 ? i : k > last ? months.length - 1 : 0; };
+  const todayCol = months.findIndex(m => m.key === today.slice(0, 7));
+  const todayPos = todayCol >= 0 ? ((todayCol + (Number(today.slice(8, 10)) - 1) / 31) / months.length) * 100 : null;
+  const stageCount = (stage: GoalStage) => goals.filter(g => g.stage === stage).length;
+
+  return (
+    <section className={bare ? "" : "rounded-[1.75rem] bg-white p-5 sm:p-7"}>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        {!bare ? (
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#a65e3f]">Andamento</p>
+            <h2 className="mt-1 font-serif text-2xl">{title}</h2>
+          </div>
+        ) : <span />}
+        <div className="flex flex-wrap gap-1.5">
+          {(["a_decidir", "decidida", "em_execucao", "concluida"] as const).map(stage => stageCount(stage) > 0 && <span key={stage} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STAGE_STYLE[stage].chip}`}>{stageCount(stage)} {GOAL_STAGES[stage].label.toLowerCase()}</span>)}
+        </div>
+      </div>
+      <div className={`${bare ? "mt-2" : "mt-5"} overflow-x-auto`}>
+        <div className="min-w-[640px]">
+          <div className="grid grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)] gap-4">
+            <span />
+            <div className="grid text-[10px] font-bold uppercase tracking-wider text-[#776e68]" style={{ gridTemplateColumns: `repeat(${months.length}, minmax(0, 1fr))` }}>{months.map(m => <span key={m.key} className={m.key === today.slice(0, 7) ? "text-[#2a2622]" : ""}>{shortMonth(m.label)}</span>)}</div>
+          </div>
+          <ul className="mt-2 space-y-2">
+            {goals.map(goal => {
+              const color = GOAL_COLORS[goal.index % GOAL_COLORS.length];
+              const dim = focus && focus !== goal.id;
+              return (
+                <li key={goal.id} className="grid grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)] items-stretch gap-4 transition" style={{ opacity: dim ? 0.35 : 1 }}>
+                  <button type="button" onClick={() => setFocus(focus === goal.id ? null : goal.id)} className="rounded-2xl p-3 text-left hover:bg-[#faf8f5]" aria-pressed={focus === goal.id}>
+                    <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} /><span className="text-[11px] font-bold uppercase tracking-[0.1em]" style={{ color }}>Meta {goal.index + 1}</span><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${STAGE_STYLE[goal.stage].chip}`}>{GOAL_STAGES[goal.stage].label}</span></span>
+                    <span className="mt-1 line-clamp-2 block text-sm font-semibold leading-snug">{goal.title}</span>
+                    {goal.steps > 0 && <span className="mt-1.5 flex items-center gap-2 text-[11px] text-[#6b625c]"><span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#f1e8e1]"><span className="block h-full rounded-full" style={{ width: `${(goal.done / goal.steps) * 100}%`, background: color }} /></span>{goal.done}/{goal.steps}</span>}
+                  </button>
+                  <div className="relative min-h-[3.5rem] rounded-2xl bg-[#faf8f5]">
+                    <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${months.length}, minmax(0, 1fr))` }} aria-hidden>{months.map((m, i) => <span key={m.key} className={i ? "border-l border-white" : ""} />)}</div>
+                    {todayPos !== null && <span className="absolute inset-y-0 w-0.5 bg-[#2a2622]" style={{ left: `${todayPos}%` }} aria-hidden />}
+                    {!goal.projects.length ? <span className="absolute inset-0 flex items-center px-3 text-xs text-[#9b8f87]">Sem projeto aprovado</span> : (
+                      <div className="relative space-y-1 p-1.5">
+                        {goal.projects.map(project => {
+                          const from = col(project.start || project.end), to = col(project.end || project.start);
+                          const total = project.actions.length, finished = project.actions.filter(a => a.status === "concluida").length;
+                          const late = project.actions.some(a => a.status !== "concluida" && a.end && a.end < today);
+                          return (
+                            <div key={project.id} className="relative h-6">
+                              <span className="absolute inset-y-0 flex items-center overflow-hidden rounded-full border-2 bg-white" title={`${project.title} · ${finished} de ${total} etapas`}
+                                style={{ left: `${(from / months.length) * 100}%`, width: `${((Math.max(to, from) - from + 1) / months.length) * 100}%`, borderColor: late ? "#B3443A" : color }}>
+                                <span className="absolute inset-y-0 left-0" style={{ width: `${total ? (finished / total) * 100 : 0}%`, background: color, opacity: 0.85 }} />
+                                <span className={`relative truncate px-2 text-[11px] font-semibold ${total && finished === total ? "text-white" : "text-[#2a2622]"}`}>{total && finished === total && <Check className="mr-1 inline h-3 w-3" />}{project.title}</span>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 pl-[calc(min(15rem,100%)+1rem)] text-[11px] text-[#6b625c]">
+            <span className="flex items-center gap-1.5"><span className="h-3 w-5 rounded-full border-2 border-[#A65E3F] bg-[linear-gradient(90deg,#A65E3F_50%,#fff_50%)]" /> parte preenchida = etapas feitas</span>
+            <span className="flex items-center gap-1.5"><span className="h-3 w-0.5 bg-[#2a2622]" /> hoje</span>
+            <span className="flex items-center gap-1.5"><span className="h-3 w-5 rounded-full border-2 border-[#B3443A]" /> etapa atrasada</span>
+          </p>
+        </div>
+      </div>
+    </section>
   );
 }

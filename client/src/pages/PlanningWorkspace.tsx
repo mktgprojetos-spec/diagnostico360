@@ -8,7 +8,8 @@ import NotFound from "@/pages/NotFound";
 import { AnsoffTab, BcgTab, ContentTab, GeTab, GutTab, IshikawaTab, RfmTab, SwotTab } from "@/components/planning/analysis";
 import { PlanDashboard } from "@/components/planning/dashboard";
 import { WorkspaceStepper } from "@/components/planning/stepper";
-import { ActionPlanTab, ObjectivesTab, RoadmapTab } from "@/components/planning/direction";
+import { ObjectivesTab } from "@/components/planning/direction";
+import { ActionPlanTab, RoadmapTab } from "@/components/planning/execution";
 import { InitiativesTab, OpportunitiesTab } from "@/components/planning/decision";
 import { PlanReport } from "@/components/planning/report";
 import { SessionTab } from "@/components/planning/session";
@@ -145,7 +146,7 @@ export default function PlanningWorkspace() {
     oportunidades: <OpportunitiesTab {...props} />,
     iniciativas: <InitiativesTab {...props} />,
     acao: <ActionPlanTab {...props} />,
-    roadmap: <RoadmapTab {...props} />,
+    roadmap: <RoadmapTab {...props} planId={planId} companyName={company?.name ?? null} />,
     relatorio: (
       <div className="space-y-5">
         <Section guide="relatorio" description="O relatório é montado com os dados do plano; seções vazias não aparecem. Escreva ou gere o resumo executivo, revise e publique para o cliente."
@@ -162,7 +163,7 @@ export default function PlanningWorkspace() {
             <span className="text-xs text-[#776e68]">IA neste plano: {usage.runs} uso(s), {(usage.promptTokens + usage.completionTokens).toLocaleString("pt-BR")} tokens{usage.failures ? `, ${usage.failures} falha(s)` : ""}.</span>
           </div>
         </Section>
-        <div className="overflow-hidden rounded-[1.75rem] border border-[#2a2622]/10"><PlanReport data={data} diagnostic={diagnostic} companyName={company?.name ?? null} sector={company?.sector} period={period} /></div>
+        <div className="overflow-hidden rounded-[1.75rem] border border-[#2a2622]/10"><PlanReport data={data} diagnostic={diagnostic} companyName={company?.name ?? null} sector={company?.sector} period={period} planId={planId} /></div>
       </div>
     ),
   };

@@ -1,6 +1,6 @@
 # Planejamento Estratégico Inteligente — especificação do Produto 2
 
-**Versão do método:** p1.6 · **Data:** 09/12/2026
+**Versão do método:** p1.7 · **Data:** 09/12/2026
 
 Produto de maior profundidade da esteira. Transforma um Diagnóstico Estratégico 360º aprovado em um plano estruturado, com matrizes conectadas, plano de ação e relatório. É operado pela consultora (painel administrativo); o cliente recebe um painel simples e o relatório quando o plano é publicado.
 
@@ -112,13 +112,24 @@ Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação.
 - **Projetos**: ordem de ataque (prioridade = impacto × urgência × facilidade) com cronograma do período, ou visão por investimento (barra empilhada e participação de cada projeto); clicar num projeto abre o detalhe ao lado (meta, quem, quando, custo, prioridade, por que importa, primeiro passo, origem).
 - **“Cabe na agenda?”**: horas por mês pedidas pelas ações aprovadas (campo “Horas por mês” em cada ação), empilhadas por projeto, contra as horas disponíveis por mês (`capacityHours`, editável no próprio gráfico). Meses acima do limite ficam destacados.
 - **Trajetória das metas**: para cada meta com valor de hoje e alvo em número (“R$ 25 mil”, “25.000”, “40k”…), a linha mês a mês até o prazo, com o crescimento necessário por mês.
+- **Metas do plano** (quadro escuro): quantas metas estão decididas (projetos aprovados, execução ainda não começou), em execução (alguma etapa começou) e concluídas (todas as etapas feitas), mais as que ainda estão sem projeto aprovado (`goalProgress` em `shared/planProgress.ts`).
+- **Roadmap das metas**: uma faixa por meta com a situação, o progresso das etapas e os projetos no tempo (parte preenchida = etapas feitas, contorno vermelho = etapa atrasada, linha de hoje); clicar numa meta destaca só ela.
 - Os demais pontos de atenção ficam numa lista recolhível.
 
+**Execução gamificada** (`shared/planProgress.ts`, `client/src/components/planning/execution.tsx`):
+- **Pontos**: 10 por etapa concluída, +5 se dentro do prazo, +20 por projeto entregue e +50 por meta alcançada. Seis níveis (Largada, Em movimento, Ritmo firme, Tração, Alta performance, Plano cumprido), sequência de semanas seguidas com etapa concluída e sete conquistas (Primeiro passo, Em dia, Constância, Projeto entregue, Meio do caminho, Meta alcançada, Plano cumprido). Cada etapa guarda o dia em que foi concluída (`doneAt`).
+- **Quem marca**: o cliente, no painel dele, e a consultora, no cronograma e no plano de ação. O cliente usa `planning.setActionStatus` (só o dono do plano publicado ou a administradora), que muda apenas a situação da etapa, relendo o plano e gravando com controle de revisão. Se a consultora estiver com a área de trabalho aberta, recarrega a página para ver as marcações do cliente.
+- **Cronograma**: placar (nível, pontos, semanas seguidas, etapas feitas e conquistas), próximas missões com “Concluir +15” e calendário mensal com cada etapa no dia do prazo. A linha do tempo das metas fica na segunda visão.
+- **Agenda**: “Levar para minha agenda” baixa um arquivo .ics (Google, Outlook, iPhone) com um evento de dia inteiro no prazo de cada etapa aberta e lembrete na véspera; cada etapa também tem “Google Agenda”. Se as datas mudarem, o cliente baixa de novo.
+- **Plano de ação**: tabela por projeto com filtro por situação e projeto, busca, situação editável na linha, responsável e datas editáveis direto na tabela e o restante (por quê, como, onde, quanto, horas, recursos) ao expandir a etapa. Campos faltando ficam em amarelo.
+- **Riscos**: matriz 3×3 de chance × impacto colorida (verde, âmbar, vermelho) com os riscos numerados; clicar num risco abre a edição e clicar numa casa o move. Avisa quando há risco alto sem prevenção ou responsável.
+
 **Painel do cliente** (`client/src/components/planning/clientDashboard.tsx`): enxuto, sem investimentos detalhados, carga de horas, alertas nem histórico de decisões (ficam com a consultora). Mostra, nesta ordem:
-- **Para onde vamos**: a meta principal, o prazo, os meses do plano (“Mês 2 de 6”) e quantas etapas já foram feitas.
-- **O que fazer agora**: as 3 próximas etapas (travadas e atrasadas primeiro, depois as em andamento e as que começam antes), com quem faz, até quando e a situação.
+- **Para onde vamos**: a meta principal, o prazo e os meses do plano (“Mês 2 de 6”).
+- **O que fazer agora**: as 3 próximas etapas (travadas e atrasadas primeiro, depois as em andamento e as que vencem antes), com quem faz, até quando, a situação e os botões “Concluir” (com os pontos que rende) e “Comecei”.
+- **Placar**: nível, pontos, semanas seguidas, etapas feitas e conquistas.
 - **Mapa das metas**: um caminho mês a mês até a chegada, com o trecho já percorrido e “Você está aqui”; cada projeto é uma parada no mês em que termina (concluído em verde, contorno vermelho se tem etapa atrasada). Escolher uma meta acende só os projetos dela e mostra o valor-alvo na chegada; tocar numa parada abre a meta, as etapas feitas, os meses, o responsável e o próximo passo. No celular o mapa rola para o lado.
-- **Os projetos, em ordem**: lista com progresso das etapas, meses e responsável, e o botão para o relatório completo.
+- **Calendário** com “Levar para minha agenda” e o botão para o relatório completo.
 
 **Área de trabalho**: com o plano liberado, uma faixa de etapas (Escuta, Direção, Análise, Decisão, Execução) mostra progresso e pendências de cada uma, e o cartão “Próxima ação” leva para onde ela se resolve. O menu lateral mostra só as ferramentas da etapa atual, além de Painel e Relatório.
 
@@ -127,9 +138,11 @@ Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação.
 - **Mapa de oportunidades**: contagem por quadrante (Fazer já, Planejar, Se sobrar tempo, Adiar) e a matriz resultado × esforço em 5×5 com bolinhas numeradas; clicar numa bolinha abre o detalhe ao lado (ajuste das notas, origem, contexto recolhido e “Transformar em projeto”), e clicar numa casa do mapa move a ideia selecionada.
 - **Projetos prioritários**: vagas do plano preenchidas, investimento aprovado e quantos aguardam decisão; lista em “Para decidir”, “Aprovados” e “Deixados para depois”, cada linha com meta ligada, medidores de impacto, urgência e facilidade e a nota. Sem meta ligada, o botão vira “Escolher meta”; os campos de edição abrem só ao expandir a linha.
 
+**Objetivos citados na sessão**: além dos que a IA encontrou, a consultora pode incluir outro objetivo pelo campo da própria caixa; cada um pode virar objetivo (“Usar”) ou sair da lista.
+
 **Etapa Análise** (`client/src/components/planning/analysis.tsx`): toda matriz abre com o cartão “Leitura rápida”, que diz em uma frase o que ela mostra, e traz o gráfico como peça principal; os campos de edição só aparecem ao clicar no item.
 - **SWOT**: estratégia sugerida pelo cruzamento dos pesos (Ofensiva, Proteção, Reforço ou Sobrevivência), barras de forças × fraquezas e oportunidades × ameaças e a matriz com eixos Ajuda/Atrapalha × Interno/Externo; fraqueza vira problema na GUT pelo detalhe do item.
-- **GUT**: o problema a atacar primeiro, quantos são críticos e quantos falta validar; ranking com medidores de G, U e T e barra da nota colorida por gravidade (crítico ≥ 64, alto ≥ 27, moderado).
+- **GUT**: o problema a atacar primeiro, quantos são críticos e quantos falta validar; gráfico gravidade × urgência com o tamanho da bolha pela tendência e as zonas Atacar já, Planejar, Resolver rápido e Acompanhar; ranking com medidores de G, U e T e barra da nota colorida por gravidade (crítico ≥ 64, alto ≥ 27, moderado).
 - **Ishikawa**: problemas em abas, espinha de peixe com as seis áreas acima e abaixo da linha até o efeito, causas como etiquetas (clique marca causa-raiz) e a leitura com as causas-raiz a resolver.
 - **BCG**: participação da receita por quadrante, alertas de portfólio (nada em crescimento, receita em produtos para rever, dependência de produtos maduros), quadrantes coloridos e detalhe do produto ao clicar na bolha, onde também se editam receita, crescimento e participação.
 - **GE-McKinsey**: onde colocar recursos e onde tirar o pé, contagem por estratégia, matriz 3×3 com cada produto posicionado pela nota dentro da faixa e barras de mercado e força; as notas dos fatores abrem ao expandir o produto.
@@ -137,7 +150,12 @@ Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação.
 - **RFM**: o grupo que concentra a receita, ticket por cliente e quanto da receita está em clientes que estão se afastando; cada grupo compara % de clientes × % de receita, com a ação.
 - **Conteúdo**: funil com a quantidade por etapa, lacunas (frente sem conteúdo, etapa vazia, conteúdo sem meta) e a matriz Atrai/Converte × Emocional/Racional.
 
-**Relatório**: abre com capa, índice clicável e visão executiva (o plano em 30 segundos, onde o plano atua nas 8 dimensões do diagnóstico, o que fazer primeiro, onde investir e como saber que funcionou); o detalhamento por ferramenta vem depois.
+**Relatório**: capa, índice clicável, “O plano em 30 segundos” e quatro capítulos na ordem de uso, cada ferramenta com o passo, a pergunta, como ler, o desenho e uma frase do que ele diz:
+1. **Ponto de partida**: notas do diagnóstico com as áreas que o plano ataca, o que a sessão confirmou e revelou, e as metas com “hoje → meta” e a trajetória.
+2. **Análise**: SWOT, GUT (gráfico), Ishikawa (espinha de peixe), BCG com o selo da GE-McKinsey, Ansoff, RFM e conteúdo, todas desenhadas.
+3. **Decisão**: matriz impacto × esforço e a tabela de projetos prioritários (ordenar por prioridade, início ou investimento; clicar abre as etapas), com a divisão do investimento.
+4. **Execução**: roadmap das metas, tabela do plano de ação (filtro por situação e projeto; clicar mostra por quê, como e onde), calendário com o arquivo para a agenda e matriz de riscos.
+Blocos repetidos foram unidos: notas do diagnóstico e “onde o plano atua” viraram um gráfico, “o que fazer primeiro”, “onde investir”, projetos e investimento viraram a tabela de projetos, e metas e trajetórias ficaram num só bloco.
 
 ## 6. Cardápio de serviços
 
@@ -145,7 +163,7 @@ Iniciativas podem ser marcadas como “apoio especializado” e ligadas a um ser
 
 ## 7. Relatório
 
-Seções montadas a partir dos dados (as vazias não aparecem): resumo executivo, ponto de partida, o que a sessão revelou, direção estratégica, SWOT, problemas e causas, portfólio, Ansoff, RFM, conteúdo, oportunidades, iniciativas, 5W2H, roadmap por trimestre, riscos, investimento, limitações e próximo passo (Acompanhamento Estratégico). Impressão/PDF pelo navegador.
+Montado a partir dos dados, nos quatro capítulos da seção 5.1 (blocos vazios não aparecem), terminando com os métodos usados, limitações e o próximo passo (Acompanhamento Estratégico). Impressão/PDF pelo navegador.
 
 ## 8. Dados, acesso e segurança
 

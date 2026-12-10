@@ -7,6 +7,7 @@ import { appUrl, sendPlanPaidOwnerEmail } from "./email";
 import { calculateDiagnostic, type DiagnosticResult } from "./diagnostic";
 import { invokeLLM } from "./_core/llm";
 import { buildReviewItems } from "@shared/diagnosticReview";
+import { setActionStatus } from "@shared/planProgress";
 import { parseReportEdits } from "@shared/reportContent";
 import { workModeFromSize } from "@shared/diagnostic";
 
@@ -97,6 +98,32 @@ export async function savePlanData(planId: number, data: PlanData, baseRevision:
   const affected = (result as { affectedRows?: number }).affectedRows ?? 0;
   if (!affected) throw new TRPCError({ code: "CONFLICT", message: "O planejamento foi alterado em outra aba. Recarregue a página para não sobrescrever as mudanças." });
   return { revision: baseRevision + 1 };
+}
+
+/** Hoje no horário de Brasília (AAAA-MM-DD). */
+export const brasiliaToday = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+
+/**
+ * Marca a situação de uma etapa sem mexer no resto do plano (usado pelo cliente no painel
+ * e pela consultora no cronograma). Relê o plano e grava com controle de revisão, tentando
+ * de novo se outra gravação acontecer no meio.
+ */
+export async function updateActionStatus(planId: number, actionId: string, status: "nao_iniciada" | "em_andamento" | "concluida" | "bloqueada") {
+  const database = await db();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const plan = await getPlanById(planId);
+    if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+    const data = parsePlanData(safeJson(plan.data));
+    const action = data.actions.find(a => a.id === actionId);
+    const approved = action && data.initiatives.some(i => i.id === action.initiativeId && i.status === "aprovada");
+    if (!action || !approved) throw new TRPCError({ code: "NOT_FOUND", message: "Etapa não encontrada." });
+    const next = setActionStatus(data, actionId, status, brasiliaToday());
+    const [result] = await database.update(strategicPlans)
+      .set({ data: JSON.stringify(planDataSchema.parse(next)), revision: sql`${strategicPlans.revision} + 1` })
+      .where(and(eq(strategicPlans.id, planId), eq(strategicPlans.revision, plan.revision)));
+    if (((result as { affectedRows?: number }).affectedRows ?? 0) > 0) return { revision: plan.revision + 1, action: next.actions.find(a => a.id === actionId)! };
+  }
+  throw new TRPCError({ code: "CONFLICT", message: "O plano está sendo atualizado agora. Tente de novo em instantes." });
 }
 
 export async function setPlanStatus(planId: number, status: "draft" | "published") {
