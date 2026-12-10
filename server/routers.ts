@@ -7,6 +7,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
 import { sendResumeLink } from "./emailAccess";
 import { normalizeInstagram } from "@shared/instagram";
+import { FREE_USED_MESSAGE, newAssessmentRule } from "@shared/reassessment";
 import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
@@ -124,11 +125,11 @@ export const appRouter = router({
     create: protectedProcedure.mutation(async ({ ctx }) => {
       const company = await getCompanyForUser(ctx.user.id);
       if (!company) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Cadastre a empresa antes de iniciar." });
-      const latestSubmitted = await getLatestSubmittedAssessment(ctx.user.id);
       // Administradoras podem criar diagnósticos de teste a qualquer momento.
-      if (latestSubmitted?.submittedAt && ctx.user.role !== "admin") {
-        const availableAt = latestSubmitted.submittedAt.getTime() + 90 * 24 * 60 * 60 * 1000;
-        if (Date.now() < availableAt) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Uma nova avaliação estará disponível a partir de ${new Date(availableAt).toLocaleDateString("pt-BR")}. Para revisar cenários antes disso, agende o Planejamento Estratégico Inteligente.` });
+      if (ctx.user.role !== "admin") {
+        const rule = newAssessmentRule(await getAssessmentsForUser(ctx.user.id));
+        if (!rule.allowed && rule.reason === "free_used") throw new TRPCError({ code: "PRECONDITION_FAILED", message: FREE_USED_MESSAGE });
+        if (!rule.allowed && rule.reason === "maturation") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Uma nova avaliação estará disponível a partir de ${rule.availableAt.toLocaleDateString("pt-BR")}. Para revisar cenários antes disso, agende o Planejamento Estratégico Inteligente.` });
       }
       return createAssessment(ctx.user.id, company.id, DIAGNOSTIC_VERSION);
     }),
