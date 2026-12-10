@@ -204,6 +204,8 @@ export const actionSchema = z.object({
   status: z.enum(["nao_iniciada", "em_andamento", "concluida", "bloqueada"]).default("nao_iniciada"),
   /** Horas por mês que a ação pede enquanto dura (estimativa; alimenta o gráfico de carga). */
   hours: z.number().min(0).max(744).default(0),
+  /** Dia em que a etapa foi marcada como concluída (pontuação e sequência semanal). */
+  doneAt: isoDate.default(""),
 });
 
 export const riskSchema = z.object({ id, initiativeId: z.string().max(40).default(""), text: longText, probability: scale3, impact: scale3, mitigation: longText.default(""), owner: shortText.default("") });
@@ -455,7 +457,7 @@ export const TOOL_GUIDE: Record<GuideKey, { name: string; short: string; tag: st
   oportunidades: { short: "Oportunidades", tag: "Impacto × esforço", name: "Oportunidades priorizadas", technical: "Matriz impacto × esforço", question: "O que traz mais resultado com menos esforço?", howToRead: "Ganhos rápidos vêm primeiro; grandes apostas pedem recursos planejados." },
   iniciativas: { short: "Projetos prioritários", tag: "Iniciativas", name: "Projetos prioritários", technical: "Priorização de iniciativas", question: "Em que vale investir tempo e dinheiro agora?", howToRead: "Ordenados por impacto, urgência e facilidade; cada projeto atende a uma meta." },
   acao: { short: "Plano de ação", tag: "5W2H", name: "Plano de ação", technical: "Método 5W2H", question: "Quem faz o quê, onde, como, até quando e com quanto?", howToRead: "Cada linha responde: o quê, por quê, onde, quem, quando, como e quanto custa." },
-  roadmap: { short: "Cronograma", tag: "Roadmap", name: "Cronograma", technical: "Roadmap", question: "O que acontece em cada mês ou trimestre?", howToRead: "As barras mostram o início e o fim de cada ação, agrupadas por meta." },
+  roadmap: { short: "Cronograma", tag: "Roadmap", name: "Cronograma", technical: "Roadmap", question: "O que acontece em cada mês ou trimestre?", howToRead: "Cada etapa aparece no dia do prazo; cada etapa concluída rende pontos e conquistas." },
   riscos: { short: "Riscos", tag: "Probabilidade × impacto", name: "Riscos e como preveni-los", technical: "Matriz de probabilidade × impacto", question: "O que pode atrapalhar e o que fazer antes?", howToRead: "Riscos com probabilidade e impacto altos precisam de um plano de prevenção e um responsável." },
   relatorio: { short: "Relatório", tag: "Documento final", name: "Relatório estratégico", technical: "Documento do planejamento", question: "O que foi decidido e por quê?", howToRead: "Reúne todas as análises, metas e o plano em um documento para consulta." },
 };
@@ -1000,6 +1002,7 @@ export function approveInitiative(plan: PlanData, initiativeId: string, period?:
     resources: initiative.execution === "apoio" ? `Apoio especializado: ${SERVICE_MENU.find(s => s.id === initiative.serviceId)?.name ?? "a definir"}` : "",
     status: "nao_iniciada" as const,
     hours: 0,
+    doneAt: "",
   }];
   return { plan: { ...plan, initiatives, actions } };
 }

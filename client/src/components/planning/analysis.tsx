@@ -88,7 +88,7 @@ const SWOT: Record<SwotItem["quadrant"], { title: string; sub: string; tone: Ton
   T: { title: "Ameaças", sub: "Externo · atrapalha", tone: "red", placeholder: "Nova ameaça…" },
 };
 
-function swotStrategy(s: number, w: number, o: number, t: number) {
+export function swotStrategy(s: number, w: number, o: number, t: number) {
   if (s >= w && o >= t) return { label: "Ofensiva", text: "Use as forças para aproveitar as oportunidades." };
   if (s >= w) return { label: "Proteção", text: "Use as forças para se defender das ameaças." };
   if (o >= t) return { label: "Reforço", text: "Corrija as fraquezas para conseguir aproveitar as oportunidades." };
@@ -194,6 +194,7 @@ export function GutTab({ data, update, readOnly }: TabProps) {
             </div>}>
             <p>{G_LABELS[top.g - 1]}, {U_LABELS[top.u - 1].toLowerCase()} e {T_LABELS[top.t - 1].toLowerCase()}.</p>
           </Reading>
+          <GutChart ranked={ranked} open={open} onPick={id => setOpen(id)} />
           <div className="flex flex-wrap gap-3 px-1 text-xs text-[#6b625c]">{(["red", "amber", "gray"] as const).map((tone, i) => <span key={tone} className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: C[tone].color }} />{["Crítico (64+)", "Alto (27 a 63)", "Moderado (até 26)"][i]}</span>)}</div>
           <ol className="space-y-2">
             {ranked.map((problem, index) => {
@@ -238,6 +239,62 @@ export function GutTab({ data, update, readOnly }: TabProps) {
         </div>
       )}
     </Section>
+  );
+}
+
+/** Gráfico da GUT: gravidade × urgência, com o tamanho da bolha pela tendência. */
+export function GutChart({ ranked, open, onPick }: { ranked: ReturnType<typeof rankProblems>; open: string | null; onPick: (id: string) => void }) {
+  const W = 560, H = 360, pad = { l: 46, r: 14, t: 14, b: 40 };
+  const cell = { w: (W - pad.l - pad.r) / 5, h: (H - pad.t - pad.b) / 5 };
+  const cx = (u: number) => pad.l + (u - 0.5) * cell.w;
+  const cy = (g: number) => pad.t + (5.5 - g) * cell.h;
+  const seen = new Map<string, number>();
+  const zones: Array<{ label: string; hint: string; tone: Tone; x: number; y: number; w: number; h: number }> = [
+    { label: "Atacar já", hint: "grave e urgente", tone: "red", x: pad.l + 2 * cell.w, y: pad.t, w: 3 * cell.w, h: 3 * cell.h },
+    { label: "Planejar", hint: "grave, pode esperar um pouco", tone: "amber", x: pad.l, y: pad.t, w: 2 * cell.w, h: 3 * cell.h },
+    { label: "Resolver rápido", hint: "urgente, mas menos grave", tone: "blue", x: pad.l + 2 * cell.w, y: pad.t + 3 * cell.h, w: 3 * cell.w, h: 2 * cell.h },
+    { label: "Acompanhar", hint: "nem grave nem urgente", tone: "gray", x: pad.l, y: pad.t + 3 * cell.h, w: 2 * cell.w, h: 2 * cell.h },
+  ];
+  const zoneOf = (g: number, u: number) => zones[g >= 3 ? (u >= 3 ? 0 : 1) : (u >= 3 ? 2 : 3)];
+  return (
+    <div className="grid items-center gap-5 rounded-[1.5rem] border border-[#2a2622]/10 p-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Gráfico da GUT: gravidade por urgência; bolhas maiores pioram mais rápido">
+        {zones.map(z => <rect key={z.label} x={z.x} y={z.y} width={z.w} height={z.h} fill={C[z.tone].bg} />)}
+        {zones.map(z => <text key={`${z.label}-t`} x={z.x + (z.label === "Atacar já" || z.label === "Resolver rápido" ? z.w - 8 : 8)} y={z.y + (z.y === pad.t ? 16 : z.h - 8)} textAnchor={z.label === "Atacar já" || z.label === "Resolver rápido" ? "end" : "start"} fontSize={11} fontWeight={700} letterSpacing={1} fill={C[z.tone].color}>{z.label.toUpperCase()}</text>)}
+        {[1, 2, 3, 4, 5].map(v => <text key={`u${v}`} x={cx(v)} y={H - pad.b + 16} textAnchor="middle" fontSize={11} fill="#776e68">{v}</text>)}
+        {[1, 2, 3, 4, 5].map(v => <text key={`g${v}`} x={pad.l - 10} y={cy(v) + 4} textAnchor="end" fontSize={11} fill="#776e68">{v}</text>)}
+        <text x={(pad.l + W - pad.r) / 2} y={H - 6} textAnchor="middle" fontSize={11} fontWeight={600} fill="#776e68">Urgência →</text>
+        <text transform={`translate(12 ${(pad.t + H - pad.b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={11} fontWeight={600} fill="#776e68">Gravidade →</text>
+        {[...ranked].reverse().map(problem => {
+          const index = ranked.indexOf(problem);
+          const key = `${problem.g}-${problem.u}`;
+          const k = seen.get(key) ?? 0; seen.set(key, k + 1);
+          const x = cx(problem.u) + (k % 3 - (k > 0 ? 1 : 0)) * 18, y = cy(problem.g) - Math.floor(k / 3) * 18;
+          const sev = severity(problem.score);
+          const r = 9 + problem.t * 3;
+          const on = open === problem.id;
+          return (
+            <g key={problem.id} role="button" tabIndex={0} onClick={() => onPick(problem.id)} onKeyDown={e => { if (e.key === "Enter") onPick(problem.id); }} className="cursor-pointer outline-none">
+              <title>{`${index + 1}º ${problem.title}\nGravidade ${problem.g} · Urgência ${problem.u} · Tendência ${problem.t} · nota ${problem.score}`}</title>
+              <circle cx={x} cy={y} r={r} fill={C[sev.tone].color} fillOpacity={0.88} stroke={on ? "#2a2622" : "#fff"} strokeWidth={on ? 3.5 : 2} />
+              <text x={x} y={y + 4} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff">{index + 1}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="space-y-3">
+        <p className="text-sm leading-6 text-[#4a433e]">Cada bolha é um problema, numerada pela ordem da nota. <strong>Quanto maior a bolha, mais rápido ele piora</strong> se nada for feito.</p>
+        <ul className="space-y-1.5">
+          {ranked.slice(0, 5).map((p, i) => { const z = zoneOf(p.g, p.u); return (
+            <li key={p.id}><button type="button" onClick={() => onPick(p.id)} className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-sm hover:bg-[#faf8f5] ${open === p.id ? "bg-[#faf8f5]" : ""}`}>
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ background: C[severity(p.score).tone].color }}>{i + 1}</span>
+              <span className="min-w-0 flex-1 truncate">{p.title}</span>
+              <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide" style={{ background: C[z.tone].bg, color: C[z.tone].color }}>{z.label}</span>
+            </button></li>
+          ); })}
+        </ul>
+      </div>
+    </div>
   );
 }
 

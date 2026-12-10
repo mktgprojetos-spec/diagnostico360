@@ -2,6 +2,7 @@ import { PLAN_TIERS, planEndDate, roadmapMonths, type Action, type PlanData, typ
 import { approvedProjects, attackOrder } from "@shared/planDecisions";
 import { ArrowRight, CalendarDays, Check, CircleDot, Flag, MapPin, User } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Missions, PlanCalendar, Scoreboard, type StatusSetter } from "./execution";
 
 /**
  * Painel do cliente: só o essencial para decidir e executar.
@@ -20,7 +21,7 @@ const day = (iso: string) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateStri
 const month = (iso: string) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(".", "").replace(" de ", "/") : "");
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-export function ClientDashboard({ data, period, onOpenReport }: { data: PlanData; period?: PlanPeriod | null; onOpenReport?: () => void }) {
+export function ClientDashboard({ data, period, onOpenReport, onStatus, planId, companyName }: { data: PlanData; period?: PlanPeriod | null; onOpenReport?: () => void; onStatus?: StatusSetter; planId?: number; companyName?: string | null }) {
   const today = todayIso();
   const months = roadmapMonths(data.context.startDate, data.context.horizonMonths);
   const end = planEndDate(data.context);
@@ -33,9 +34,6 @@ export function ClientDashboard({ data, period, onOpenReport }: { data: PlanData
   const done = actions.filter(a => a.status === "concluida").length;
   const late = (a: Action) => a.status !== "concluida" && !!a.end && a.end < today;
 
-  // O que fazer agora: travadas e atrasadas primeiro, depois o que está em andamento e o que começa antes.
-  const rank = (a: Action) => (a.status === "bloqueada" ? 0 : late(a) ? 1 : a.status === "em_andamento" ? 2 : 3);
-  const focus = actions.filter(a => a.status !== "concluida").sort((a, b) => rank(a) - rank(b) || (a.start || "9999").localeCompare(b.start || "9999")).slice(0, 3);
 
   const lead = data.objectives[0]?.title;
   const tier = period ? PLAN_TIERS[period] : null;
@@ -52,7 +50,7 @@ export function ClientDashboard({ data, period, onOpenReport }: { data: PlanData
         <div>
           <div className="flex items-baseline justify-between text-sm">
             <span className="font-semibold">{finished ? "Plano concluído" : started ? `Mês ${current + 1} de ${months.length}` : `Começa em ${day(data.context.startDate)}`}</span>
-            <span className="text-white/60">{done} de {actions.length} etapas feitas</span>
+            {end && <span className="text-white/60">termina em {day(end)}</span>}
           </div>
           <div className="mt-3 flex gap-1" aria-label="Meses do plano">
             {months.map((m, i) => (
@@ -65,67 +63,13 @@ export function ClientDashboard({ data, period, onOpenReport }: { data: PlanData
         </div>
       </section>
 
-      {/* O que fazer agora */}
-      <section>
-        <h2 className="flex items-baseline gap-3 px-1 font-serif text-2xl">O que fazer agora <span className="hidden font-sans text-sm text-[#776e68] sm:inline">as próximas etapas do plano</span></h2>
-        {!focus.length ? (
-          <p className="mt-3 flex items-center gap-2 rounded-[1.5rem] bg-[#EAF4EE] p-5 font-semibold text-[#2F6B4F]"><Check className="h-5 w-5" /> Tudo em dia. Nenhuma etapa pendente.</p>
-        ) : (
-          <ol className="mt-3 grid gap-3 md:grid-cols-3">
-            {focus.map((action, index) => {
-              const status = late(action) && action.status !== "bloqueada" ? { label: "Atrasada", color: "#B3443A", bg: "#FBEDEB" } : STATUS[action.status];
-              const project = projectOf(action.initiativeId);
-              return (
-                <li key={action.id} className={`flex flex-col rounded-[1.5rem] bg-white p-5 shadow-[0_0_0_1px_rgba(42,38,34,0.08)] ${index === 0 ? "ring-2 ring-[#A65E3F]" : ""}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-serif text-3xl leading-none text-[#A65E3F]">{index + 1}</span>
-                    <span className="rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background: status.bg, color: status.color }}>{status.label}</span>
-                  </div>
-                  <p className="mt-3 text-[17px] font-semibold leading-snug">{action.what}</p>
-                  {project && <p className="mt-1 text-xs text-[#776e68]">Projeto: {project.title}</p>}
-                  <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-4 text-sm text-[#4a433e]">
-                    {action.who && <span className="flex items-center gap-1.5"><User className="h-4 w-4 text-[#A65E3F]" />{action.who}</span>}
-                    {action.end && <span className="flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-[#A65E3F]" />até {day(action.end)}</span>}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
+      <Missions data={data} onStatus={onStatus} limit={3} title="O que fazer agora" hint="as próximas etapas do plano" />
+
+      <Scoreboard data={data} />
 
       <GoalsMap data={data} projects={projects} months={months} current={finished ? months.length : started ? current : -1} today={today} />
 
-        {/* Como vamos chegar */}
-        <section>
-          <h2 className="px-1 font-serif text-2xl">Os projetos, em ordem</h2>
-          <ol className="mt-3 grid gap-2.5 md:grid-cols-2">
-            {projects.map((project, index) => {
-              const total = project.actions.length;
-              const finishedSteps = project.actions.filter(a => a.status === "concluida").length;
-              const hasLate = project.actions.some(late);
-              const pct = total ? finishedSteps / total : 0;
-              return (
-                <li key={project.id} className="flex items-center gap-4 rounded-[1.5rem] bg-white p-4 shadow-[0_0_0_1px_rgba(42,38,34,0.08)]">
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-serif text-lg ${pct === 1 ? "bg-[#2F6B4F] text-white" : index === 0 ? "bg-[#2a2622] text-white" : "bg-[#f1e8e1] text-[#2a2622]"}`}>{pct === 1 ? <Check className="h-5 w-5" /> : index + 1}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold leading-snug">{project.title}</span>
-                    <span className="mt-2 flex items-center gap-3">
-                      <span className="h-2 flex-1 overflow-hidden rounded-full bg-[#f1e8e1]"><span className="block h-full rounded-full" style={{ width: `${Math.max(pct * 100, pct ? 6 : 0)}%`, background: hasLate ? "#B3443A" : "#2F6B4F" }} /></span>
-                      <span className="shrink-0 text-xs text-[#6b625c]">{finishedSteps} de {total} {total === 1 ? "etapa" : "etapas"}</span>
-                    </span>
-                    <span className="mt-1.5 flex flex-wrap gap-x-3 text-xs text-[#776e68]">
-                      {project.start && <span>{month(project.start)}{project.end && project.end.slice(0, 7) !== project.start.slice(0, 7) ? ` → ${month(project.end)}` : ""}</span>}
-                      {project.owner && <span>{project.owner}</span>}
-                      {hasLate && <span className="font-semibold text-[#B3443A]">tem etapa atrasada</span>}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-            {!projects.length && <li className="rounded-[1.5rem] bg-white p-5 text-sm text-[#776e68]">Os projetos aparecem aqui quando o plano for aprovado.</li>}
-          </ol>
-        </section>
+      <PlanCalendar data={data} onStatus={onStatus} planId={planId ?? "plano"} companyName={companyName} />
 
       {onOpenReport && (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-[1.5rem] bg-[#f1e8e1] p-5">

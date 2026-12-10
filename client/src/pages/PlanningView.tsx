@@ -6,6 +6,10 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import NotFound from "@/pages/NotFound";
 import { ClientDashboard } from "@/components/planning/clientDashboard";
+import { celebrate } from "@/components/planning/execution";
+import { setActionStatus, todayIso } from "@shared/planProgress";
+import type { Action } from "@shared/planning";
+import { toast } from "sonner";
 import { PlanReport } from "@/components/planning/report";
 
 /** Visão do cliente: painel enxuto (o que fazer agora, metas e projetos) e relatório estratégico (somente leitura). */
@@ -15,6 +19,19 @@ export default function PlanningView() {
   const valid = Number.isInteger(planId) && planId > 0;
   const { user, loading } = useAuth();
   const query = trpc.planning.view.useQuery({ planId }, { enabled: valid && Boolean(user), retry: false });
+  const utils = trpc.useUtils();
+  const mark = trpc.planning.setActionStatus.useMutation({
+    onError: error => { toast.error(error.message || "Não foi possível salvar. Tente de novo."); utils.planning.view.invalidate({ planId }); },
+  });
+  // O cliente marca a etapa: a tela muda na hora (com os pontos) e o servidor grava em seguida.
+  const onStatus = (actionId: string, status: Action["status"]) => {
+    const current = query.data;
+    if (!current) return;
+    const next = setActionStatus(current.plan.data, actionId, status, todayIso());
+    if (status === "concluida") celebrate(current.plan.data, next, actionId);
+    utils.planning.view.setData({ planId }, old => (old ? { ...old, plan: { ...old.plan, data: next } } : old));
+    mark.mutate({ planId, actionId, status });
+  };
   const [tab, setTab] = useState<"painel" | "relatorio">(() => (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("aba") === "relatorio" ? "relatorio" : "painel"));
 
   if (!valid) return <NotFound />;
@@ -53,7 +70,7 @@ export default function PlanningView() {
       </header>
       {preview && <p className="bg-amber-50 px-5 py-2 text-center text-xs text-amber-900 print:hidden">Pré-visualização administrativa: o cliente só vê este plano depois de publicado.</p>}
       <main className="mx-auto max-w-6xl px-5 py-8 print:p-0 lg:px-10">
-        {tab === "painel" ? <ClientDashboard data={plan.data} period={plan.period} onOpenReport={() => setTab("relatorio")} /> : <div className="overflow-hidden rounded-[1.75rem] border border-[#2a2622]/10 print:rounded-none print:border-0"><PlanReport data={plan.data} diagnostic={diagnostic} companyName={companyName} sector={sector} period={plan.period} /></div>}
+        {tab === "painel" ? <ClientDashboard data={plan.data} period={plan.period} onOpenReport={() => setTab("relatorio")} onStatus={preview ? undefined : onStatus} planId={plan.id} companyName={companyName} /> : <div className="overflow-hidden rounded-[1.75rem] border border-[#2a2622]/10 print:rounded-none print:border-0"><PlanReport data={plan.data} diagnostic={diagnostic} companyName={companyName} sector={sector} period={plan.period} planId={plan.id} /></div>}
       </main>
     </div>
   );
