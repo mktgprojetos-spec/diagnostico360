@@ -20,7 +20,7 @@ export const PILLARS = [
   { id: "direcao", title: "Direção", description: "O quanto o negócio sabe para onde vai e por que é escolhido.", dimensions: ["strategy", "positioning"] },
   { id: "clientes", title: "Clientes e mercado", description: "O quanto você conhece quem compra e consegue ser encontrado por essas pessoas.", dimensions: ["market", "marketing"] },
   { id: "vendas", title: "Vendas e entrega", description: "O quanto o interesse vira venda e a venda vira entrega sem depender de improviso.", dimensions: ["sales", "operations"] },
-  { id: "gestao", title: "Gestão", description: "O quanto você acompanha números e decisões para corrigir a rota a tempo.", dimensions: ["metrics", "evolution"] },
+  { id: "gestao", title: "Resultados", description: "O quanto você acompanha números e decisões para corrigir a rota a tempo.", dimensions: ["metrics", "evolution"] },
 ] as const;
 
 export type Profile = { id: string; name: string; summary: string };
