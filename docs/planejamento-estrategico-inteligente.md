@@ -199,6 +199,8 @@ Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano pass
 
 ## 10. Modo teste (somente admin)
 
+**Situação:** liberado para os clientes em 15/12/2026 (`PLANNING_CLIENT_ENABLED=true` cadastrado e publicado). O texto abaixo descreve como o modo teste funciona caso o segredo seja retirado.
+
 Enquanto o secret `PLANNING_CLIENT_ENABLED` não existir ou for diferente de `true`, o produto fica restrito às administradoras (que também veem os cartões de agendamento e de escolha do prazo nos próprios diagnósticos de teste): o cliente não vê o cartão na Minha área, o endereço `/planejamento/:id` responde “não encontrado” para ele e o botão de publicar fica desativado (o servidor também recusa). A administradora continua podendo pré-visualizar a visão do cliente. Para liberar: cadastrar `PLANNING_CLIENT_ENABLED=true` no Manus e republicar.
 
 ## 11. Rotas
