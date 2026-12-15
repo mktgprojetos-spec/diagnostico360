@@ -24,8 +24,8 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 function Chapter({ id, n, title, lead, children }: { id: string; n: number; title: string; lead: string; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-6 space-y-8">
-      <div className="flex items-end gap-4 border-b-2 border-[#2a2622] pb-3">
+    <section id={id} className="scroll-mt-6 space-y-8 print:break-before-page">
+      <div className="flex items-end gap-4 border-b-2 border-[#2a2622] pb-3 break-after-avoid">
         <span className="font-serif text-6xl leading-none text-[#a65e3f]">{n}</span>
         <div><h2 className="font-serif text-3xl tracking-[-0.02em]">{title}</h2><p className="text-sm text-[#6b625c]">{lead}</p></div>
       </div>
@@ -428,7 +428,7 @@ function ProjectsBlock({ data, projects, invest, guide }: { data: PlanData; proj
         {(["prioridade", "inicio", "investimento"] as const).map(s => <button key={s} type="button" onClick={() => setSort(s)} className={`rounded-full px-3 py-1 text-xs font-semibold ${sort === s ? "bg-[#2a2622] text-white" : "bg-[#f3efeb] text-[#4a433e]"}`}>{s === "inicio" ? "início" : s}</button>)}
       </div>
       <div className="overflow-x-auto rounded-2xl border border-[#2a2622]/10">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[720px] text-sm print:min-w-0 print:text-xs">
           <thead><tr className="bg-[#faf8f5] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-[#776e68]"><th className="w-10 px-3 py-2.5">#</th><th className="px-3 py-2.5">Projeto</th><th className="w-36 px-3 py-2.5">Prioridade</th><th className="w-36 px-3 py-2.5">Quando</th><th className="w-32 px-3 py-2.5">Etapas</th><th className="w-28 px-3 py-2.5 text-right">Investimento</th></tr></thead>
           <tbody>
             {sorted.map(p => {
@@ -477,7 +477,7 @@ function ActionsBlock({ data, projects, guide }: { data: PlanData; projects: Pro
         <select value={projectId} onChange={e => setProjectId(e.target.value)} aria-label="Projeto" className="ml-auto rounded-full border border-[#2a2622]/12 bg-white px-3 py-1 text-xs font-semibold"><option value="">Todos os projetos</option>{projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-[#2a2622]/10">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[720px] text-sm print:min-w-0 print:text-xs">
           <thead><tr className="bg-[#faf8f5] text-left text-[10px] font-bold uppercase tracking-[0.12em] text-[#776e68]"><th className="w-32 px-3 py-2.5">Situação</th><th className="px-3 py-2.5">O quê</th><th className="w-32 px-3 py-2.5">Quem</th><th className="w-36 px-3 py-2.5">Quando</th><th className="w-28 px-3 py-2.5 text-right">Quanto</th></tr></thead>
           <tbody>
             {rows.map(({ a, p }) => {
