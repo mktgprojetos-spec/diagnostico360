@@ -5,6 +5,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { DIAGNOSTIC_VERSION } from "@shared/diagnostic";
+import { TEST_CONTEXT, testAnswers } from "@shared/testFixture";
+import { markAssessmentPaid as markAssessmentPaidInDb } from "./db";
 import { sendResumeLink } from "./emailAccess";
 import { normalizeInstagram } from "@shared/instagram";
 import { FREE_USED_MESSAGE, newAssessmentRule } from "@shared/reassessment";
@@ -377,6 +379,21 @@ export const appRouter = router({
       if (!assessment) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada." });
       await setAssessmentTest(input.assessmentId, input.isTest);
       return { isTest: input.isTest };
+    }),
+    /**
+     * Teste completo: cria, na conta da administradora, um diagnóstico de teste já respondido,
+     * pago sem cobrança e aprovado sem enviar e-mail, e abre o planejamento dele.
+     */
+    createFullTest: adminProcedure.input(z.object({ profile: z.enum(["fragil", "intermediario", "maduro"]).default("intermediario") })).mutation(async ({ ctx, input }) => {
+      const company = await getCompanyForUser(ctx.user.id);
+      if (!company) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Cadastre os dados da empresa na sua conta (Minha área) antes de criar um teste." });
+      const created = await createAssessment(ctx.user.id, company.id, DIAGNOSTIC_VERSION);
+      await saveAnswers(created.id, testAnswers(input.profile, DIAGNOSTIC_VERSION), 9, "submitted", TEST_CONTEXT, DIAGNOSTIC_VERSION);
+      await setAssessmentTest(created.id, true);
+      await markAssessmentPaidInDb(created.id, "teste-admin");
+      await addReview(created.id, ctx.user.id, "approved", "Teste completo criado pelo painel (sem cobrança e sem e-mail ao cliente).");
+      const plan = await openOrCreatePlan(created.id);
+      return { assessmentId: created.id, planId: plan.id };
     }),
     approve: adminProcedure.input(z.object({ assessmentId: z.number().int().positive(), status: z.enum(["needs_review", "approved"]), note: z.string().max(2000).nullable() })).mutation(async ({ ctx, input }) => {
       const before = await getAssessmentById(input.assessmentId);
