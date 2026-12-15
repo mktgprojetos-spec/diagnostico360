@@ -177,7 +177,7 @@ export function PlanCalendar({ data, onStatus, readOnly, planId, companyName }: 
           <button type="button" onClick={() => shift(-1)} aria-label="Mês anterior" className="rounded-full border border-[#2a2622]/12 p-2 hover:bg-[#f1e8e1]"><ChevronLeft className="h-4 w-4" /></button>
           <h2 className="min-w-[11rem] text-center font-serif text-2xl">{label}</h2>
           <button type="button" onClick={() => shift(1)} aria-label="Próximo mês" className="rounded-full border border-[#2a2622]/12 p-2 hover:bg-[#f1e8e1]"><ChevronRight className="h-4 w-4" /></button>
-          {month !== today.slice(0, 7) && <button type="button" onClick={() => { setMonth(today.slice(0, 7)); setPicked(null); }} className="ml-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#a65e3f] hover:bg-[#f8eee8]">Hoje</button>}
+          {month !== today.slice(0, 7) && today.slice(0, 7) >= firstMonth && today.slice(0, 7) <= lastMonth && <button type="button" onClick={() => { setMonth(today.slice(0, 7)); setPicked(null); }} className="ml-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#a65e3f] hover:bg-[#f8eee8]">Hoje</button>}
         </div>
         <button type="button" onClick={() => { downloadIcs(data, planId, companyName); toast.success("Agenda baixada. Abra o arquivo para importar no Google, Outlook ou iPhone."); }}
           className="inline-flex items-center gap-2 rounded-full bg-[#2a2622] px-4 py-2.5 text-sm font-semibold text-white hover:bg-black"><Download className="h-4 w-4" /> Levar para minha agenda</button>
@@ -226,7 +226,7 @@ export function PlanCalendar({ data, onStatus, readOnly, planId, companyName }: 
         </div>
       ) : (
         <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6b625c]">
-          <span>{inMonth.length ? `${inMonth.length} prazo(s) neste mês. Toque numa etapa para ver e concluir.` : "Nenhum prazo neste mês."}</span>
+          <span>{inMonth.length ? `${inMonth.length} prazo(s) neste mês. Toque numa etapa para ${onStatus && !readOnly ? "ver e concluir" : "ver os detalhes"}.` : "Nenhum prazo neste mês."}</span>
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#2F6B4F]" /> concluída</span>
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#B3443A]" /> atrasada</span>
         </p>
