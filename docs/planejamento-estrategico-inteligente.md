@@ -157,9 +157,19 @@ Nos cartões de prazo, cada entregável tem "o que é isso?" com a explicação.
 4. **Execução**: roadmap das metas, tabela do plano de ação (filtro por situação e projeto; clicar mostra por quê, como e onde), calendário com o arquivo para a agenda e matriz de riscos.
 Blocos repetidos foram unidos: notas do diagnóstico e “onde o plano atua” viraram um gráfico, “o que fazer primeiro”, “onde investir”, projetos e investimento viraram a tabela de projetos, e metas e trajetórias ficaram num só bloco.
 
-## 6. Cardápio de serviços
+## 6. Quem executa, serviços e cardápio de oportunidades
 
-Iniciativas podem ser marcadas como “apoio especializado” e ligadas a um serviço do cardápio (`SERVICE_MENU` em `shared/planning.ts`). A lista atual é provisória e deve ser ajustada aos serviços reais da consultoria.
+A jornada tem três fases: Diagnóstico 360º → Planejamento (trimestral, semestral ou anual, com a sessão de clareza) → Acompanhamento, que mantém o plano vivo. No acompanhamento o cliente escolhe: seguir sozinho com o plano, contratar a gestão/acompanhamento ou, eventualmente, mentorias de alinhamento. Nenhum serviço tem perfil de agência (execução de mídia, gestão de redes, identidade visual).
+
+**Quem executa cada projeto** (`execution` da iniciativa, `executionLabel` em `shared/planning.ts`): **Equipe do cliente**; **Consultoria**, com um serviço da lista abaixo; ou **Parceiro indicado**, com o nome do parceiro (fornecedor especializado que executa o que não é da consultoria). O texto entra nas etapas do plano de ação e no relatório.
+
+**Serviços da consultoria** (`SERVICE_MENU`, decidido em 16/12/2026):
+- Acompanhamento: Gestão Estratégica e Acompanhamento; Mentoria de alinhamento.
+- Consultoria Personalizada: posicionamento e proposta de valor; precificação; processo comercial; indicadores e painel de gestão; público e jornada do cliente; mercado e concorrência; análise da presença digital; linha editorial e calendário de comunicação.
+- Projetos Pontuais: eventos; campanhas e lançamentos; estruturação de processos.
+Serviços que saíram da lista (plano de marketing, mídia paga, marca, CRM) aparecem como “serviço a definir” em planos antigos.
+
+**Cardápio de oportunidades** (`shared/actionLibrary.ts`): 58 ações que o cliente executa, em seis tipos de meta (reconhecimento de marca, leads, conversões e vendas, indicações e advocacia, lealdade, comunidade), cada uma com canal (online, presencial ou os dois), indicadores e dica. Origem: planilha “Consultoria Estratégica de Marketing”, aba Plano de Ação, revisada: indicadores completos, ações de produto (varejo ou loja virtual) escondidas por padrão, alerta da Lei 5.768/1971 em sorteios e concursos (autorização da Secretaria de Prêmios e Apostas; alternativa: concurso exclusivamente cultural) e “pedido estruturado de avaliações” sem incentivo. No plano de ação, o botão **Cardápio** de cada projeto abre as ações do tipo de meta sugerido pelo título da meta (a consultora pode trocar); “Incluir” cria a etapa com o quê, onde, por quê (indicadores) e como (dica). Os marcos sazonais do setor da saúde da mesma planilha não foram usados.
 
 ## 7. Relatório
 

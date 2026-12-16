@@ -184,8 +184,10 @@ export const initiativeSchema = z.object({
   effort: scale5,
   costEstimate: z.number().min(0).max(1e10).default(0),
   status: z.enum(["proposta", "aprovada", "descartada"]).default("proposta"),
-  execution: z.enum(["interna", "apoio"]).default("interna"),
+  execution: z.enum(["interna", "apoio", "parceiro"]).default("interna"),
   serviceId: z.string().max(40).default(""),
+  /** Nome do parceiro indicado, quando a execução é de um parceiro (fornecedor especializado). */
+  partner: z.string().max(120).default(""),
   origin: originSchema,
 });
 
@@ -491,19 +493,37 @@ export function tierViolations(plan: PlanData, period: PlanPeriod | null | undef
 /* ------------------------------------------------------------------ */
 
 export const SERVICE_MENU = [
-  { id: "posicionamento", name: "Posicionamento e proposta de valor", area: "Estratégia" },
-  { id: "pesquisa", name: "Pesquisa de clientes e mercado", area: "Estratégia" },
-  { id: "benchmark", name: "Benchmark competitivo", area: "Estratégia" },
-  { id: "plano_marketing", name: "Plano de marketing", area: "Marketing" },
-  { id: "conteudo", name: "Estratégia e calendário de conteúdo", area: "Marketing" },
-  { id: "midia_paga", name: "Gestão de mídia paga", area: "Marketing" },
-  { id: "marca", name: "Identidade e comunicação de marca", area: "Marketing" },
-  { id: "funil", name: "Funil comercial e qualificação", area: "Vendas" },
-  { id: "crm", name: "Implantação de CRM e retenção", area: "Vendas" },
-  { id: "processos", name: "Mapeamento e padronização de processos", area: "Gestão" },
-  { id: "indicadores", name: "Painel de indicadores", area: "Gestão" },
-  { id: "acompanhamento", name: "Acompanhamento Estratégico (mensal)", area: "Gestão" },
+  { id: "acompanhamento", name: "Gestão Estratégica e Acompanhamento", area: "Acompanhamento" },
+  { id: "mentoria", name: "Mentoria de alinhamento", area: "Acompanhamento" },
+  { id: "posicionamento", name: "Posicionamento e proposta de valor", area: "Consultoria Personalizada" },
+  { id: "precificacao", name: "Precificação", area: "Consultoria Personalizada" },
+  { id: "funil", name: "Processo comercial", area: "Consultoria Personalizada" },
+  { id: "indicadores", name: "Indicadores e painel de gestão", area: "Consultoria Personalizada" },
+  { id: "pesquisa", name: "Público e jornada do cliente", area: "Consultoria Personalizada" },
+  { id: "benchmark", name: "Mercado e concorrência", area: "Consultoria Personalizada" },
+  { id: "presenca_digital", name: "Análise da presença digital", area: "Consultoria Personalizada" },
+  { id: "conteudo", name: "Linha editorial e calendário de comunicação", area: "Consultoria Personalizada" },
+  { id: "eventos", name: "Eventos", area: "Projetos Pontuais" },
+  { id: "campanhas", name: "Campanhas e lançamentos", area: "Projetos Pontuais" },
+  { id: "processos", name: "Estruturação de processos", area: "Projetos Pontuais" },
 ] as const;
+
+/**
+ * Quem executa um projeto do plano. Reflete a 3ª fase da jornada (acompanhamento), à escolha do cliente:
+ * seguir sozinho com o plano (equipe do cliente), contratar a consultoria (acompanhamento/gestão,
+ * mentoria de alinhamento, projeto pontual ou consultoria personalizada) ou um parceiro indicado.
+ */
+export const EXECUTION_LABELS = { interna: "Equipe do cliente", apoio: "Consultoria", parceiro: "Parceiro indicado" } as const;
+
+/** Texto curto de quem executa, para listas, relatório e plano de ação. */
+export function executionLabel(initiative: Pick<Initiative, "execution" | "serviceId" | "partner">) {
+  if (initiative.execution === "apoio") {
+    const service = SERVICE_MENU.find(s => s.id === initiative.serviceId)?.name;
+    return `Consultoria: ${service ?? "serviço a definir"}`;
+  }
+  if (initiative.execution === "parceiro") return `Parceiro indicado: ${initiative.partner?.trim() || "a definir"}`;
+  return EXECUTION_LABELS.interna;
+}
 
 /* ------------------------------------------------------------------ */
 /* Ponte com o Diagnóstico 360º                                        */
@@ -999,7 +1019,7 @@ export function approveInitiative(plan: PlanData, initiativeId: string, period?:
     end: "",
     how: "",
     howMuch: initiative.costEstimate,
-    resources: initiative.execution === "apoio" ? `Apoio especializado: ${SERVICE_MENU.find(s => s.id === initiative.serviceId)?.name ?? "a definir"}` : "",
+    resources: initiative.execution === "interna" ? "" : executionLabel(initiative),
     status: "nao_iniciada" as const,
     hours: 0,
     doneAt: "",

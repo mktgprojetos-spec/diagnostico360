@@ -1,7 +1,8 @@
-import { SERVICE_MENU, formatBRL, newId, planEndDate, rankInitiatives, riskLevel, tierAllows, type Action, type Initiative, type PlanData } from "@shared/planning";
+import { executionLabel, formatBRL, newId, planEndDate, rankInitiatives, riskLevel, tierAllows, type Action, type Initiative, type PlanData } from "@shared/planning";
 import { approvedProjects, attackOrder } from "@shared/planDecisions";
 import { calendarItems, googleCalendarLink, planCalendarIcs, planScore, setActionStatus, stepReward, todayIso } from "@shared/planProgress";
-import { AlertTriangle, Award, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Flame, Lock, Plus, Search, ShieldAlert, Sparkles, Trophy, X } from "lucide-react";
+import { AlertTriangle, Award, BookOpen, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Flame, Lock, Plus, Search, ShieldAlert, Sparkles, Trophy, X } from "lucide-react";
+import { ACTION_LIBRARY, CHANNEL_LABELS, guessLibraryGoal, type LibraryAction } from "@shared/actionLibrary";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AddButton, AreaField, DeleteButton, Empty, NumberField, Section, SelectField, TextField, TitleField, patchItem, removeItem, type TabProps } from "./ui";
@@ -267,12 +268,17 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
   const [project, setProject] = useState("");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [library, setLibrary] = useState<string | null>(null);
   const all = projects.flatMap(p => p.actions);
   const count = (f: Filter) => all.filter(a => f === "todas" || (f === "atrasada" ? isLate(a, today) : a.status === f)).length;
   const matches = (a: Action) => (filter === "todas" || (filter === "atrasada" ? isLate(a, today) : a.status === filter)) && (!query || a.what.toLowerCase().includes(query.toLowerCase()) || a.who.toLowerCase().includes(query.toLowerCase()));
   const missing = all.filter(a => !a.who || !a.start || !a.end).length;
   const total = all.reduce((s, a) => s + a.howMuch, 0);
   const addAction = (initiative: Initiative) => { const id = newId(); update(d => ({ ...d, actions: [...d.actions, { id, initiativeId: initiative.id, what: "Nova etapa", why: "", where: "", who: "", start: "", end: "", how: "", howMuch: 0, resources: "", status: "nao_iniciada", hours: 0, doneAt: "" }] })); setOpen(id); };
+  const addFromLibrary = (initiative: Initiative, item: LibraryAction) => {
+    update(d => ({ ...d, actions: [...d.actions, { id: newId(), initiativeId: initiative.id, what: item.title, why: `Indicadores: ${item.kpis}`, where: CHANNEL_LABELS[item.channel], who: "", start: "", end: "", how: item.tip, howMuch: 0, resources: initiative.execution === "interna" ? "" : executionLabel(initiative), status: "nao_iniciada", hours: 0, doneAt: "" }] }));
+    toast.success(`Etapa incluída: ${item.title}`);
+  };
   const setStatus = (id: string, status: Action["status"]) => { if (status === "concluida") celebrate(data, setActionStatus(data, id, status), id); update(d => setActionStatus(d, id, status)); };
   const filters: Filter[] = ["todas", "nao_iniciada", "em_andamento", "concluida", "bloqueada", "atrasada"];
 
@@ -315,12 +321,14 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
                           <div className="flex flex-wrap items-center gap-3">
                             <span className="h-3 w-3 rounded-full" style={{ background: colorOf(p.id) }} />
                             <span className="font-semibold">{p.title}</span>
-                            <span className="text-xs text-[#6b625c]">{p.objectiveTitle && `Meta: ${p.objectiveTitle}`}{p.initiative.execution === "apoio" ? ` · apoio: ${SERVICE_MENU.find(s => s.id === p.initiative.serviceId)?.name ?? "a definir"}` : ""}</span>
+                            <span className="text-xs text-[#6b625c]">{p.objectiveTitle && `Meta: ${p.objectiveTitle}`}{p.initiative.execution !== "interna" ? ` · ${executionLabel(p.initiative)}` : ""}</span>
                             <span className="ml-auto flex items-center gap-2 text-xs text-[#6b625c]"><span className="h-1.5 w-20 overflow-hidden rounded-full bg-white"><span className="block h-full rounded-full" style={{ width: `${p.actions.length ? (done / p.actions.length) * 100 : 0}%`, background: colorOf(p.id) }} /></span>{done}/{p.actions.length}</span>
+                            {!readOnly && <button type="button" onClick={() => setLibrary(library === p.id ? null : p.id)} aria-expanded={library === p.id} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm ${library === p.id ? "bg-[#2a2622] text-white" : "bg-white text-[#a65e3f]"}`}><BookOpen className="h-3 w-3" /> Cardápio</button>}
                             {!readOnly && <button type="button" onClick={() => addAction(p.initiative)} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#a65e3f] shadow-sm"><Plus className="h-3 w-3" /> Etapa</button>}
                           </div>
                         </td>
                       </tr>
+                      {library === p.id && !readOnly && <tr><td colSpan={6} className="border-t border-[#2a2622]/8 bg-white p-0"><LibraryPanel objectiveTitle={p.objectiveTitle ?? ""} existing={p.actions.map(a => a.what)} onAdd={item => addFromLibrary(p.initiative, item)} onClose={() => setLibrary(null)} /></td></tr>}
                       {rows.map(a => <ActionTableRow key={a.id} action={a} color={colorOf(p.id)} today={today} planEnd={planEnd} open={open === a.id} onToggle={() => setOpen(open === a.id ? null : a.id)} onStatus={setStatus} update={update} readOnly={readOnly} />)}
                     </tbody>
                   );
@@ -473,3 +481,45 @@ export function RiskMatrix({ data, update, readOnly }: TabProps) {
   );
 }
 
+
+
+/** Cardápio de oportunidades: ações prontas para incluir como etapas, com indicador e dica. */
+function LibraryPanel({ objectiveTitle, existing, onAdd, onClose }: { objectiveTitle: string; existing: string[]; onAdd: (item: LibraryAction) => void; onClose: () => void }) {
+  const [goalId, setGoalId] = useState(() => guessLibraryGoal(objectiveTitle));
+  const [products, setProducts] = useState(false);
+  const goal = ACTION_LIBRARY.find(g => g.id === goalId) ?? ACTION_LIBRARY[0];
+  const items = goal.actions.filter(a => products || !a.products);
+  const hidden = goal.actions.length - items.length;
+  const added = new Set(existing.map(t => t.trim().toLowerCase()));
+  return (
+    <div className="p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">Cardápio de oportunidades</p>
+          <p className="mt-0.5 text-sm text-[#4a433e]">Escolha ações para esta meta. Cada uma entra como etapa, com indicador e dica.</p>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Fechar cardápio" className="rounded-full p-1.5 text-[#776e68] hover:bg-[#f3efeb]"><X className="h-4 w-4" /></button>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Tipo de meta">
+        {ACTION_LIBRARY.map(g => <button key={g.id} type="button" role="tab" aria-selected={g.id === goalId} onClick={() => setGoalId(g.id)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${g.id === goalId ? "bg-[#a65e3f] text-white" : "bg-[#f3efeb] text-[#4a433e]"}`}>{g.label}</button>)}
+      </div>
+      <p className="mt-2 text-xs text-[#776e68]">{goal.question}.</p>
+      <ul className="mt-3 grid gap-2 md:grid-cols-2">
+        {items.map(item => {
+          const done = added.has(item.title.toLowerCase());
+          return (
+            <li key={item.id} className="flex items-start gap-3 rounded-xl border border-[#2a2622]/10 p-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-snug">{item.title} <span className="ml-1 rounded-full bg-[#f3efeb] px-2 py-0.5 text-[10px] font-semibold text-[#6b625c]">{CHANNEL_LABELS[item.channel]}</span></p>
+                <p className="mt-1 text-xs text-[#4a433e]"><strong>Medir:</strong> {item.kpis}</p>
+                <p className="mt-0.5 text-xs leading-5 text-[#776e68]">{item.tip}</p>
+              </div>
+              <button type="button" disabled={done} onClick={() => onAdd(item)} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#2a2622] px-3 py-1.5 text-xs font-semibold text-white disabled:bg-[#EAF4EE] disabled:text-[#2F6B4F]">{done ? <><Check className="h-3 w-3" /> Incluída</> : <><Plus className="h-3 w-3" /> Incluir</>}</button>
+            </li>
+          );
+        })}
+      </ul>
+      {(hidden > 0 || products) && <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-[#4a433e]"><input type="checkbox" checked={products} onChange={e => setProducts(e.target.checked)} className="accent-[#a65e3f]" /> Mostrar ações para quem vende produtos (varejo ou loja virtual){hidden > 0 ? ` · ${hidden}` : ""}</label>}
+    </div>
+  );
+}
