@@ -379,9 +379,10 @@ export async function concludeSession(planId: number, decision: SessionDecision)
   }
   const target = await planQuote(plan, decision.to, plan.paidAt ?? now);
   const paid = plan.priceInCents ?? 0;
+  const kind = adjustmentKind(plan.period, decision.to);
   const adjustment: PlanAdjustment = {
-    kind: adjustmentKind(plan.period, decision.to), from: plan.period, to: decision.to,
-    amountInCents: adjustmentAmount(paid, target.priceInCents), note: decision.note.trim(), status: "proposta",
+    kind, from: plan.period, to: decision.to,
+    amountInCents: adjustmentAmount(paid, target.priceInCents, kind), note: decision.note.trim(), status: "proposta",
     proposedAt: now.toISOString(), decidedAt: null, paymentId: null, creditExpiresAt: null, refundedAt: null, decidedBy: null,
   };
   if (adjustment.kind === "upgrade" && adjustment.amountInCents === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O valor pago já cobre este prazo: não há diferença a cobrar." });

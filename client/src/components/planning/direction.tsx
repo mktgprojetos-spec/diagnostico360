@@ -23,7 +23,9 @@ export function ObjectivesTab({ data, update, readOnly, diagnostic, period }: Ta
           <div><Label>Missão (por que a empresa existe)</Label><AreaField value={data.context.mission} onChange={mission => update(d => ({ ...d, context: { ...d.context, mission } }))} readOnly={readOnly} /></div>
           <div><Label>Visão (onde quer chegar no horizonte)</Label><AreaField value={data.context.vision} onChange={vision => update(d => ({ ...d, context: { ...d.context, vision } }))} readOnly={readOnly} /></div>
           <div><Label>Início do plano</Label><TextField type="date" value={data.context.startDate} onChange={startDate => update(d => ({ ...d, context: { ...d.context, startDate } }))} readOnly={readOnly} /></div>
-          <div><Label>Horizonte (meses)</Label><SelectField value={String(data.context.horizonMonths)} onChange={v => update(d => ({ ...d, context: { ...d.context, horizonMonths: Number(v) } }))} options={["6", "12", "18", "24"].map(v => ({ value: v, label: `${v} meses` }))} readOnly={readOnly} /></div>
+          <div><Label>Horizonte (meses)</Label>{tier
+            ? <p className="rounded-xl border border-[#2a2622]/10 bg-[#faf8f5] px-3 py-2 text-sm">{tier.months} meses · definido pelo prazo contratado ({tier.label})</p>
+            : <SelectField value={String(data.context.horizonMonths)} onChange={v => update(d => ({ ...d, context: { ...d.context, horizonMonths: Number(v) } }))} options={["3", "6", "12"].map(v => ({ value: v, label: `${v} meses` }))} readOnly={readOnly} />}</div>
         </div>
       </Section>
 
