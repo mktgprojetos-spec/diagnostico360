@@ -164,7 +164,7 @@ export default function PlanningWorkspace() {
             <span className="text-xs text-[#776e68]">IA neste plano: {usage.runs} uso(s), {(usage.promptTokens + usage.completionTokens).toLocaleString("pt-BR")} tokens{usage.failures ? `, ${usage.failures} falha(s)` : ""}.</span>
           </div>
         </Section>
-        <div className="overflow-hidden rounded-[1.75rem] border border-[#2a2622]/10"><PlanReport data={data} diagnostic={diagnostic} companyName={company?.name ?? null} sector={company?.sector} period={period} planId={planId} /></div>
+        <div className="overflow-hidden rounded-[1.75rem] border border-[#2a2622]/10"><PlanReport internal data={data} diagnostic={diagnostic} companyName={company?.name ?? null} sector={company?.sector} period={period} planId={planId} /></div>
       </div>
     ),
   };

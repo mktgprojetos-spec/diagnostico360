@@ -24,7 +24,7 @@ import { calculateDiagnostic } from "./diagnostic";
 import { startEmailAccess } from "./emailAccess";
 import { appUrl, lastEmailError, sendFollowUpEmail, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
-import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations, type PlanPeriod } from "@shared/planning";
+import { PLAN_PERIODS, PLAN_TIERS, clientSafePlan, parsePlanData, planDataSchema, tierViolations, type PlanPeriod } from "@shared/planning";
 import { bookableFrom, clarityBookingUrl, clientJourney, concludeSession, markAdjustmentPaid, openUpgrade, recordTermsAccepted, respondAdjustment, settleAdjustment, reviewItemsFor, planQuote, planQuotes, recordBooking, getPlanByAssessment, isTestPlan, markPlanPaid, reopenSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, updateActionStatus, suggestQuestions, toClientPlan } from "./planning";
 
 const companyInput = z.object({
@@ -563,7 +563,9 @@ export const appRouter = router({
       // Mesmo erro para "não existe" e "não é seu", para não revelar planos de outras empresas.
       if (!plan || (!isAdmin && (!planningClientEnabled() || plan.userId !== ctx.user.id || plan.status !== "published"))) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
       const { result, company } = await loadDiagnostic(plan.assessmentId);
-      return { plan: toClientPlan(plan), diagnostic: result, companyName: company?.name ?? null, sector: company?.sector ?? null, preview: plan.status !== "published" };
+      const clientPlan = toClientPlan(plan);
+      // Fase 3 (serviços da consultoria e parceiros) só no painel da consultora por enquanto.
+      return { plan: { ...clientPlan, data: clientSafePlan(clientPlan.data) }, diagnostic: result, companyName: company?.name ?? null, sector: company?.sector ?? null, preview: plan.status !== "published" };
     }),
   }),
 });

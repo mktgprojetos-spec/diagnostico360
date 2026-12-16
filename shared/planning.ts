@@ -515,6 +515,25 @@ export const SERVICE_MENU = [
  */
 export const EXECUTION_LABELS = { interna: "Equipe do cliente", apoio: "Consultoria", parceiro: "Parceiro indicado" } as const;
 
+/**
+ * Fase 3 (acompanhamento: serviços da consultoria e parceiros indicados) fica só no painel da
+ * consultora até a estruturação terminar (decidido em 16/12/2026). Enquanto for false, a visão do
+ * cliente (painel e relatório) recebe o plano sem quem executa nem serviços citados.
+ */
+export const PHASE3_VISIBLE_TO_CLIENT = false;
+
+const PHASE3_PREFIXES = ["Consultoria:", "Parceiro indicado:", "Apoio especializado:"];
+
+/** Plano como o cliente vê: sem a fase 3, enquanto ela não for liberada. */
+export function clientSafePlan(data: PlanData): PlanData {
+  if (PHASE3_VISIBLE_TO_CLIENT) return data;
+  return {
+    ...data,
+    initiatives: data.initiatives.map(item => ({ ...item, execution: "interna" as const, serviceId: "", partner: "" })),
+    actions: data.actions.map(action => PHASE3_PREFIXES.some(prefix => action.resources.trim().startsWith(prefix)) ? { ...action, resources: "" } : action),
+  };
+}
+
 /** Texto curto de quem executa, para listas, relatório e plano de ação. */
 export function executionLabel(initiative: Pick<Initiative, "execution" | "serviceId" | "partner">) {
   if (initiative.execution === "apoio") {
