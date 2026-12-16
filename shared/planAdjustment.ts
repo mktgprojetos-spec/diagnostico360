@@ -75,10 +75,11 @@ export function parseAdjustment(raw: string | null | undefined): PlanAdjustment 
 
 /**
  * Valor do ajuste, sempre pelas condições da contratação (preço do novo prazo na data do pagamento):
- * upgrade = novo prazo − valor pago; downgrade = valor pago − novo prazo.
+ * upgrade = novo prazo − valor pago; downgrade = valor pago − novo prazo (nunca negativo:
+ * num teste sem cobrança, o downgrade não gera crédito).
  */
-export function adjustmentAmount(paidInCents: number, targetPriceInCents: number) {
-  return Math.max(0, Math.abs(targetPriceInCents - paidInCents));
+export function adjustmentAmount(paidInCents: number, targetPriceInCents: number, kind: "upgrade" | "downgrade") {
+  return Math.max(0, kind === "upgrade" ? targetPriceInCents - paidInCents : paidInCents - targetPriceInCents);
 }
 
 export function adjustmentKind(from: PlanPeriod, to: PlanPeriod) {
@@ -97,7 +98,7 @@ export function adjustmentSummary(adjustment: PlanAdjustment) {
   const value = formatBRL(adjustment.amountInCents / 100);
   const map: Record<AdjustmentStatus, string> = {
     proposta: adjustment.kind === "upgrade" ? `Upgrade sugerido (${route}): diferença de ${value}, aguardando o cliente.` : `Downgrade sugerido (${route}): ${value} de diferença, aguardando o cliente.`,
-    paga: `Upgrade feito (${route}): diferença de ${value} paga.`,
+    paga: adjustment.paymentId?.startsWith("teste") ? `Upgrade feito (${route}): registrado como teste, sem cobrança.` : `Upgrade feito (${route}): diferença de ${value} paga.`,
     credito: `Downgrade feito (${route}): ${value} em crédito de serviços${adjustment.creditExpiresAt ? ` até ${fmtDate(adjustment.creditExpiresAt)}` : ""}.`,
     devolucao_pendente: `Downgrade feito (${route}): o cliente pediu a devolução de ${value}. Devolva pelo Mercado Pago e marque como devolvido.`,
     devolvida: `Downgrade feito (${route}): ${value} devolvidos${adjustment.refundedAt ? ` em ${fmtDate(adjustment.refundedAt)}` : ""}.`,

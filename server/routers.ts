@@ -12,7 +12,7 @@ import { normalizeInstagram } from "@shared/instagram";
 import { FREE_USED_MESSAGE, newAssessmentRule } from "@shared/reassessment";
 import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
-import { adjustmentAmount } from "@shared/planAdjustment";
+import { adjustmentAmount, adjustmentKind } from "@shared/planAdjustment";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -422,7 +422,7 @@ export const appRouter = router({
       const { assessment, result, company } = loaded;
       const [sources, usage] = await Promise.all([listSources(plan.id), aiUsage(plan.id)]);
       const adjustmentPreview = plan.paymentStatus === "paid" && plan.period
-        ? Object.fromEntries(await Promise.all(PLAN_PERIODS.map(async period => [period, adjustmentAmount(plan.priceInCents ?? 0, (await planQuote(plan, period, plan.paidAt ?? new Date())).priceInCents)] as const))) as Record<PlanPeriod, number>
+        ? Object.fromEntries(await Promise.all(PLAN_PERIODS.map(async period => [period, adjustmentAmount(plan.priceInCents ?? 0, (await planQuote(plan, period, plan.paidAt ?? new Date())).priceInCents, adjustmentKind(plan.period!, period))] as const))) as Record<PlanPeriod, number>
         : null;
       return { clientEnabled: planningClientEnabled(), bookingConfigured: Boolean(clarityBookingUrl()), bookableFrom: await bookableFrom(plan), adjustmentPreview, isTest: await isTestPlan(plan), quotes: await planQuotes(plan), reviewItems: reviewItemsFor(loaded), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
     }),

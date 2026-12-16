@@ -20,9 +20,11 @@ describe("contratação antes da sessão de clareza", () => {
   it("upgrade paga a diferença; downgrade gera a diferença em crédito", () => {
     expect(adjustmentKind("trimestral", "semestral")).toBe("upgrade");
     expect(adjustmentKind("anual", "trimestral")).toBe("downgrade");
-    expect(adjustmentAmount(159700, 269700)).toBe(110000);
-    expect(adjustmentAmount(269700, 159700)).toBe(110000);
-    expect(adjustmentAmount(0, 0)).toBe(0);
+    expect(adjustmentAmount(159700, 269700, "upgrade")).toBe(110000);
+    expect(adjustmentAmount(269700, 159700, "downgrade")).toBe(110000);
+    // Teste sem cobrança: o upgrade cobra o prazo inteiro, o downgrade não gera crédito.
+    expect(adjustmentAmount(0, 269700, "upgrade")).toBe(269700);
+    expect(adjustmentAmount(0, 159700, "downgrade")).toBe(0);
   });
 
   it("crédito só conta enquanto válido e quando o cliente escolheu crédito", () => {
