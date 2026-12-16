@@ -27,7 +27,7 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
   { group: "5 · Execução", items: [g("acao", "acao"), g("roadmap", "roadmap")] },
   { group: "Entrega", items: [{ id: "relatorio", label: "Relatório" }] },
 ];
-/** Antes da contratação só ficam abertos o diagnóstico, a sessão de clareza e o alinhamento de objetivos. */
+/** Antes de concluir a sessão só ficam abertos o diagnóstico, a contratação, a sessão de clareza e o alinhamento de objetivos. */
 const PRE_CONTRACT_TABS = new Set(["diagnostico", "contratacao", "sessao", "objetivos"]);
 
 type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -114,7 +114,8 @@ export default function PlanningWorkspace() {
   if (!query.data || !data) return <NotFound />;
 
   const { plan, diagnostic, company, sources, usage, assessment, clientEnabled, isTest } = query.data;
-  const released = plan.stage === "liberado";
+  // Liberado: sessão concluída. Com ajuste de prazo aguardando o cliente, as ferramentas já abrem no prazo atual.
+  const released = plan.stage === "liberado" || (plan.stage === "contratacao" && plan.paymentStatus === "paid");
   const period = plan.period;
   const alerts = released ? planHealth(data, period) : [];
   const blocking = alerts.filter(a => a.level === "alto").length;
@@ -123,7 +124,7 @@ export default function PlanningWorkspace() {
   const navItems = NAV.map(group => ({ ...group, items: group.items.filter(item => released || PRE_CONTRACT_TABS.has(item.id)).map(item => item.id === "acao" && risksIncluded ? { ...item, label: "Plano de ação e riscos" } : item) })).filter(group => group.items.length);
   const isLocked = (item?: NavItem) => Boolean(released && item?.tool && !tierAllows(period, item.tool));
   const allItems = NAV.flatMap(group => group.items);
-  const fallbackTab = released ? "painel" : plan.stage === "contratacao" ? "contratacao" : "sessao";
+  const fallbackTab = released ? "painel" : plan.paymentStatus === "paid" ? "sessao" : "contratacao";
   const currentTab = navItems.some(group => group.items.some(item => item.id === tab)) ? tab : fallbackTab;
   const currentItem = allItems.find(item => item.id === currentTab);
   // Com o plano liberado, a barra de etapas guia o caminho; o menu lateral mostra só as ferramentas da etapa atual.
@@ -131,7 +132,7 @@ export default function PlanningWorkspace() {
 
   const content: Record<string, ReactNode> = {
     painel: <PlanDashboard data={data} diagnostic={diagnostic} onNavigate={go} period={period} update={released ? update : undefined} />,
-    contratacao: <ContractTab data={data} update={update} plan={plan} quotes={query.data.quotes} bookingConfigured={query.data.bookingConfigured} sourcesCount={sources.length} isTest={isTest} clientEnabled={clientEnabled} saveState={saveState} refetch={() => query.refetch()} onNavigate={go} />,
+    contratacao: <ContractTab data={data} update={update} plan={plan} quotes={query.data.quotes} bookingConfigured={query.data.bookingConfigured} bookableFrom={query.data.bookableFrom} adjustmentPreview={query.data.adjustmentPreview} sourcesCount={sources.length} isTest={isTest} clientEnabled={clientEnabled} saveState={saveState} refetch={() => query.refetch()} onNavigate={go} />,
     diagnostico: <DiagnosticTab diagnostic={diagnostic} challenge={assessment.contextChallenge} expectation={assessment.contextExpectation} />,
     sessao: <SessionTab {...props} planId={planId} sources={sources} reviewItems={query.data.reviewItems} refetch={() => query.refetch()} />,
     objetivos: <ObjectivesTab {...props} diagnostic={diagnostic} />,
@@ -201,7 +202,7 @@ export default function PlanningWorkspace() {
             ))}
           </div>
         </nav>
-        <main className="min-w-0">{!released && plan.stage === "contratacao" && currentTab !== "contratacao" && <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#f8eee8] px-4 py-3 text-sm"><span>Sessão concluída. O planejamento é liberado depois da escolha do prazo e do pagamento.</span><GhostButton onClick={() => go("contratacao")}>Ver contratação</GhostButton></div>}{isLocked(currentItem) && currentItem?.tool ? <LockedTool title={currentItem.label} minimum={minimumTierFor(currentItem.tool)} guide={currentItem.tool} /> : content[currentTab] ?? content[fallbackTab]}</main>
+        <main className="min-w-0">{currentTab !== "contratacao" && (plan.paymentStatus !== "paid" || plan.stage === "contratacao") && <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#f8eee8] px-4 py-3 text-sm"><span>{plan.paymentStatus !== "paid" ? "Aguardando a contratação: a sessão de clareza acontece depois do pagamento." : "Sugestão de prazo aguardando a resposta do cliente."}</span><GhostButton onClick={() => go("contratacao")}>Ver contratação</GhostButton></div>}{isLocked(currentItem) && currentItem?.tool ? <LockedTool title={currentItem.label} minimum={minimumTierFor(currentItem.tool)} guide={currentItem.tool} /> : content[currentTab] ?? content[fallbackTab]}</main>
       </div>
     </div>
   );

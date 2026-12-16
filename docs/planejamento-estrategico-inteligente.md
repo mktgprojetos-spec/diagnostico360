@@ -1,10 +1,10 @@
 # Planejamento Estratégico Inteligente — especificação do Produto 2
 
-**Versão do método:** p1.7 · **Data:** 09/12/2026
+**Versão do método:** p1.8 · **Data:** 15/12/2026
 
 Produto de maior profundidade da esteira. Transforma um Diagnóstico Estratégico 360º aprovado em um plano estruturado, com matrizes conectadas, plano de ação e relatório. É operado pela consultora (painel administrativo); o cliente recebe um painel simples e o relatório quando o plano é publicado.
 
-O planejamento é contratado em três prazos (trimestral, semestral ou anual), escolhidos depois da sessão de clareza, e só é liberado após o pagamento (seção 9).
+O planejamento é contratado em três prazos (trimestral, semestral ou anual). O cliente contrata e paga primeiro; a sessão de clareza, incluída no plano, acontece a partir do 8º dia e confirma ou ajusta o prazo (seção 9).
 
 Nenhuma etapa garante resultado. A eficácia depende da execução e da gestão das ações pela empresa.
 
@@ -173,7 +173,18 @@ Montado a partir dos dados, nos quatro capítulos da seção 5.1 (blocos vazios 
 
 ## 9. Prazos, contratação e liberação
 
-**Sequência obrigatória:** diagnóstico aprovado → sessão de clareza (validar o diagnóstico com o cliente, alinhar objetivos e registrar a conversa) → escolha do prazo → pagamento → planejamento liberado. Antes do pagamento ficam abertos apenas o diagnóstico, a sessão de clareza, o alinhamento de objetivos e a aba Contratação.
+**Sequência obrigatória (desde 15/12/2026):** diagnóstico aprovado → o cliente escolhe o prazo, aceita as condições e paga → sessão de clareza a partir do 8º dia após o pagamento (validar o diagnóstico, alinhar objetivos, registrar a conversa) → decisão sobre o prazo (manter, upgrade ou downgrade) → planejamento liberado para construir → publicação. Até a sessão ser concluída ficam abertos apenas o diagnóstico, a aba Contratação, a sessão de clareza e o alinhamento de objetivos. A sessão de clareza está incluída no valor do plano.
+
+**Condições aceitas no pagamento** (`PLAN_TERMS` em `shared/planAdjustment.ts`; o cliente marca “Li e concordo”, e a data fica gravada em `termsAcceptedAt`):
+- 7 dias corridos de arrependimento, contados do pagamento, com reembolso integral (art. 49 do CDC).
+- A sessão pode ser agendada a partir do 8º dia (00h de Brasília; o dia do pagamento é o 1º). Antes disso a Minha área mostra a data em que a agenda abre, e a plataforma recusa um horário anterior. Planos de teste não esperam. Objetivo: quem desiste dentro do prazo legal recebe o dinheiro de volta antes de qualquer entrega.
+- Na sessão a consultora confirma o prazo ou sugere outro. **Upgrade:** o cliente paga só a diferença (preço do novo prazo nas condições da data do pagamento − valor pago), por um link próprio do Mercado Pago (`plano-ajuste:<id>:<prazo>`). **Downgrade:** a diferença vira crédito em serviços de marketing por 6 meses (padrão) ou, se o cliente preferir, é devolvida (a consultora devolve pelo Mercado Pago e marca “devolvido”).
+- O ajuste é sempre uma sugestão: o cliente pode manter o prazo contratado. A consultora também pode registrar a resposta dada por outro canal ou cancelar a sugestão.
+- Enquanto a sugestão aguarda o cliente, as ferramentas já abrem no prazo atual; publicar só depois da resposta.
+
+Observação: o direito de arrependimento não pode ser afastado por contrato; a sessão no 8º dia apenas evita entregar antes do fim do prazo. Confirmar a redação das condições com um advogado.
+
+Planos antigos (sessão feita antes de pagar, etapa `contratacao` sem pagamento) continuam funcionando: ao pagar, são liberados direto.
 
 | Prazo | Preço (lançamento até 31/12/2026) | Ferramentas | Objetivos | Indicadores por objetivo | Iniciativas aprovadas | Roadmap |
 |---|---|---|---|---|---|---|
@@ -181,7 +192,7 @@ Montado a partir dos dados, nos quatro capítulos da seção 5.1 (blocos vazios 
 | Semestral (6 meses) | R$ 3.297 (R$ 2.697) | + BCG, Ansoff, marketing de conteúdo e gestão de riscos | até 3 | 2 | até 8 | mensal |
 | Anual (12 meses) | R$ 4.997 (R$ 3.997) | + GE-McKinsey e RFM | até 5 | 3 | até 12 | por trimestre |
 
-Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano passa a ser o prazo contratado. Ferramentas fora do prazo aparecem com cadeado e indicam o plano que as inclui. Os limites são aplicados na tela, na aprovação de iniciativas e na publicação (o servidor recusa publicar um plano que excede o prazo ou que não foi pago). A sessão de clareza não é cobrada à parte.
+Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano passa a ser o prazo contratado. Ferramentas fora do prazo aparecem com cadeado e indicam o plano que as inclui. Os limites são aplicados na tela, na aprovação de iniciativas e na publicação (o servidor recusa publicar um plano que excede o prazo ou que não foi pago). A sessão de clareza está incluída no valor do plano.
 
 **Regras de preço** (`quotePlanPrice` em `shared/planning.ts`, sempre calculadas no servidor):
 - Até 31/12/2026 23h59 (Brasília) vale o preço de lançamento: R$ 1.597 / R$ 2.697 / R$ 3.997.
@@ -191,11 +202,11 @@ Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano pass
 - O pagamento é aceito se o valor pago for igual ou maior que o preço calculado na data de criação do pagamento.
 - O plano premium com acompanhamento mensal fica para o Produto 3.
 
-**Agendamento da sessão de clareza:** depois do relatório do diagnóstico liberado, o cliente vê na Minha área o cartão “Agende sua sessão de clareza” (o bloco final do relatório usa o mesmo link). O botão abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), que mostra só os horários livres, cria o evento com Google Meet e envia os convites. Em seguida o cliente informa na plataforma a data escolhida; isso cria o planejamento na etapa “sessão” e mostra o horário na aba Contratação. Sem o secret configurado, o cartão não aparece.
+**Agendamento da sessão de clareza:** depois do pagamento, o cliente vê na Minha área o cartão da sessão. Até o 7º dia ele mostra “Sua sessão pode ser agendada a partir de dd/mm”; do 8º dia em diante, o botão abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), e o cliente informa na plataforma a data escolhida, que aparece na aba Contratação. O fim do relatório do diagnóstico convida para contratar (“Quero contratar meu planejamento” → `/app#planejamento`).
 
 **Fim do prazo:** o plano termina no último dia do horizonte (início + 3, 6 ou 12 meses). Ações aprovadas que passam dessa data geram alerta no painel e aviso no 5W2H. A aba se chama “Plano de ação” (ou “Plano de ação e riscos” quando o prazo inclui riscos).
 
-**Quem escolhe:** o cliente escolhe o prazo e paga na Minha área depois que a consultora conclui a sessão; a consultora também pode gerar o link do prazo combinado na aba Contratação. Diagnósticos de teste podem ser liberados sem cobrança. A referência do pagamento é `plano:<id>:<prazo>`; o pagamento é reconsultado na API do Mercado Pago e o valor pago precisa ser igual ou maior que o do prazo. **Cupons do Mercado Pago não são aceitos** (vale também para o diagnóstico): um pagamento com `coupon_amount`, `campaign_id` ou `coupon_code` não libera o acesso, e a responsável recebe um e-mail para liberar manualmente ou devolver o valor. Só os cupons criados na plataforma valem.
+**Quem escolhe:** o cliente escolhe o prazo e paga na Minha área, depois do relatório do diagnóstico; a consultora também pode gerar o link na aba Contratação. Diagnósticos de teste podem ser registrados sem cobrança (contratação e upgrade). A referência do pagamento é `plano:<id>:<prazo>` (contratação) ou `plano-ajuste:<id>:<prazo>` (diferença do upgrade); o pagamento é reconsultado na API do Mercado Pago e o valor pago precisa ser igual ou maior que o esperado. **Cupons do Mercado Pago não são aceitos** (vale também para o diagnóstico): um pagamento com `coupon_amount`, `campaign_id` ou `coupon_code` não libera o acesso, e a responsável recebe um e-mail para liberar manualmente ou devolver o valor. Só os cupons criados na plataforma valem.
 
 ## 10. Modo teste (somente admin)
 
@@ -208,8 +219,9 @@ Enquanto o secret `PLANNING_CLIENT_ENABLED` não existir ou for diferente de `tr
 - `/admin` → botão “Iniciar/Abrir planejamento” nos diagnósticos aprovados.
 - `/admin/planejamento/:id` → área de trabalho da consultora.
 - `/planejamento/:id` → painel e relatório do cliente (ou pré-visualização para administradoras).
-- `/app` → cartão “Agende sua sessão de clareza” (o fim do relatório do diagnóstico convida para a mesma agenda); `/app` → cartão “Escolha o prazo do seu planejamento” depois da sessão de clareza e cartão “Seu plano estratégico está disponível” quando publicado.
+- `/app` → cartão da jornada do planejamento: contratar (prazos + condições) → sessão (aguardando o 8º dia / agendar / agendada) → sugestão de prazo (upgrade ou downgrade) → “Seu planejamento está em construção” → “Seu plano estratégico está disponível” quando publicado. O crédito em serviços ativo aparece no mesmo cartão.
+- Funil de leads: nova etapa “Contratou · falta agendar a sessão”, com mensagem que informa a data em que a agenda abre.
 
 ## 12. Fora desta versão
 
-Upgrade de prazo depois de contratado (hoje exige nova contratação manual), cupons para o planejamento, importação de .docx/.pdf (exportar como .txt), gravação de áudio com transcrição automática dentro da plataforma, edição colaborativa pelo cliente e acompanhamento planejado × realizado (Produto 3).
+Ajuste de prazo fora da sessão de clareza (depois do plano liberado), uso do crédito em serviços direto na plataforma (hoje é controlado pela consultora), cupons para o planejamento, importação de .docx/.pdf (exportar como .txt), gravação de áudio com transcrição automática dentro da plataforma, edição colaborativa pelo cliente e acompanhamento planejado × realizado (Produto 3).

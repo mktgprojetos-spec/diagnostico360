@@ -38,7 +38,6 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const preview = new URLSearchParams(useSearch()).get("revisao") === "1";
   const statusQuery = trpc.assessment.paymentStatus.useQuery({ id }, { retry: false, enabled: !preview });
   const approved = statusQuery.data?.paymentStatus === "paid" && statusQuery.data?.status === "approved";
-  const bookingUrl = trpc.planning.bookingUrl.useQuery(undefined, { retry: false, staleTime: 3600000 });
   const query = trpc.assessment.result.useQuery({ id }, { retry: false, enabled: !preview && approved });
   const previewQuery = trpc.admin.detail.useQuery({ assessmentId: id }, { retry: false, enabled: preview });
   const approve = trpc.admin.approve.useMutation({ onSuccess: result => { previewQuery.refetch(); if (!result.approved) return; if (result.emailSent) toast.success(`Relatório liberado. E-mail enviado para ${result.emailTo}.`); else toast.warning(result.emailTo ? `Relatório liberado, mas o e-mail para ${result.emailTo} não foi enviado. Avise pelo WhatsApp no painel.${result.emailError ? ` Motivo: ${result.emailError}` : ""}` : "Relatório liberado. Cliente sem e-mail cadastrado: avise pelo WhatsApp no painel.", { duration: 15000 }); }, onError: error => toast.error(error.message) });
@@ -87,8 +86,6 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const T = (key: string, fallback: string, render: (text: string) => React.ReactNode, opts: { rows?: number; hint?: string } = {}) =>
     <EditableText {...editing} value={edits.texts?.[key]} fallback={fallback} onSave={value => saveText(key, value)} render={render} rows={opts.rows} hint={opts.hint} />;
   const profile = getProfile(result.overallScore, dimensions);
-  // Agenda configurada no secret CLARITY_BOOKING_URL; o link fixo é só a reserva para quando não houver configuração.
-  const planningUrl = bookingUrl.data ?? "https://calendar.app.google/wssMYSfNUkYopJpRA";
 
   const dimensionCard = (dimension: Dimension) => {
     const band = bandFor(dimension.score);
@@ -204,9 +201,9 @@ export default function ReportPage({ params }: { params: { id: string } }) {
       <section className="print:hidden my-10 overflow-hidden rounded-[2rem] bg-[#1f1b18] p-8 text-white sm:p-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Próximo passo</p>
         {T("ctaTitle", "Transforme este diagnóstico em um plano para o seu negócio", text => <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">{text}</h2>, { rows: 2 })}
-        {T("ctaText", "O primeiro passo é uma sessão de clareza, sem custo para quem fez o diagnóstico. Nela, validamos juntos as prioridades deste relatório e definimos o prazo ideal do seu Planejamento Estratégico Inteligente: objetivos, indicadores e um plano de ação possível para a sua realidade.", text => <p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">{text}</p>, { rows: 5 })}
-        <a href={planningUrl} target="_blank" rel="noreferrer" className="mt-7 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white transition hover:brightness-110">Quero agendar minha sessão de clareza <span aria-hidden>→</span></a>
-        <p className="mt-4 text-sm text-[#bfb3aa]">Prefere conversar antes? <a href={`https://wa.me/5514996755751?text=${encodeURIComponent("Olá, Taynara! Li o relatório do meu Diagnóstico 360º e tenho uma dúvida sobre a sessão de clareza.")}`} target="_blank" rel="noreferrer" className="font-semibold text-white underline underline-offset-4">Fale comigo no WhatsApp</a>.</p>
+        {T("ctaText", "Assim que você decide avançar, nós realizamos uma sessão de clareza para definir as metas e indicadores, priorizar os problemas e os projetos, e você recebe o plano de ação completo, com o roadmap para acompanhar. Os prazos, os valores e as condições estão na sua área.", text => <p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">{text}</p>, { rows: 5 })}
+        <a href="/app#planejamento" className="mt-7 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white transition hover:brightness-110">Quero contratar meu planejamento <span aria-hidden>→</span></a>
+        <p className="mt-4 text-sm text-[#bfb3aa]">Prefere conversar antes? <a href={`https://wa.me/5514996755751?text=${encodeURIComponent("Olá, Taynara! Li o relatório do meu Diagnóstico 360º e tenho uma dúvida sobre o Planejamento Estratégico Inteligente.")}`} target="_blank" rel="noreferrer" className="font-semibold text-white underline underline-offset-4">Fale comigo no WhatsApp</a>.</p>
       </section>
       <section className="border-b border-[#2a2622]/10 py-10"><div className="flex gap-3"><CircleAlert className="mt-1 h-5 w-5 shrink-0 text-[#a65e3f]" /><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Lacunas e confiança</p>{T("gapsText", "A confiança considera a quantidade e a consistência das respostas disponíveis. Informações não respondidas permanecem como lacunas e devem ser consideradas antes de decisões relevantes.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>)}{result.gaps.length > 0 && <ul className="mt-4 space-y-2 text-sm text-[#776e68]">{result.gaps.map(gap => <li key={gap}>• {gap}</li>)}</ul>}</div></div></section>
 
