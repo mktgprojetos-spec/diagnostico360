@@ -40,8 +40,6 @@ export const fmtDate = (value: Date | string) => new Date(value).toLocaleDateStr
 export const PLAN_TERMS = [
   "Desistência em até 7 dias após o pagamento: reembolso integral.",
   "A sessão de clareza está incluída e pode ser agendada a partir do 8º dia após o pagamento.",
-  "Se a sessão indicar outro prazo: no upgrade você paga só a diferença; no downgrade, a diferença vira crédito em serviços por 6 meses ou é devolvida.",
-  "Você sempre pode manter o prazo contratado.",
 ] as const;
 
 export const ADJUSTMENT_STATUSES = ["proposta", "paga", "credito", "devolucao_pendente", "devolvida", "recusada", "cancelada"] as const;

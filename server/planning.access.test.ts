@@ -91,10 +91,12 @@ describe("Produto 2 em modo teste (somente admin)", () => {
     await expect(appRouter.createCaller(ctx("user", 99)).planning.confirmBooking({ planId: 7, scheduledFor: when })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("resposta ao ajuste de prazo: só o dono do planejamento", async () => {
+  it("ajuste de prazo é exclusivo da administradora", async () => {
     process.env.PLANNING_CLIENT_ENABLED = "true";
-    await expect(appRouter.createCaller(ctx("user", 99)).planning.respondAdjustment({ planId: 7, choice: "manter" })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(appRouter.createCaller(ctx("user", 99)).planning.adjustmentCheckout({ planId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await expect(appRouter.createCaller(ctx("user")).planning.adjustmentCheckout({ planId: 7 })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    const procedures = Object.keys(appRouter._def.procedures);
+    expect(procedures).not.toContain("planning.respondAdjustment");
+    expect(procedures).not.toContain("planning.adjustmentCheckout");
+    await expect(appRouter.createCaller(ctx("user")).planning.adminRespondAdjustment({ planId: 7, choice: "manter" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(appRouter.createCaller(ctx("user")).planning.adminAdjustmentCheckout({ planId: 7 })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

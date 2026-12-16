@@ -361,7 +361,7 @@ export const PLAN_TIERS: Record<PlanPeriod, {
     label: "Anual",
     months: 12,
     priceInCents: 499700,
-    headline: "Planejamento completo do ano, com investimento e clientes a fundo.",
+    headline: "Planejamento completo do ano, com prioridades de investimento e análise da carteira de clientes.",
     tools: ["swot", "gut", "ishikawa", "oportunidades", "iniciativas", "acao", "roadmap", "riscos", "bcg", "ansoff", "conteudo", "ge", "rfm"],
     maxObjectives: 5,
     maxKpisPerObjective: 3,

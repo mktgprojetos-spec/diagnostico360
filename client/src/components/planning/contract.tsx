@@ -68,7 +68,7 @@ export function ContractTab({ data, plan, bookingConfigured, bookableFrom, adjus
   const [target, setTarget] = useState<PlanPeriod | null>(plan.period);
   const [note, setNote] = useState("");
   const fail = (e: { message: string }) => toast.error(e.message);
-  const conclude = trpc.planning.concludeSession.useMutation({ onSuccess: r => { toast.success(r.adjustment ? "Sessão concluída. A sugestão de prazo já aparece na Minha área do cliente." : "Sessão concluída. Planejamento liberado para construir."); refetch(); }, onError: fail });
+  const conclude = trpc.planning.concludeSession.useMutation({ onSuccess: r => { toast.success(r.adjustment ? "Sessão concluída. Combine o novo prazo com o cliente e registre a resposta." : "Sessão concluída. Planejamento liberado para construir."); refetch(); }, onError: fail });
   const reopen = trpc.planning.reopenSession.useMutation({ onSuccess: () => refetch(), onError: fail });
   const checkout = trpc.planning.adminCheckout.useMutation({ onSuccess: r => setLink(r.url), onError: fail });
   const upgradeLink = trpc.planning.adminAdjustmentCheckout.useMutation({ onSuccess: r => setLink(r.url), onError: fail });
@@ -136,7 +136,7 @@ export function ContractTab({ data, plan, bookingConfigured, bookableFrom, adjus
         </ul>
         <div className="mt-5 rounded-2xl border border-[#2a2622]/10 p-4">
           <p className="text-sm font-semibold">Prazo após a análise</p>
-          <p className="mt-1 text-xs text-[#776e68]">Outro prazo vira uma sugestão na Minha área do cliente.</p>
+          <p className="mt-1 text-xs text-[#776e68]">Só você vê esta decisão. Se sugerir outro prazo, combine com o cliente e registre a resposta na etapa seguinte.</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Prazo após a análise">
             {(["trimestral", "semestral", "anual"] as const).map(p => {
               const active = target === p;
@@ -153,7 +153,7 @@ export function ContractTab({ data, plan, bookingConfigured, bookableFrom, adjus
           </div>
           {adjusting && (
             <div className="mt-3">
-              <p className="mb-1 text-xs font-semibold text-[#4a433e]">Motivo (o cliente lê)</p>
+              <p className="mb-1 text-xs font-semibold text-[#4a433e]">Motivo (anotação interna)</p>
               <AreaField value={note} onChange={setNote} rows={3} placeholder={upgrade ? "Ex.: Os 3 objetivos pedem 6 meses de execução." : "Ex.: Com 1 objetivo, 3 meses bastam."} />
               {upgrade && amount === 0 && <p className="mt-2 text-xs text-amber-800">O valor pago já cobre este prazo.</p>}
             </div>
@@ -161,9 +161,8 @@ export function ContractTab({ data, plan, bookingConfigured, bookableFrom, adjus
           {overLimit && target && <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{data.objectives.length} objetivos alinhados; o {PLAN_TIERS[target].label} comporta {PLAN_TIERS[target].maxObjectives}.</p>}
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-3">
-          <PrimaryButton disabled={!ready || !target || conclude.isPending || saveState !== "saved" || (adjusting && !note.trim())} onClick={() => target && conclude.mutate({ planId: plan.id, decision: adjusting ? { kind: "ajustar", to: target, note } : { kind: "manter" } })}>{conclude.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} {adjusting ? "Concluir e enviar sugestão" : "Concluir e liberar o plano"}</PrimaryButton>
+          <PrimaryButton disabled={!ready || !target || conclude.isPending || saveState !== "saved"} onClick={() => target && conclude.mutate({ planId: plan.id, decision: adjusting ? { kind: "ajustar", to: target, note } : { kind: "manter" } })}>{conclude.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} {adjusting ? "Concluir e registrar sugestão" : "Concluir e liberar o plano"}</PrimaryButton>
           {saveState !== "saved" && <span className="text-xs text-[#776e68]">Aguarde salvar…</span>}
-          {adjusting && !note.trim() && <span className="text-xs text-[#776e68]">Escreva o motivo.</span>}
         </div>
       </Section>
     );
@@ -175,8 +174,8 @@ export function ContractTab({ data, plan, bookingConfigured, bookableFrom, adjus
     const value = formatBRL(adjustment.amountInCents / 100);
     const busy = respond.isPending || settle.isPending || release.isPending || upgradeLink.isPending;
     return (
-      <Section eyebrow="Contratação · etapa 3 de 4" title={adjustment.kind === "upgrade" ? `Upgrade para ${to.label} aguardando o cliente` : `Downgrade para ${to.label} aguardando o cliente`} description="Se o cliente responder por outro canal, registre aqui."
-        actions={<GhostButton disabled={busy} onClick={() => { if (window.confirm("Reabrir a sessão? A sugestão some da Minha área do cliente.")) reopen.mutate({ planId: plan.id }); }}>Reabrir sessão</GhostButton>}>
+      <Section eyebrow="Contratação · etapa 3 de 4" title={adjustment.kind === "upgrade" ? `Upgrade para ${to.label} · resposta do cliente` : `Downgrade para ${to.label} · resposta do cliente`} description="Combine com o cliente e registre a resposta. O cliente não vê esta etapa."
+        actions={<GhostButton disabled={busy} onClick={() => { if (window.confirm("Reabrir a sessão e descartar a sugestão?")) reopen.mutate({ planId: plan.id }); }}>Reabrir sessão</GhostButton>}>
         <JourneyBar current={2} />
         <p className="rounded-2xl bg-[#faf8f5] p-4 text-sm">{adjustmentSummary(adjustment)}</p>
         {adjustment.note && <blockquote className="mt-3 rounded-2xl border-l-4 border-[#a65e3f] bg-[#faf8f5] px-4 py-3 text-sm text-[#4a433e]">{adjustment.note}</blockquote>}

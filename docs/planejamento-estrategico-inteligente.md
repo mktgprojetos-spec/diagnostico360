@@ -178,9 +178,9 @@ Montado a partir dos dados, nos quatro capítulos da seção 5.1 (blocos vazios 
 **Condições aceitas no pagamento** (`PLAN_TERMS` em `shared/planAdjustment.ts`; o cliente marca “Li e concordo”, e a data fica gravada em `termsAcceptedAt`):
 - 7 dias corridos de arrependimento, contados do pagamento, com reembolso integral (art. 49 do CDC).
 - A sessão pode ser agendada a partir do 8º dia (00h de Brasília; o dia do pagamento é o 1º). Antes disso a Minha área mostra a data em que a agenda abre, e a plataforma recusa um horário anterior. Planos de teste não esperam. Objetivo: quem desiste dentro do prazo legal recebe o dinheiro de volta antes de qualquer entrega.
-- Na sessão a consultora confirma o prazo ou sugere outro. **Upgrade:** o cliente paga só a diferença (preço do novo prazo nas condições da data do pagamento − valor pago), por um link próprio do Mercado Pago (`plano-ajuste:<id>:<prazo>`). **Downgrade:** a diferença vira crédito em serviços de marketing por 6 meses (padrão) ou, se o cliente preferir, é devolvida (a consultora devolve pelo Mercado Pago e marca “devolvido”).
-- O ajuste é sempre uma sugestão: o cliente pode manter o prazo contratado. A consultora também pode registrar a resposta dada por outro canal ou cancelar a sugestão.
-- Enquanto a sugestão aguarda o cliente, as ferramentas já abrem no prazo atual; publicar só depois da resposta.
+- **Ajuste de prazo (exclusivo do painel admin, o cliente não vê na plataforma):** na sessão a consultora confirma o prazo ou registra outro como sugestão, combina com o cliente e registra a resposta. **Upgrade:** o cliente paga só a diferença (preço do novo prazo nas condições da data do pagamento − valor pago), por um link próprio do Mercado Pago (`plano-ajuste:<id>:<prazo>`). **Downgrade:** a diferença vira crédito em serviços de marketing por 6 meses (padrão) ou, se o cliente preferir, é devolvida (a consultora devolve pelo Mercado Pago e marca “devolvido”).
+- O ajuste é sempre uma sugestão: o cliente pode manter o prazo contratado. A consultora registra a resposta (manter, crédito, devolução) ou envia o link da diferença; também pode cancelar a sugestão. As condições mostradas ao cliente na contratação falam só do arrependimento e da sessão no 8º dia.
+- Enquanto a sugestão aguarda a resposta, as ferramentas já abrem no prazo atual; publicar só depois da resposta. Para o cliente, o cartão mostra “Seu planejamento está em construção”.
 
 Observação: o direito de arrependimento não pode ser afastado por contrato; a sessão no 8º dia apenas evita entregar antes do fim do prazo. Confirmar a redação das condições com um advogado.
 
@@ -202,7 +202,7 @@ Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano pass
 - O pagamento é aceito se o valor pago for igual ou maior que o preço calculado na data de criação do pagamento.
 - O plano premium com acompanhamento mensal fica para o Produto 3.
 
-**Agendamento da sessão de clareza:** depois do pagamento, o cliente vê na Minha área o cartão da sessão. Até o 7º dia ele mostra “Sua sessão pode ser agendada a partir de dd/mm”; do 8º dia em diante, o botão abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), e o cliente informa na plataforma a data escolhida, que aparece na aba Contratação. O fim do relatório do diagnóstico convida para contratar (“Quero contratar meu planejamento” → `/app#planejamento`).
+**Agendamento da sessão de clareza:** depois do pagamento, o cliente vê na Minha área o cartão da sessão. O cartão “Agende sua sessão de clareza” aparece logo após o pagamento; até o 7º dia só a área da agenda fica com cadeado (“Agenda liberada em dd/mm”); do 8º dia em diante, o botão abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), e o cliente informa na plataforma a data escolhida, que aparece na aba Contratação. O fim do relatório do diagnóstico convida para contratar (“Quero contratar meu planejamento” → `/app#planejamento`).
 
 **Fim do prazo:** o plano termina no último dia do horizonte (início + 3, 6 ou 12 meses). Ações aprovadas que passam dessa data geram alerta no painel e aviso no 5W2H. A aba se chama “Plano de ação” (ou “Plano de ação e riscos” quando o prazo inclui riscos).
 
@@ -219,7 +219,7 @@ Enquanto o secret `PLANNING_CLIENT_ENABLED` não existir ou for diferente de `tr
 - `/admin` → botão “Iniciar/Abrir planejamento” nos diagnósticos aprovados.
 - `/admin/planejamento/:id` → área de trabalho da consultora.
 - `/planejamento/:id` → painel e relatório do cliente (ou pré-visualização para administradoras).
-- `/app` → cartão da jornada do planejamento: contratar (prazos + condições) → sessão (aguardando o 8º dia / agendar / agendada) → sugestão de prazo (upgrade ou downgrade) → “Seu planejamento está em construção” → “Seu plano estratégico está disponível” quando publicado. O crédito em serviços ativo aparece no mesmo cartão.
+- `/app` → cartão da jornada do planejamento: contratar (prazos + condições) → sessão (agenda com cadeado até o 8º dia / agendar / agendada) → “Seu planejamento está em construção” → “Seu plano estratégico está disponível” quando publicado. O crédito em serviços ativo aparece no mesmo cartão.
 - Funil de leads: nova etapa “Contratou · falta agendar a sessão”, com mensagem que informa a data em que a agenda abre.
 
 ## 12. Fora desta versão

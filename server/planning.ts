@@ -442,7 +442,7 @@ export async function markAdjustmentPaid(planId: number, period: PlanPeriod, pay
 
 export type AdjustmentChoice = "manter" | "credito" | "devolucao";
 
-/** Resposta à sugestão de prazo (pelo cliente, ou pela consultora quando ele respondeu por outro canal). */
+/** Resposta do cliente à sugestão de prazo, registrada pela consultora (o ajuste é exclusivo do painel admin). */
 export async function respondAdjustment(planId: number, choice: AdjustmentChoice, by: "cliente" | "consultora") {
   const plan = await getPlanById(planId);
   const adjustment = plan ? parseAdjustment(plan.adjustment) : null;
@@ -453,14 +453,12 @@ export async function respondAdjustment(planId: number, choice: AdjustmentChoice
   if (choice === "manter") {
     const updated: PlanAdjustment = { ...base, status: "recusada" };
     await setAdjustment(plan, updated, { stage: "liberado" });
-    if (by === "cliente") await notifyAdjustment(plan, "Cliente manteve o prazo contratado", updated);
     return updated;
   }
   const updated: PlanAdjustment = choice === "credito"
     ? { ...base, status: "credito", creditExpiresAt: creditExpiresAt(now).toISOString() }
     : { ...base, status: "devolucao_pendente" };
   await setAdjustment(plan, updated, { stage: "liberado", period: adjustment.to, priceInCents: Math.max(0, (plan.priceInCents ?? 0) - adjustment.amountInCents) });
-  if (by === "cliente") await notifyAdjustment(plan, choice === "credito" ? "Downgrade aceito · crédito em serviços" : "Downgrade aceito · cliente pediu devolução", updated);
   return updated;
 }
 
@@ -554,7 +552,7 @@ export async function clientJourney(userId: number, now = new Date()) {
     const from = await bookableFrom(plan);
     return { ...base, step: "agendar" as const, url: clarityBookingUrl(), bookableFrom: from, canBook: !from || now.getTime() >= from.getTime(), scheduledFor: plan.sessionScheduledFor };
   }
-  if (plan.stage === "contratacao" && adjustment?.status === "proposta") return { ...base, step: "ajuste" as const, adjustment };
+  // Ajuste de prazo é tratado só pela consultora: para o cliente, depois da sessão o plano está em construção.
   if (plan.status === "published") return credit ? { ...base, step: "publicado" as const } : null;
-  return { ...base, step: "construcao" as const, sessionDoneAt: plan.sessionValidatedAt, adjustment };
+  return { ...base, step: "construcao" as const, sessionDoneAt: plan.sessionValidatedAt };
 }

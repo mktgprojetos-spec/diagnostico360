@@ -62,7 +62,6 @@ export function PlanJourneyCard() {
   if (!data) return null;
   if (data.step === "contratar") return <ContractStep data={data} />;
   if (data.step === "agendar") return <BookingStep data={data} onDone={refresh} />;
-  if (data.step === "ajuste") return <AdjustmentStep data={data} onDone={refresh} />;
   if (data.step === "publicado") return <CreditNote credit={data.credit} />;
   return <BuildingStep data={data} />;
 }
@@ -126,67 +125,31 @@ function BookingStep({ data, onDone }: { data: StepData<"agendar">; onDone: () =
             <button type="button" onClick={() => setEditing(true)} className={ghost}>Corrigir data</button>
           </div>
         </>
-      ) : !data.canBook && from ? (
-        <>
-          <h2 className="mt-2 flex items-center gap-2 font-serif text-3xl"><Lock className="h-6 w-6 text-[#a65e3f]" /> Agende sua sessão a partir de {fmtDate(from)}</h2>
-          <p className="mt-2 text-sm text-[#4a433e]">Pagamento confirmado. Até lá, preparamos a análise do seu diagnóstico.</p>
-          <Steps current={1} />
-        </>
       ) : (
         <>
           <h2 className="mt-2 font-serif text-3xl">Agende sua sessão de clareza</h2>
           <p className="mt-2 text-sm text-[#4a433e]">Reunião online para validar o diagnóstico e definir metas e prioridades.</p>
           <Steps current={1} />
-          <div className="mt-4 flex flex-wrap items-end gap-3">
-            {data.url && <button type="button" onClick={openCalendar} className={primary}><CalendarDays className="h-4 w-4" /> 1. Escolher horário</button>}
-            <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (value) confirm.mutate({ planId: data.planId, scheduledFor: new Date(value).toISOString() }); }}>
-              <label className="text-xs font-semibold text-[#4a433e]">2. Informe o horário escolhido
-                <input type="datetime-local" value={value} min={minValue} onChange={event => setValue(event.target.value)} required className="mt-1 block rounded-xl border border-[#2a2622]/15 bg-white px-3 py-2 text-sm font-normal" />
-              </label>
-              <button type="submit" disabled={!value || confirm.isPending} className="inline-flex items-center gap-2 rounded-full bg-[#2a2622] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-40">{confirm.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Confirmar</button>
-            </form>
-          </div>
+          {!data.canBook && from ? (
+            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-dashed border-[#a65e3f]/40 bg-white/70 px-4 py-3 text-sm">
+              <Lock className="h-5 w-5 shrink-0 text-[#a65e3f]" />
+              <span>Agenda liberada em <strong>{fmtDate(from)}</strong>.</span>
+            </div>
+          ) : (
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              {data.url && <button type="button" onClick={openCalendar} className={primary}><CalendarDays className="h-4 w-4" /> 1. Escolher horário</button>}
+              <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (value) confirm.mutate({ planId: data.planId, scheduledFor: new Date(value).toISOString() }); }}>
+                <label className="text-xs font-semibold text-[#4a433e]">2. Informe o horário escolhido
+                  <input type="datetime-local" value={value} min={minValue} onChange={event => setValue(event.target.value)} required className="mt-1 block rounded-xl border border-[#2a2622]/15 bg-white px-3 py-2 text-sm font-normal" />
+                </label>
+                <button type="submit" disabled={!value || confirm.isPending} className="inline-flex items-center gap-2 rounded-full bg-[#2a2622] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-40">{confirm.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Confirmar</button>
+              </form>
+            </div>
+          )}
           {!data.url && <p className="mt-3 text-xs text-[#776e68]">A consultora vai te enviar o link da agenda.</p>}
         </>
       )}
       <CreditNote credit={data.credit} />
-    </section>
-  );
-}
-
-function AdjustmentStep({ data, onDone }: { data: StepData<"ajuste">; onDone: () => void }) {
-  const { adjustment } = data;
-  const from = PLAN_TIERS[adjustment.from];
-  const to = PLAN_TIERS[adjustment.to];
-  const value = formatBRL(adjustment.amountInCents / 100);
-  const pay = trpc.planning.adjustmentCheckout.useMutation({ onSuccess: result => { window.location.href = result.url; }, onError: error => toast.error(error.message) });
-  const respond = trpc.planning.respondAdjustment.useMutation({
-    onSuccess: result => {
-      toast.success(result.status === "recusada" ? `Mantido o plano ${from.label}.` : result.status === "credito" ? `Plano ${to.label}. ${value} em crédito de serviços.` : `Plano ${to.label}. ${value} serão devolvidos.`);
-      onDone();
-    },
-    onError: error => toast.error(error.message),
-  });
-  const busy = pay.isPending || respond.isPending;
-  const upgrade = adjustment.kind === "upgrade";
-  return (
-    <section id="planejamento" className={`${shell} bg-white`}>
-      <p className={eyebrow}>Resultado da sessão de clareza</p>
-      <h2 className="mt-2 font-serif text-3xl">Sugestão: {upgrade ? "ampliar" : "reduzir"} para o plano {to.label}</h2>
-      <p className="mt-2 text-sm text-[#4a433e]">{upgrade ? <>Diferença a pagar: <strong>{value}</strong>.</> : <>Diferença a seu favor: <strong>{value}</strong>, em crédito de serviços (válido por 6 meses) ou devolvida.</>}</p>
-      {adjustment.note && <blockquote className="mt-3 rounded-2xl border-l-4 border-[#a65e3f] bg-[#faf8f5] px-4 py-3 text-sm text-[#4a433e]">{adjustment.note}</blockquote>}
-      <Steps current={1} />
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        {upgrade ? (
-          <button type="button" disabled={busy} onClick={() => pay.mutate({ planId: data.planId })} className={primary}>{pay.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Ampliar e pagar {value}</button>
-        ) : (
-          <>
-            <button type="button" disabled={busy} onClick={() => respond.mutate({ planId: data.planId, choice: "credito" })} className={primary}><Gift className="h-4 w-4" /> Aceitar com crédito</button>
-            <button type="button" disabled={busy} onClick={() => respond.mutate({ planId: data.planId, choice: "devolucao" })} className={ghost}>Aceitar com devolução</button>
-          </>
-        )}
-        <button type="button" disabled={busy} onClick={() => respond.mutate({ planId: data.planId, choice: "manter" })} className={ghost}>Manter o plano {from.label}</button>
-      </div>
     </section>
   );
 }
