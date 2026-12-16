@@ -1,12 +1,12 @@
 import {
-  ORIGIN_LABELS, OPPORTUNITY_QUADRANTS, PLAN_TIERS, SERVICE_MENU, approveInitiative, collectOpportunitySuggestions, formatBRL, inheritedUrgency,
+  ORIGIN_LABELS, OPPORTUNITY_QUADRANTS, PLAN_TIERS, SERVICE_MENU, EXECUTION_LABELS, approveInitiative, collectOpportunitySuggestions, formatBRL, inheritedUrgency,
   newId, opportunityQuadrant, rankInitiatives, suggestionKey, unapproveInitiative,
   type Initiative, type Opportunity, type OpportunityQuadrant, type OpportunitySuggestion, type Origin, type PlanData,
 } from "@shared/planning";
 import { ArrowRight, Check, ChevronDown, Eye, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { AddButton, DeleteButton, Empty, NumberField, OriginBadge, ScorePicker, Section, SelectField, TitleField, patchItem, removeItem, type TabProps } from "./ui";
+import { AddButton, DeleteButton, Empty, NumberField, OriginBadge, ScorePicker, Section, SelectField, TextField, TitleField, patchItem, removeItem, type TabProps } from "./ui";
 
 /* Cores e rótulos ------------------------------------------------------------------------ */
 
@@ -24,7 +24,7 @@ const SOURCE_SHORT: Record<Origin["kind"], string> = {
 };
 
 function initiativeFromOpportunity(plan: PlanData, opportunity: Opportunity): Initiative {
-  return { id: newId(), title: opportunity.title, description: opportunity.description, objectiveId: "", impact: opportunity.impact, urgency: inheritedUrgency(plan, opportunity), effort: opportunity.effort, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "oportunidade", refId: opportunity.id, label: opportunity.origin.kind === "manual" ? undefined : `${ORIGIN_LABELS[opportunity.origin.kind]}${opportunity.origin.label ? ` · ${opportunity.origin.label}` : ""}`.slice(0, 200) } };
+  return { id: newId(), title: opportunity.title, description: opportunity.description, objectiveId: "", impact: opportunity.impact, urgency: inheritedUrgency(plan, opportunity), effort: opportunity.effort, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", partner: "", origin: { kind: "oportunidade", refId: opportunity.id, label: opportunity.origin.kind === "manual" ? undefined : `${ORIGIN_LABELS[opportunity.origin.kind]}${opportunity.origin.label ? ` · ${opportunity.origin.label}` : ""}`.slice(0, 200) } };
 }
 
 const toOpportunity = (s: OpportunitySuggestion): Opportunity => ({ id: newId(), title: s.title, description: s.description, impact: s.impact, effort: s.effort, origin: s.origin });
@@ -297,7 +297,7 @@ export function InitiativesTab({ data, update, readOnly, period }: TabProps) {
     toast.success("Aprovado: as ações foram criadas no plano de ação.");
   };
   const addInitiative = () => {
-    const item: Initiative = { id: newId(), title: "Novo projeto", description: "", objectiveId: "", impact: 3, urgency: 3, effort: 3, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", origin: { kind: "manual" } };
+    const item: Initiative = { id: newId(), title: "Novo projeto", description: "", objectiveId: "", impact: 3, urgency: 3, effort: 3, costEstimate: 0, status: "proposta", execution: "interna", serviceId: "", partner: "", origin: { kind: "manual" } };
     update(d => ({ ...d, initiatives: [...d.initiatives, item] }));
     setOpen(item.id);
   };
@@ -319,7 +319,7 @@ export function InitiativesTab({ data, update, readOnly, period }: TabProps) {
                 ? <span className="max-w-full truncate rounded-full bg-[#f1e8e1] px-2.5 py-0.5 text-[11px] font-semibold text-[#4a433e]" title={data.objectives[goal].title}>Meta O{goal + 1} · {data.objectives[goal].title}</span>
                 : <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900">Falta ligar a uma meta</span>}
               {item.costEstimate > 0 && <span className="rounded-full bg-[#faf8f5] px-2.5 py-0.5 text-[11px] font-semibold text-[#4a433e]">{formatBRL(item.costEstimate)}</span>}
-              {item.execution === "apoio" && <span className="rounded-full bg-[#eef2f6] px-2.5 py-0.5 text-[11px] font-semibold text-[#4f6a86]">Apoio especializado</span>}
+              {item.execution !== "interna" && <span className="rounded-full bg-[#eef2f6] px-2.5 py-0.5 text-[11px] font-semibold text-[#4f6a86]">{EXECUTION_LABELS[item.execution]}</span>}
             </span>
           </button>
           <div className="flex items-center gap-4">
@@ -402,10 +402,11 @@ function InitiativeEditor({ item, data, update, readOnly }: { item: Initiative; 
       <div className="grid gap-3 md:grid-cols-2">
         <label className="block"><span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#776e68]">Meta que ele move</span><SelectField value={item.objectiveId} onChange={objectiveId => set({ objectiveId })} options={objectiveOptions} readOnly={readOnly || item.status === "aprovada"} /></label>
         <div className="grid grid-cols-[minmax(0,1fr)_8rem] gap-3">
-          <label className="block"><span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#776e68]">Quem executa</span><SelectField value={item.execution} onChange={execution => set({ execution })} options={[{ value: "interna", label: "Equipe interna" }, { value: "apoio", label: "Apoio especializado" }]} readOnly={readOnly} /></label>
+          <label className="block"><span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#776e68]">Quem executa</span><SelectField value={item.execution} onChange={execution => set({ execution })} options={(Object.keys(EXECUTION_LABELS) as Array<keyof typeof EXECUTION_LABELS>).map(value => ({ value, label: EXECUTION_LABELS[value] }))} readOnly={readOnly} /></label>
           <label className="block"><span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#776e68]">Custo (R$)</span><NumberField value={item.costEstimate} min={0} onChange={costEstimate => set({ costEstimate })} readOnly={readOnly} /></label>
         </div>
-        {item.execution === "apoio" && <label className="block md:col-span-2"><span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#776e68]">Serviço do cardápio</span><SelectField value={item.serviceId} onChange={serviceId => set({ serviceId })} options={[{ value: "", label: "— serviço do cardápio —" }, ...SERVICE_MENU.map(s => ({ value: s.id, label: `${s.area} · ${s.name}` }))]} readOnly={readOnly} /></label>}
+        {item.execution === "apoio" && <label className="block md:col-span-2"><span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#776e68]">Serviço da consultoria</span><SelectField value={item.serviceId} onChange={serviceId => set({ serviceId })} options={[{ value: "", label: "— escolha o serviço —" }, ...SERVICE_MENU.map(s => ({ value: s.id, label: `${s.area} · ${s.name}` }))]} readOnly={readOnly} /></label>}
+        {item.execution === "parceiro" && <label className="block md:col-span-2"><span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#776e68]">Parceiro indicado</span><TextField value={item.partner} onChange={partner => set({ partner })} placeholder="Nome do parceiro e especialidade (ex.: Estúdio X · fotografia)" readOnly={readOnly} /></label>}
       </div>
       <div className="flex flex-wrap items-end gap-5">
         {([["impact", "Impacto"], ["urgency", "Urgência"], ["effort", "Esforço"]] as const).map(([key, label]) => (
