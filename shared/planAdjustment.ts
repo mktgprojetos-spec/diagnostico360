@@ -38,11 +38,10 @@ export const fmtDate = (value: Date | string) => new Date(value).toLocaleDateStr
 
 /** Condições exibidas antes do pagamento. O cliente precisa marcar que leu. */
 export const PLAN_TERMS = [
-  "Você tem 7 dias corridos, contados do pagamento, para desistir da contratação com reembolso integral (art. 49 do Código de Defesa do Consumidor). Basta responder pelo WhatsApp ou e-mail.",
-  "A sessão de clareza está incluída no plano e pode ser agendada a partir do 8º dia após a confirmação do pagamento. Nesse período preparamos a análise do seu diagnóstico.",
-  "Na sessão validamos o diagnóstico, alinhamos os objetivos e confirmamos se o prazo contratado é o mais adequado.",
-  "Se a análise indicar um prazo maior (upgrade), você paga apenas a diferença. Se indicar um prazo menor (downgrade), a diferença vira crédito em serviços de marketing por 6 meses ou, se preferir, é devolvida.",
-  "Ajustar o prazo é sempre uma sugestão: você pode manter o plano contratado.",
+  "Desistência em até 7 dias após o pagamento: reembolso integral.",
+  "A sessão de clareza está incluída e pode ser agendada a partir do 8º dia após o pagamento.",
+  "Se a sessão indicar outro prazo: no upgrade você paga só a diferença; no downgrade, a diferença vira crédito em serviços por 6 meses ou é devolvida.",
+  "Você sempre pode manter o prazo contratado.",
 ] as const;
 
 export const ADJUSTMENT_STATUSES = ["proposta", "paga", "credito", "devolucao_pendente", "devolvida", "recusada", "cancelada"] as const;
