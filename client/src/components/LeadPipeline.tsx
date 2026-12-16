@@ -298,7 +298,7 @@ function detailLine(lead: Lead, deadline: Date | null, late: boolean, stalledDay
     case "to_review": return deadline ? `${late ? "Atrasado · era para liberar até" : "Liberar até"} ${fmt(deadline)}.` : "Aguardando sua análise.";
     case "report_sent": return `Liberado${a?.reportEmailSentAt ? `, e-mail enviado ${relative(a.reportEmailSentAt)}` : " · envio do e-mail sem registro (liberado antes do acompanhamento ou e-mail falhou)"} · ainda não abriu.`;
     case "report_viewed": return `Abriu o relatório ${a?.reportViewedAt ? relative(a.reportViewedAt) : ""} · ainda não contratou o planejamento.`;
-    case "plan_paid": return lead.plan?.paidAt ? `Contratou o planejamento ${relative(lead.plan.paidAt)} · sessão liberada a partir de ${fmtDate(sessionBookableFrom(lead.plan.paidAt))}.` : "Contratou o planejamento · falta agendar a sessão.";
+    case "plan_paid": return lead.plan?.paidAt ? `Contratou o planejamento ${relative(lead.plan.paidAt)} · sessão a partir de ${fmtDate(sessionBookableFrom(lead.plan.paidAt))}, ainda não agendou.` : "Contratou o planejamento · falta agendar a sessão.";
     case "session_booked": return lead.plan?.sessionScheduledFor ? `Sessão marcada para ${fmt(new Date(lead.plan.sessionScheduledFor))}.` : "Agendou a sessão de clareza.";
   }
 }
@@ -316,8 +316,8 @@ export function messageFor(lead: Pick<Lead, "name" | "assessment"> & { plan?: Le
     case "contract": return `${hello}\n\nVi que você já leu o relatório do seu Diagnóstico 360º. O próximo passo é transformar o diagnóstico em um plano: assim que você decide avançar, fazemos uma sessão de clareza para definir as metas e indicadores, priorizar os problemas e os projetos, e você recebe o plano de ação completo, com o roadmap para acompanhar. Os prazos e as condições estão na sua área: ${origin}/app\n\nSe quiser conversar antes, é só me chamar aqui. Conte comigo! 😘`;
     case "session": {
       const from = lead.plan?.paidAt ? sessionBookableFrom(lead.plan.paidAt) : null;
-      const when = from && from.getTime() > Date.now() ? `a partir de ${fmtDate(from)}` : "já";
-      return `${hello}\n\nObrigada pela confiança no Planejamento Estratégico Inteligente! 🎉 Enquanto preparo a análise do seu diagnóstico, a sua sessão de clareza ${when === "já" ? "já pode ser agendada" : `pode ser agendada ${when}`}, direto pela sua área: ${origin}/app${bookingUrl ? `\n\nSe preferir, a agenda é esta: ${bookingUrl}` : ""}\n\nConte comigo! 😘`;
+      const when = from && from.getTime() > Date.now() ? ` (horários a partir de ${fmtDate(from)})` : "";
+      return `${hello}\n\nObrigada pela confiança no Planejamento Estratégico Inteligente! 🎉 Você já pode agendar a sua sessão de clareza${when} pela sua área: ${origin}/app\n\nConte comigo! 😘`;
     }
   }
 }

@@ -123,7 +123,7 @@ export function ContractTab({ data, plan, bookingConfigured, bookableFrom, adjus
             : !bookingConfigured
               ? <>Agenda não configurada: cadastre o secret <code className="rounded bg-white px-1">CLARITY_BOOKING_URL</code> no Manus.</>
               : from && from.getTime() > Date.now()
-                ? <>Agenda liberada para o cliente em <strong>{fmtDate(from)}</strong> (8º dia após o pagamento).</>
+                ? <>O cliente já pode agendar, com horários a partir de <strong>{fmtDate(from)}</strong> (8º dia após o pagamento).</>
                 : "O cliente já pode agendar. Ainda sem horário."}
         </div>
         <ul className="space-y-2">

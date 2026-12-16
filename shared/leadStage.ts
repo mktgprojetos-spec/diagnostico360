@@ -24,7 +24,7 @@ export const LEAD_STAGE_INFO: Record<LeadStage, { label: string; short: string; 
   to_review: { label: "Pagou ou ganhou cortesia · falta sua análise", short: "Para analisar", next: "Analisar, gravar o vídeo e aprovar." },
   report_sent: { label: "Relatório liberado · ainda não abriu", short: "Liberado, não abriu", next: "Avisar que está pronto." },
   report_viewed: { label: "Leu o relatório completo", short: "Leu o relatório", next: "Convidar para contratar o planejamento." },
-  plan_paid: { label: "Contratou o planejamento · falta agendar a sessão", short: "Contratou", next: "Preparar a análise e lembrar de agendar a sessão a partir do 8º dia." },
+  plan_paid: { label: "Contratou o planejamento · falta agendar a sessão", short: "Contratou", next: "Lembrar de agendar a sessão (horários a partir do 8º dia)." },
   session_booked: { label: "Marcou a sessão de clareza", short: "Sessão marcada", next: "Abrir o planejamento e preparar a sessão." },
 };
 
