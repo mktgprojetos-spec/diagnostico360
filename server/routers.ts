@@ -537,24 +537,6 @@ export const appRouter = router({
       const paid = await confirmPlanCheckout(input.paymentId, plan.id);
       return { paid: paid || (plan.paymentStatus === "paid" && !openUpgrade(plan)) };
     }),
-    /** Cliente: paga a diferença do upgrade sugerido. */
-    adjustmentCheckout: protectedProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
-      const plan = await getPlanById(input.planId);
-      if (!plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
-      const upgrade = openUpgrade(plan);
-      if (!upgrade) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Não há upgrade aguardando pagamento." });
-      try {
-        return await createAdjustmentCheckout(ctx.req, ctx.user, plan.id, upgrade, "/app");
-      } catch (error) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Não foi possível iniciar o pagamento." });
-      }
-    }),
-    /** Cliente: responde à sugestão de prazo (manter; no downgrade, crédito em serviços ou devolução). */
-    respondAdjustment: protectedProcedure.input(z.object({ planId: z.number().int().positive(), choice: z.enum(["manter", "credito", "devolucao"]) })).mutation(async ({ ctx, input }) => {
-      const plan = await getPlanById(input.planId);
-      if (!plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
-      return respondAdjustment(plan.id, input.choice, "cliente");
-    }),
     publish: adminProcedure.input(z.object({ planId: z.number().int().positive(), published: z.boolean() })).mutation(async ({ input }) => {
       await requirePlan(input.planId);
       if (input.published && !planningClientEnabled()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Modo teste: a publicação para o cliente está desativada." });
