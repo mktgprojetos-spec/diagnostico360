@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarCheck, CalendarDays, Check, ExternalLink, Gift, Hammer, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Compass, ExternalLink, Gift, Hammer, ListOrdered, Loader2, ShieldCheck, Target, Video } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -99,50 +99,95 @@ function ContractStep({ data }: { data: StepData<"contratar"> }) {
   );
 }
 
+const SESSION_GAINS = [
+  { icon: Target, title: "Metas claras", text: "com indicadores para acompanhar" },
+  { icon: ListOrdered, title: "Prioridades definidas", text: "o que fazer primeiro e por quê" },
+  { icon: Compass, title: "Direção do plano", text: "a base do seu plano de ação" },
+] as const;
+
+const dayParts = (date: Date) => ({
+  weekday: date.toLocaleDateString("pt-BR", { weekday: "long", timeZone: "America/Sao_Paulo" }),
+  day: date.toLocaleDateString("pt-BR", { day: "2-digit", timeZone: "America/Sao_Paulo" }),
+  month: date.toLocaleDateString("pt-BR", { month: "short", timeZone: "America/Sao_Paulo" }).replace(".", ""),
+  time: date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }),
+});
+
 function BookingStep({ data, onDone }: { data: StepData<"agendar">; onDone: () => void }) {
   const [editing, setEditing] = useState(false);
+  const [informing, setInforming] = useState(false);
   const [value, setValue] = useState("");
   const confirm = trpc.planning.confirmBooking.useMutation({
-    onSuccess: result => { toast.success(`Sessão registrada para ${fmt(result.scheduledFor)}.`); setEditing(false); onDone(); },
+    onSuccess: result => { toast.success(`Sessão registrada para ${fmt(result.scheduledFor)}.`); setEditing(false); setInforming(false); onDone(); },
     onError: error => toast.error(error.message),
   });
   const tier = data.period ? PLAN_TIERS[data.period] : null;
-  const openCalendar = () => { if (data.url) window.open(data.url, "_blank", "noopener,noreferrer"); };
+  const openCalendar = () => { if (data.url) window.open(data.url, "_blank", "noopener,noreferrer"); setInforming(true); };
   const scheduled = data.scheduledFor && !editing;
   const from = data.bookableFrom ? new Date(data.bookableFrom) : null;
-  const minValue = toLocalInput(from && from.getTime() > Date.now() ? from : new Date());
+  const future = from && from.getTime() > Date.now() ? from : null;
+  const minValue = toLocalInput(future ?? new Date());
+
+  const form = (
+    <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (value) confirm.mutate({ planId: data.planId, scheduledFor: new Date(value).toISOString() }); }}>
+      <label className="text-xs font-semibold text-[#4a433e]">Dia e horário que você escolheu
+        <input type="datetime-local" value={value} min={minValue} onChange={event => setValue(event.target.value)} required className="mt-1 block rounded-xl border border-[#2a2622]/15 bg-white px-3 py-2 text-sm font-normal" />
+      </label>
+      <button type="submit" disabled={!value || confirm.isPending} className="inline-flex items-center gap-2 rounded-full bg-[#2a2622] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-40">{confirm.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Confirmar</button>
+    </form>
+  );
+
+  if (scheduled) {
+    const when = dayParts(new Date(data.scheduledFor!));
+    return (
+      <section id="planejamento" className="overflow-hidden rounded-[2rem] bg-[#2a2622] text-white print:hidden">
+        <div className="grid gap-6 p-7 sm:p-9 md:grid-cols-[auto_1fr] md:items-center">
+          <div className="flex h-28 w-28 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-[#a65e3f] to-[#c47e5c] text-center shadow-lg">
+            <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/80">{when.month}</span>
+            <span className="font-serif text-5xl leading-none">{when.day}</span>
+            <span className="mt-1 text-xs font-semibold">{when.time}</span>
+          </div>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Sessão de clareza confirmada</p>
+            <h2 className="mt-2 font-serif text-3xl leading-tight sm:text-4xl">Sua sessão está marcada</h2>
+            <p className="mt-1 text-base text-white">{when.weekday}, {fmtDate(data.scheduledFor!).slice(0, 5)}, às {when.time}</p>
+            <p className="mt-2 text-sm text-[#dfd5ce]">Os detalhes estão no convite enviado ao seu e-mail. Traga suas dúvidas e o que mudou desde o diagnóstico.</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {data.url && <button type="button" onClick={() => data.url && window.open(data.url, "_blank", "noopener,noreferrer")} className="inline-flex items-center gap-2 rounded-full border border-white/25 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10">Remarcar <ExternalLink className="h-3.5 w-3.5" /></button>}
+              <button type="button" onClick={() => { setEditing(true); setInforming(true); }} className="inline-flex items-center gap-2 rounded-full border border-white/25 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10">Corrigir data</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <section id="planejamento" className={`${shell} bg-[#f8eee8]`}>
-      <p className={eyebrow}>Planejamento {tier?.label ?? ""} · contratado</p>
-      {scheduled ? (
-        <>
-          <h2 className="mt-2 flex items-center gap-2 font-serif text-3xl"><CalendarCheck className="h-7 w-7 text-[#a65e3f]" /> Sessão de clareza agendada</h2>
-          <p className="mt-2 text-sm text-[#4a433e]"><strong className="capitalize">{fmt(data.scheduledFor!)}</strong>. O link da reunião está no convite enviado ao seu e-mail.</p>
-          <Steps current={1} />
-          <div className="mt-4 flex flex-wrap gap-2">
-            {data.url && <button type="button" onClick={openCalendar} className={ghost}>Remarcar <ExternalLink className="h-3.5 w-3.5" /></button>}
-            <button type="button" onClick={() => setEditing(true)} className={ghost}>Corrigir data</button>
-          </div>
-        </>
-      ) : (
-        <>
-          <h2 className="mt-2 font-serif text-3xl">Agende sua sessão de clareza</h2>
-          <p className="mt-2 text-sm text-[#4a433e]">Reunião online para validar o diagnóstico e definir metas e prioridades.{from && from.getTime() > Date.now() ? <> Horários a partir de <strong>{fmtDate(from)}</strong>.</> : null}</p>
-          <Steps current={1} />
-          <div className="mt-4 flex flex-wrap items-end gap-3">
-            {data.url && <button type="button" onClick={openCalendar} className={primary}><CalendarDays className="h-4 w-4" /> 1. Escolher horário</button>}
-            <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (value) confirm.mutate({ planId: data.planId, scheduledFor: new Date(value).toISOString() }); }}>
-              <label className="text-xs font-semibold text-[#4a433e]">2. Informe o horário escolhido
-                <input type="datetime-local" value={value} min={minValue} onChange={event => setValue(event.target.value)} required className="mt-1 block rounded-xl border border-[#2a2622]/15 bg-white px-3 py-2 text-sm font-normal" />
-              </label>
-              <button type="submit" disabled={!value || confirm.isPending} className="inline-flex items-center gap-2 rounded-full bg-[#2a2622] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-40">{confirm.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Confirmar</button>
-            </form>
-          </div>
-          {!data.url && <p className="mt-3 text-xs text-[#776e68]">A consultora vai te enviar o link da agenda.</p>}
-        </>
-      )}
-      <CreditNote credit={data.credit} />
+    <section id="planejamento" className="overflow-hidden rounded-[2rem] bg-[#2a2622] text-white print:hidden">
+      <div className="grid md:grid-cols-[1.35fr_1fr]">
+        <div className="p-7 sm:p-9">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Planejamento {tier?.label ?? ""} · próximo passo</p>
+          <h2 className="mt-3 font-serif text-3xl leading-tight sm:text-4xl">Vamos transformar o seu diagnóstico em direção</h2>
+          <p className="mt-3 max-w-lg text-sm leading-6 text-[#dfd5ce]">Na sessão de clareza, definimos juntos o que o seu plano vai perseguir nos próximos meses.</p>
+          <ul className="mt-6 grid gap-3 sm:grid-cols-3">
+            {SESSION_GAINS.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex items-start gap-3 rounded-2xl bg-white/[0.06] px-4 py-3 sm:block sm:p-4">
+                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#e8b79f]" />
+                <div><p className="text-sm font-semibold sm:mt-2">{title}</p>
+                <p className="mt-0.5 text-xs leading-5 text-[#bfb3aa]">{text}</p></div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="flex flex-col justify-center bg-[#f8eee8] p-7 text-[#2a2622] sm:p-9">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Sessão de clareza</p>
+          <p className="mt-2 font-serif text-2xl leading-snug">{future ? <>Escolha seu horário a partir de <span className="whitespace-nowrap">{fmtDate(future).slice(0, 5)}</span></> : "Escolha o melhor horário para você"}</p>
+          <p className="mt-2 flex items-center gap-2 text-xs text-[#6b625c]"><Video className="h-4 w-4 text-[#a65e3f]" /> On-line ou presencial em Lins/SP · incluída no seu plano</p>
+          {data.url
+            ? <button type="button" onClick={openCalendar} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white shadow-md transition hover:brightness-110"><CalendarDays className="h-5 w-5" /> Escolher meu horário</button>
+            : <p className="mt-5 rounded-2xl bg-white p-4 text-sm">A consultora vai te enviar o link da agenda.</p>}
+          {informing || editing ? form : <button type="button" onClick={() => setInforming(true)} className="mt-3 text-xs font-semibold text-[#86472f] underline underline-offset-4">Já agendei · informar o horário</button>}
+        </div>
+      </div>
     </section>
   );
 }
