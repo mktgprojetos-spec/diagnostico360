@@ -483,43 +483,54 @@ export function RiskMatrix({ data, update, readOnly }: TabProps) {
 
 
 
-/** Cardápio de oportunidades: ações prontas para incluir como etapas, com indicador e dica. */
+/** Cardápio de oportunidades: ações prontas para incluir como etapas. Linhas curtas; indicador e dica abrem ao clicar. */
 function LibraryPanel({ objectiveTitle, existing, onAdd, onClose }: { objectiveTitle: string; existing: string[]; onAdd: (item: LibraryAction) => void; onClose: () => void }) {
   const [goalId, setGoalId] = useState(() => guessLibraryGoal(objectiveTitle));
   const [products, setProducts] = useState(false);
-  const goal = ACTION_LIBRARY.find(g => g.id === goalId) ?? ACTION_LIBRARY[0];
-  const items = goal.actions.filter(a => products || !a.products);
-  const hidden = goal.actions.length - items.length;
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
   const added = new Set(existing.map(t => t.trim().toLowerCase()));
+  const search = query.trim().toLowerCase();
+  // Com busca, procura em todas as metas; sem busca, mostra só a meta escolhida.
+  const pool = search ? ACTION_LIBRARY.flatMap(g => g.actions) : (ACTION_LIBRARY.find(g => g.id === goalId) ?? ACTION_LIBRARY[0]).actions;
+  const items = pool.filter(a => (products || !a.products) && (!search || `${a.title} ${a.kpis}`.toLowerCase().includes(search)));
+  const hidden = pool.filter(a => a.products).length;
   return (
     <div className="p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#a65e3f]">Cardápio de oportunidades</p>
-          <p className="mt-0.5 text-sm text-[#4a433e]">Escolha ações para esta meta. Cada uma entra como etapa, com indicador e dica.</p>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Fechar cardápio" className="rounded-full p-1.5 text-[#776e68] hover:bg-[#f3efeb]"><X className="h-4 w-4" /></button>
+      <div className="flex flex-wrap items-center gap-2">
+        <BookOpen className="h-4 w-4 text-[#a65e3f]" />
+        <span className="text-sm font-semibold">Cardápio</span>
+        <select value={goalId} onChange={e => { setGoalId(e.target.value); setQuery(""); }} aria-label="Tipo de meta" className="rounded-full border border-[#2a2622]/12 bg-[#faf8f5] px-3 py-1.5 text-xs font-semibold">
+          {ACTION_LIBRARY.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+        </select>
+        <label className="flex items-center gap-1.5 rounded-full border border-[#2a2622]/12 bg-white px-3 py-1.5 text-xs"><Search className="h-3.5 w-3.5 text-[#776e68]" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar ação" aria-label="Buscar ação" className="w-32 bg-transparent outline-none" /></label>
+        <button type="button" onClick={onClose} aria-label="Fechar cardápio" className="ml-auto rounded-full p-1.5 text-[#776e68] hover:bg-[#f3efeb]"><X className="h-4 w-4" /></button>
       </div>
-      <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Tipo de meta">
-        {ACTION_LIBRARY.map(g => <button key={g.id} type="button" role="tab" aria-selected={g.id === goalId} onClick={() => setGoalId(g.id)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${g.id === goalId ? "bg-[#a65e3f] text-white" : "bg-[#f3efeb] text-[#4a433e]"}`}>{g.label}</button>)}
-      </div>
-      <p className="mt-2 text-xs text-[#776e68]">{goal.question}.</p>
-      <ul className="mt-3 grid gap-2 md:grid-cols-2">
+      <ul className="mt-3 gap-x-6 md:columns-2">
         {items.map(item => {
           const done = added.has(item.title.toLowerCase());
+          const isOpen = openId === item.id;
           return (
-            <li key={item.id} className="flex items-start gap-3 rounded-xl border border-[#2a2622]/10 p-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold leading-snug">{item.title} <span className="ml-1 rounded-full bg-[#f3efeb] px-2 py-0.5 text-[10px] font-semibold text-[#6b625c]">{CHANNEL_LABELS[item.channel]}</span></p>
-                <p className="mt-1 text-xs text-[#4a433e]"><strong>Medir:</strong> {item.kpis}</p>
-                <p className="mt-0.5 text-xs leading-5 text-[#776e68]">{item.tip}</p>
+            <li key={item.id} className="break-inside-avoid border-b border-[#2a2622]/8">
+              <div className="flex items-center gap-2 py-2">
+                <button type="button" onClick={() => setOpenId(isOpen ? null : item.id)} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm">
+                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-[#9b8f87] transition ${isOpen ? "rotate-180" : ""}`} />
+                  <span className={`truncate ${done ? "text-[#9b8f87]" : ""}`}>{item.title}</span>
+                </button>
+                <button type="button" disabled={done} onClick={() => onAdd(item)} aria-label={done ? `${item.title} já incluída` : `Incluir ${item.title}`} className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${done ? "bg-[#EAF4EE] text-[#2F6B4F]" : "bg-[#2a2622] text-white hover:bg-[#a65e3f]"}`}>{done ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}</button>
               </div>
-              <button type="button" disabled={done} onClick={() => onAdd(item)} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#2a2622] px-3 py-1.5 text-xs font-semibold text-white disabled:bg-[#EAF4EE] disabled:text-[#2F6B4F]">{done ? <><Check className="h-3 w-3" /> Incluída</> : <><Plus className="h-3 w-3" /> Incluir</>}</button>
+              {isOpen && (
+                <div className="mb-2 ml-5 rounded-xl bg-[#faf8f5] px-3 py-2 text-xs leading-5 text-[#4a433e]">
+                  <p><span className="font-semibold">{CHANNEL_LABELS[item.channel]}</span> · Medir: {item.kpis}</p>
+                  <p className="mt-1 text-[#776e68]">{item.tip}</p>
+                </div>
+              )}
             </li>
           );
         })}
       </ul>
-      {(hidden > 0 || products) && <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs text-[#4a433e]"><input type="checkbox" checked={products} onChange={e => setProducts(e.target.checked)} className="accent-[#a65e3f]" /> Mostrar ações para quem vende produtos (varejo ou loja virtual){hidden > 0 ? ` · ${hidden}` : ""}</label>}
+      {!items.length && <p className="py-4 text-sm text-[#776e68]">Nenhuma ação encontrada.</p>}
+      {(hidden > 0 || products) && <button type="button" onClick={() => setProducts(!products)} className="mt-3 text-xs font-semibold text-[#86472f] underline underline-offset-4">{products ? "Esconder ações para quem vende produtos" : `Mostrar ações para quem vende produtos (${hidden})`}</button>}
     </div>
   );
 }

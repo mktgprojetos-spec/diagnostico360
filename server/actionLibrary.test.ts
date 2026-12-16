@@ -42,3 +42,18 @@ describe("cardápio de oportunidades", () => {
     expect(executionLabel({ execution: "parceiro", serviceId: "", partner: "Estúdio X" })).toBe("Parceiro indicado: Estúdio X");
   });
 });
+
+describe("fase 3 só para a consultora", () => {
+  it("a visão do cliente tira quem executa e os serviços citados nas etapas", async () => {
+    const { clientSafePlan, parsePlanData, PHASE3_VISIBLE_TO_CLIENT } = await import("@shared/planning");
+    expect(PHASE3_VISIBLE_TO_CLIENT).toBe(false);
+    const plan = parsePlanData({});
+    plan.initiatives.push({ id: "i", title: "Projeto", description: "", objectiveId: "", impact: 3, urgency: 3, effort: 3, costEstimate: 0, status: "aprovada", execution: "parceiro", serviceId: "", partner: "Estúdio X", origin: { source: "manual", ref: "", label: "" } } as never);
+    plan.actions.push({ id: "a", initiativeId: "i", what: "Etapa", why: "", where: "", who: "", start: "", end: "", how: "", howMuch: 0, resources: "Parceiro indicado: Estúdio X", status: "nao_iniciada", hours: 0, doneAt: "" });
+    plan.actions.push({ id: "b", initiativeId: "i", what: "Outra", why: "", where: "", who: "", start: "", end: "", how: "", howMuch: 0, resources: "Planilha de vendas", status: "nao_iniciada", hours: 0, doneAt: "" });
+    const safe = clientSafePlan(plan);
+    expect(safe.initiatives[0]).toMatchObject({ execution: "interna", partner: "", serviceId: "" });
+    expect(safe.actions.map(a => a.resources)).toEqual(["", "Planilha de vendas"]);
+    expect(JSON.stringify(safe)).not.toContain("Estúdio X");
+  });
+});

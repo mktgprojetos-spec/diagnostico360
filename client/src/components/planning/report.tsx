@@ -1,5 +1,5 @@
 import {
-  reviewSummary, ANSOFF_LABELS, BCG_LABELS, PLAN_TIERS, TOOL_GUIDE, executionLabel, tierAllows, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PRODUCT2_NAME, SERVICE_MENU,
+  reviewSummary, ANSOFF_LABELS, BCG_LABELS, PLAN_TIERS, PHASE3_VISIBLE_TO_CLIENT, TOOL_GUIDE, executionLabel, tierAllows, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PRODUCT2_NAME, SERVICE_MENU,
   ansoffStrategy, bcgQuadrant, planEndDate, computeRfm, contentCoverage, formatBRL, geEvaluation, opportunityQuadrant, rankProblems, riskLevel,
   type Action, type AnsoffStrategy, type BcgQuadrant, type DiagnosticInput, type GeStrategy, type GuideKey, type OpportunityQuadrant, type PlanData, type PlanPeriod, type PlanTool, type RfmSegmentId, type SwotItem,
 } from "@shared/planning";
@@ -75,7 +75,7 @@ function Axis2x2({ cols, rows, cells }: { cols: [string, string]; rows: [string,
 
 /* Relatório -------------------------------------------------------------------------------- */
 
-export function PlanReport({ data, diagnostic, companyName, sector, period, planId }: { data: PlanData; diagnostic?: DiagnosticInput; companyName: string | null; sector?: string | null; period?: PlanPeriod | null; planId?: number }) {
+export function PlanReport({ data, diagnostic, companyName, sector, period, planId, internal = false }: { data: PlanData; diagnostic?: DiagnosticInput; companyName: string | null; sector?: string | null; period?: PlanPeriod | null; planId?: number; /** Painel da consultora: mostra a fase 3 (acompanhamento), ainda oculta para o cliente. */ internal?: boolean }) {
   const allowed = (tool: PlanTool) => period === undefined || tierAllows(period, tool);
   const problems = rankProblems(data.problems);
   const rfm = computeRfm(allowed("rfm") ? data.rfmCustomers : []);
@@ -232,7 +232,7 @@ export function PlanReport({ data, diagnostic, companyName, sector, period, plan
         <section className="rounded-2xl bg-[#faf8f5] p-6 text-sm leading-6 text-[#6b625c]">
           <p className="font-semibold text-[#2a2622]">Como acompanhar e limitações</p>
           <p className="mt-2">Este plano foi construído a partir do Diagnóstico 360º, da sessão de clareza e das informações fornecidas pela empresa. Estimativas de mercado, receita e custo dependem da qualidade desses dados e devem ser confirmadas com orçamentos. Nenhuma etapa garante resultado: a eficácia depende da execução, do acompanhamento dos indicadores e das decisões de correção ao longo do caminho.</p>
-          <p className="mt-2">Para manter o plano vivo (comparar planejado e realizado, registrar decisões e atualizar metas), o próximo passo recomendado é o Acompanhamento Estratégico.</p>
+          {(internal || PHASE3_VISIBLE_TO_CLIENT) && <p className="mt-2 print:hidden">Para manter o plano vivo (comparar planejado e realizado, registrar decisões e atualizar metas), o próximo passo recomendado é a Gestão Estratégica e Acompanhamento. <span className="text-[#a65e3f]">(Visível só para você enquanto a fase 3 não é liberada.)</span></p>}
         </section>
       </div>
     </article>
