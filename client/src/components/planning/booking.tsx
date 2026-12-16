@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarCheck, CalendarDays, Check, ExternalLink, Gift, Hammer, Loader2, Lock, ShieldCheck } from "lucide-react";
+import { ArrowRight, CalendarCheck, CalendarDays, Check, ExternalLink, Gift, Hammer, Loader2, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { inferRouterOutputs } from "@trpc/server";
@@ -128,24 +128,17 @@ function BookingStep({ data, onDone }: { data: StepData<"agendar">; onDone: () =
       ) : (
         <>
           <h2 className="mt-2 font-serif text-3xl">Agende sua sessão de clareza</h2>
-          <p className="mt-2 text-sm text-[#4a433e]">Reunião online para validar o diagnóstico e definir metas e prioridades.</p>
+          <p className="mt-2 text-sm text-[#4a433e]">Reunião online para validar o diagnóstico e definir metas e prioridades.{from && from.getTime() > Date.now() ? <> Horários a partir de <strong>{fmtDate(from)}</strong>.</> : null}</p>
           <Steps current={1} />
-          {!data.canBook && from ? (
-            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-dashed border-[#a65e3f]/40 bg-white/70 px-4 py-3 text-sm">
-              <Lock className="h-5 w-5 shrink-0 text-[#a65e3f]" />
-              <span>Agenda liberada em <strong>{fmtDate(from)}</strong>.</span>
-            </div>
-          ) : (
-            <div className="mt-4 flex flex-wrap items-end gap-3">
-              {data.url && <button type="button" onClick={openCalendar} className={primary}><CalendarDays className="h-4 w-4" /> 1. Escolher horário</button>}
-              <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (value) confirm.mutate({ planId: data.planId, scheduledFor: new Date(value).toISOString() }); }}>
-                <label className="text-xs font-semibold text-[#4a433e]">2. Informe o horário escolhido
-                  <input type="datetime-local" value={value} min={minValue} onChange={event => setValue(event.target.value)} required className="mt-1 block rounded-xl border border-[#2a2622]/15 bg-white px-3 py-2 text-sm font-normal" />
-                </label>
-                <button type="submit" disabled={!value || confirm.isPending} className="inline-flex items-center gap-2 rounded-full bg-[#2a2622] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-40">{confirm.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Confirmar</button>
-              </form>
-            </div>
-          )}
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            {data.url && <button type="button" onClick={openCalendar} className={primary}><CalendarDays className="h-4 w-4" /> 1. Escolher horário</button>}
+            <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (value) confirm.mutate({ planId: data.planId, scheduledFor: new Date(value).toISOString() }); }}>
+              <label className="text-xs font-semibold text-[#4a433e]">2. Informe o horário escolhido
+                <input type="datetime-local" value={value} min={minValue} onChange={event => setValue(event.target.value)} required className="mt-1 block rounded-xl border border-[#2a2622]/15 bg-white px-3 py-2 text-sm font-normal" />
+              </label>
+              <button type="submit" disabled={!value || confirm.isPending} className="inline-flex items-center gap-2 rounded-full bg-[#2a2622] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-40">{confirm.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Confirmar</button>
+            </form>
+          </div>
           {!data.url && <p className="mt-3 text-xs text-[#776e68]">A consultora vai te enviar o link da agenda.</p>}
         </>
       )}
