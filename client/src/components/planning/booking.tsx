@@ -180,7 +180,6 @@ function BookingStep({ data, onDone }: { data: StepData<"agendar">; onDone: () =
         </div>
         <div className="flex flex-col justify-center bg-[#f8eee8] p-7 text-[#2a2622] sm:p-9">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Sessão de clareza</p>
-          <p className="mt-2 font-serif text-2xl leading-snug">{future ? <>Escolha seu horário a partir de <span className="whitespace-nowrap">{fmtDate(future).slice(0, 5)}</span></> : "Escolha o melhor horário para você"}</p>
           <p className="mt-2 flex items-center gap-2 text-xs text-[#6b625c]"><Video className="h-4 w-4 text-[#a65e3f]" /> On-line ou presencial em Lins/SP · incluída no seu plano</p>
           {data.url
             ? <button type="button" onClick={openCalendar} className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white shadow-md transition hover:brightness-110"><CalendarDays className="h-5 w-5" /> Escolher meu horário</button>
