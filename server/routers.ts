@@ -12,19 +12,20 @@ import { normalizeInstagram } from "@shared/instagram";
 import { FREE_USED_MESSAGE, newAssessmentRule } from "@shared/reassessment";
 import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
+import { adjustmentAmount } from "@shared/planAdjustment";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { assessments, companies, users } from "../drizzle/schema";
 import { desc, eq } from "drizzle-orm";
-import { confirmAssessmentCheckout, confirmPlanCheckout, createAssessmentCheckout, createPlanCheckout, markAssessmentPaid } from "./mercadopago";
+import { confirmAssessmentCheckout, confirmPlanCheckout, createAdjustmentCheckout, createAssessmentCheckout, createPlanCheckout, markAssessmentPaid } from "./mercadopago";
 import { checkCoupon, couponPaymentId, courtesyCode } from "./coupons";
 import { calculateDiagnostic } from "./diagnostic";
 import { startEmailAccess } from "./emailAccess";
 import { appUrl, lastEmailError, sendFollowUpEmail, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
-import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations } from "@shared/planning";
-import { clarityBookingUrl, reviewItemsFor, planQuote, planQuotes, recordBooking, getPlanByAssessment, isTestPlan, listOffersForUser, markPlanPaid, reopenSession, validateSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, updateActionStatus, suggestQuestions, toClientPlan } from "./planning";
+import { PLAN_PERIODS, PLAN_TIERS, parsePlanData, planDataSchema, tierViolations, type PlanPeriod } from "@shared/planning";
+import { bookableFrom, clarityBookingUrl, clientJourney, concludeSession, markAdjustmentPaid, openUpgrade, recordTermsAccepted, respondAdjustment, settleAdjustment, reviewItemsFor, planQuote, planQuotes, recordBooking, getPlanByAssessment, isTestPlan, markPlanPaid, reopenSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, updateActionStatus, suggestQuestions, toClientPlan } from "./planning";
 
 const companyInput = z.object({
   name: z.string().min(2).max(180),
@@ -286,7 +287,7 @@ export const appRouter = router({
         const rank = (item: (typeof own)[number]) => item.status === "approved" ? 3 : item.paymentStatus === "paid" ? 2 : item.status !== "draft" ? 1 : 0;
         const assessment = [...own].sort((a, b) => rank(b) - rank(a) || ms(b.createdAt) - ms(a.createdAt))[0] ?? null;
         const plan = assessment ? planRows.find(item => item.assessmentId === assessment.id) ?? null : null;
-        const stage = leadStageOf({ hasCompany: Boolean(company), assessment, sessionBooked: Boolean(plan?.sessionBookedAt) });
+        const stage = leadStageOf({ hasCompany: Boolean(company), assessment, sessionBooked: Boolean(plan?.sessionBookedAt), planPaid: plan?.paymentStatus === "paid" });
         const lastActivity = Math.max(ms(user.createdAt), ms(user.lastSignedIn), ms(company?.updatedAt), ms(assessment?.updatedAt), ms(assessment?.resultViewedAt), ms(assessment?.reportViewedAt), ms(plan?.sessionBookedAt));
         return {
           userId: user.id,
@@ -309,7 +310,7 @@ export const appRouter = router({
             paidAt: assessment.paidAt, currentStep: assessment.currentStep, overallScore: assessment.overallScore, submittedAt: assessment.submittedAt,
             resultViewedAt: assessment.resultViewedAt, reportEmailSentAt: assessment.reportEmailSentAt, reportViewedAt: assessment.reportViewedAt, isTest: assessment.isTest,
           },
-          plan: plan && { id: plan.id, status: plan.status, sessionScheduledFor: plan.sessionScheduledFor, sessionBookedAt: plan.sessionBookedAt },
+          plan: plan && { id: plan.id, status: plan.status, sessionScheduledFor: plan.sessionScheduledFor, sessionBookedAt: plan.sessionBookedAt, paymentStatus: plan.paymentStatus, paidAt: plan.paidAt, period: plan.period },
         };
       }).sort((a, b) => ms(b.lastActivityAt) - ms(a.lastActivityAt));
     }),
@@ -420,7 +421,10 @@ export const appRouter = router({
       const loaded = await loadDiagnostic(plan.assessmentId);
       const { assessment, result, company } = loaded;
       const [sources, usage] = await Promise.all([listSources(plan.id), aiUsage(plan.id)]);
-      return { clientEnabled: planningClientEnabled(), bookingConfigured: Boolean(clarityBookingUrl()), isTest: await isTestPlan(plan), quotes: await planQuotes(plan), reviewItems: reviewItemsFor(loaded), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
+      const adjustmentPreview = plan.paymentStatus === "paid" && plan.period
+        ? Object.fromEntries(await Promise.all(PLAN_PERIODS.map(async period => [period, adjustmentAmount(plan.priceInCents ?? 0, (await planQuote(plan, period, plan.paidAt ?? new Date())).priceInCents)] as const))) as Record<PlanPeriod, number>
+        : null;
+      return { clientEnabled: planningClientEnabled(), bookingConfigured: Boolean(clarityBookingUrl()), bookableFrom: await bookableFrom(plan), adjustmentPreview, isTest: await isTestPlan(plan), quotes: await planQuotes(plan), reviewItems: reviewItemsFor(loaded), plan: toClientPlan(plan), diagnostic: result, assessment: { id: assessment.id, contextChallenge: assessment.contextChallenge, contextExpectation: assessment.contextExpectation, submittedAt: assessment.submittedAt }, company, sources: sources.map(source => ({ ...source, size: source.content.length, preview: source.content.slice(0, 600) })), usage };
     }),
     source: adminProcedure.input(z.object({ planId: z.number().int().positive(), sourceId: z.number().int().positive() })).query(async ({ input }) => {
       const source = (await listSources(input.planId)).find(item => item.id === input.sourceId);
@@ -447,18 +451,16 @@ export const appRouter = router({
       if (plan.stage !== "liberado") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O relatório é liberado depois da contratação do prazo." });
       return { text: await draftExecutiveSummary(input.planId) };
     }),
-    validateSession: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => {
-      await validateSession(input.planId);
-      return { ok: true as const };
-    }),
+    /** Conclui a sessão de clareza com a decisão sobre o prazo (manter ou sugerir upgrade/downgrade). */
+    concludeSession: adminProcedure.input(z.object({ planId: z.number().int().positive(), decision: z.discriminatedUnion("kind", [z.object({ kind: z.literal("manter") }), z.object({ kind: z.literal("ajustar"), to: z.enum(PLAN_PERIODS), note: z.string().max(2000) })]) })).mutation(({ input }) => concludeSession(input.planId, input.decision)),
     reopenSession: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => {
       await reopenSession(input.planId);
       return { ok: true as const };
     }),
-    /** Link de pagamento do prazo escolhido com o cliente, para a consultora enviar. */
+    /** Link de pagamento do prazo, para a consultora enviar ao cliente que ainda não contratou. */
     adminCheckout: adminProcedure.input(z.object({ planId: z.number().int().positive(), period: z.enum(PLAN_PERIODS) })).mutation(async ({ ctx, input }) => {
       const plan = await requirePlan(input.planId);
-      if (plan.stage !== "contratacao" || plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conclua a sessão de clareza antes de gerar o pagamento." });
+      if (plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Este planejamento já foi contratado." });
       const { company } = await loadDiagnostic(plan.assessmentId);
       const owner = await getUserById(plan.userId);
       try {
@@ -467,51 +469,62 @@ export const appRouter = router({
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Não foi possível gerar o pagamento." });
       }
     }),
-    /** Só para diagnósticos de teste: libera o prazo sem cobrança. */
+    /** Link da diferença do upgrade sugerido, para a consultora enviar. */
+    adminAdjustmentCheckout: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      const plan = await requirePlan(input.planId);
+      const upgrade = openUpgrade(plan);
+      if (!upgrade) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Não há upgrade aguardando pagamento." });
+      const { company } = await loadDiagnostic(plan.assessmentId);
+      const owner = await getUserById(plan.userId);
+      try {
+        return await createAdjustmentCheckout(ctx.req, { email: company?.email || owner?.email, name: company?.responsibleName ?? owner?.name }, plan.id, upgrade, "/app");
+      } catch (error) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Não foi possível gerar o pagamento." });
+      }
+    }),
+    /** A consultora registra a resposta que o cliente deu por outro canal (WhatsApp, reunião). */
+    adminRespondAdjustment: adminProcedure.input(z.object({ planId: z.number().int().positive(), choice: z.enum(["manter", "credito", "devolucao"]) })).mutation(({ input }) => respondAdjustment(input.planId, input.choice, "consultora")),
+    settleAdjustment: adminProcedure.input(z.object({ planId: z.number().int().positive(), action: z.enum(["cancelar", "devolvido"]) })).mutation(async ({ input }) => {
+      await settleAdjustment(input.planId, input.action);
+      return { ok: true as const };
+    }),
+    /** Só para diagnósticos de teste: registra a contratação (ou o upgrade sugerido) sem cobrança. */
     releaseTest: adminProcedure.input(z.object({ planId: z.number().int().positive(), period: z.enum(PLAN_PERIODS) })).mutation(async ({ input }) => {
       const plan = await requirePlan(input.planId);
       if (!(await isTestPlan(plan))) throw new TRPCError({ code: "FORBIDDEN", message: "A liberação sem pagamento é só para diagnósticos de teste." });
-      if (plan.stage !== "contratacao") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Conclua a sessão de clareza antes de liberar." });
+      if (plan.paymentStatus === "paid") {
+        const upgrade = openUpgrade(plan);
+        if (!upgrade) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Este planejamento já foi contratado." });
+        await markAdjustmentPaid(plan.id, upgrade.to, "teste-admin", 0);
+        return { ok: true as const };
+      }
       await markPlanPaid(plan.id, input.period, "teste-admin", 0);
       return { ok: true as const };
     }),
     /** Link público da agenda da sessão de clareza (mesmo link em todo o site). */
     bookingUrl: publicProcedure.query(() => clarityBookingUrl()),
-    /** Cliente: agendamento da sessão de clareza depois do relatório liberado (administradoras veem em modo teste). */
-    booking: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive().optional() }).optional()).query(async ({ ctx, input }) => {
+    /** Cliente: em que passo da contratação do planejamento ele está (administradoras veem em modo teste). */
+    journey: protectedProcedure.query(async ({ ctx }) => {
       if (!planningClientEnabled() && ctx.user.role !== "admin") return null;
-      const url = clarityBookingUrl();
-      if (!url) return null;
-      const assessment = input?.assessmentId
-        ? await getAssessmentForUser(input.assessmentId, ctx.user.id)
-        : (await getAssessmentsForUser(ctx.user.id)).filter(item => item.status === "approved").sort((a, b) => b.id - a.id)[0];
-      if (!assessment || assessment.status !== "approved") return null;
-      const plan = await getPlanByAssessment(assessment.id);
-      if (plan && plan.stage !== "sessao") return null;
-      return { assessmentId: assessment.id, url, scheduledFor: plan?.sessionScheduledFor ?? null };
+      return clientJourney(ctx.user.id);
     }),
-    confirmBooking: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), scheduledFor: z.string().datetime({ offset: true }) })).mutation(async ({ ctx, input }) => {
-      if (!planningClientEnabled() && ctx.user.role !== "admin") throw new TRPCError({ code: "NOT_FOUND", message: "Diagnóstico não encontrado." });
-      const assessment = await getAssessmentForUser(input.assessmentId, ctx.user.id);
-      if (!assessment || assessment.status !== "approved") throw new TRPCError({ code: "NOT_FOUND", message: "Diagnóstico não encontrado." });
+    confirmBooking: protectedProcedure.input(z.object({ planId: z.number().int().positive(), scheduledFor: z.string().datetime({ offset: true }) })).mutation(async ({ ctx, input }) => {
+      const plan = await getPlanById(input.planId);
+      if ((!planningClientEnabled() && ctx.user.role !== "admin") || !plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
       const when = new Date(input.scheduledFor);
       const now = Date.now();
       if (when.getTime() < now - 60 * 60 * 1000 || when.getTime() > now + 180 * 86400000) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a data e o horário que você escolheu na agenda." });
-      const planId = await recordBooking(assessment.id, when);
-      return { planId, scheduledFor: when };
+      await recordBooking(plan, when);
+      return { planId: plan.id, scheduledFor: when };
     }),
-    /** Cliente: escolha do prazo depois da sessão de clareza. */
-    offer: protectedProcedure.query(async ({ ctx }) => {
-      if (!planningClientEnabled()) return null;
-      const offer = (await listOffersForUser(ctx.user.id))[0];
-      if (!offer) return null;
-      const data = parsePlanData(JSON.parse(offer.data || "{}"));
-      return { planId: offer.id, objectives: data.objectives.map(o => o.title), quotes: await planQuotes(offer) };
-    }),
-    checkout: protectedProcedure.input(z.object({ planId: z.number().int().positive(), period: z.enum(PLAN_PERIODS) })).mutation(async ({ ctx, input }) => {
-      const plan = await getPlanById(input.planId);
-      if (!planningClientEnabled() || !plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
-      if (plan.stage !== "contratacao" || plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Este planejamento não está aguardando contratação." });
+    /** Cliente: contrata o prazo a partir do diagnóstico liberado, aceitando as condições. */
+    checkout: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), period: z.enum(PLAN_PERIODS), acceptTerms: z.literal(true) })).mutation(async ({ ctx, input }) => {
+      if (!planningClientEnabled() && ctx.user.role !== "admin") throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+      const assessment = await getAssessmentForUser(input.assessmentId, ctx.user.id);
+      if (!assessment || assessment.status !== "approved") throw new TRPCError({ code: "NOT_FOUND", message: "Diagnóstico não encontrado." });
+      const plan = await openOrCreatePlan(assessment.id);
+      if (plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Este planejamento já foi contratado." });
+      await recordTermsAccepted(plan.id);
       try {
         return await createPlanCheckout(ctx.req, ctx.user, plan.id, await planQuote(plan, input.period), "/app");
       } catch (error) {
@@ -521,8 +534,26 @@ export const appRouter = router({
     confirmPayment: protectedProcedure.input(z.object({ planId: z.number().int().positive(), paymentId: z.string().regex(/^\d{1,30}$/) })).mutation(async ({ ctx, input }) => {
       const plan = await getPlanById(input.planId);
       if (!plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
-      if (plan.paymentStatus === "paid") return { paid: true };
-      return { paid: await confirmPlanCheckout(input.paymentId, plan.id) };
+      const paid = await confirmPlanCheckout(input.paymentId, plan.id);
+      return { paid: paid || (plan.paymentStatus === "paid" && !openUpgrade(plan)) };
+    }),
+    /** Cliente: paga a diferença do upgrade sugerido. */
+    adjustmentCheckout: protectedProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      const plan = await getPlanById(input.planId);
+      if (!plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+      const upgrade = openUpgrade(plan);
+      if (!upgrade) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Não há upgrade aguardando pagamento." });
+      try {
+        return await createAdjustmentCheckout(ctx.req, ctx.user, plan.id, upgrade, "/app");
+      } catch (error) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error instanceof Error ? error.message : "Não foi possível iniciar o pagamento." });
+      }
+    }),
+    /** Cliente: responde à sugestão de prazo (manter; no downgrade, crédito em serviços ou devolução). */
+    respondAdjustment: protectedProcedure.input(z.object({ planId: z.number().int().positive(), choice: z.enum(["manter", "credito", "devolucao"]) })).mutation(async ({ ctx, input }) => {
+      const plan = await getPlanById(input.planId);
+      if (!plan || plan.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
+      return respondAdjustment(plan.id, input.choice, "cliente");
     }),
     publish: adminProcedure.input(z.object({ planId: z.number().int().positive(), published: z.boolean() })).mutation(async ({ input }) => {
       await requirePlan(input.planId);

@@ -14,7 +14,7 @@ vi.mock("./planning", async importOriginal => {
     recordBooking: vi.fn(async () => 7),
     markPlanPaid: vi.fn(async () => true),
     planQuotes: vi.fn(async () => ({ trimestral: { priceInCents: 159700 } })),
-    listOffersForUser: vi.fn(async () => [{ id: 7, assessmentId: 3, data: JSON.stringify({ objectives: [{ id: "o", title: "Crescer" }] }), sessionValidatedAt: new Date() }]),
+    clientJourney: vi.fn(async () => ({ step: "contratar", assessmentId: 3, planId: null, quotes: { trimestral: { priceInCents: 159700 } }, objectives: [], credit: null })),
   };
 });
 
@@ -59,11 +59,20 @@ describe("Produto 2 em modo teste (somente admin)", () => {
     await expect(caller.planning.releaseTest({ planId: 7, period: "trimestral" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("escolha do prazo só aparece ao cliente fora do modo teste", async () => {
+  it("a contratação só aparece ao cliente fora do modo teste", async () => {
     const caller = appRouter.createCaller(ctx("user"));
-    await expect(caller.planning.offer()).resolves.toBeNull();
+    await expect(caller.planning.journey()).resolves.toBeNull();
     process.env.PLANNING_CLIENT_ENABLED = "true";
-    await expect(caller.planning.offer()).resolves.toMatchObject({ planId: 7, objectives: ["Crescer"], quotes: { trimestral: { priceInCents: 159700 } } });
+    await expect(caller.planning.journey()).resolves.toMatchObject({ step: "contratar", assessmentId: 3 });
+    delete process.env.PLANNING_CLIENT_ENABLED;
+    await expect(appRouter.createCaller(ctx("admin", 42)).planning.journey()).resolves.toMatchObject({ step: "contratar" });
+  });
+
+  it("contratar exige aceitar as condições e um diagnóstico liberado do próprio cliente", async () => {
+    process.env.PLANNING_CLIENT_ENABLED = "true";
+    const caller = appRouter.createCaller(ctx("user"));
+    await expect(caller.planning.checkout({ assessmentId: 3, period: "trimestral", acceptTerms: false as unknown as true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(appRouter.createCaller(ctx("user", 99)).planning.checkout({ assessmentId: 3, period: "trimestral", acceptTerms: true })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("não publica plano ainda não contratado", async () => {
@@ -72,20 +81,20 @@ describe("Produto 2 em modo teste (somente admin)", () => {
     await expect(caller.planning.publish({ planId: 7, published: true })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
   });
 
-  it("agendamento: só com link válido do Google Agenda, só para o dono e fora do modo teste", async () => {
+  it("agendamento: só o dono do planejamento, com data válida e fora do modo teste", async () => {
     const caller = appRouter.createCaller(ctx("user"));
+    const when = new Date(Date.now() + 10 * 86400000).toISOString();
+    await expect(caller.planning.confirmBooking({ planId: 7, scheduledFor: when })).rejects.toMatchObject({ code: "NOT_FOUND" });
     process.env.PLANNING_CLIENT_ENABLED = "true";
-    await expect(caller.planning.booking()).resolves.toBeNull(); // sem link configurado
-    process.env.CLARITY_BOOKING_URL = "https://evil.example.com/agenda";
-    await expect(caller.planning.booking()).resolves.toBeNull();
-    process.env.CLARITY_BOOKING_URL = "https://calendar.app.google/abc123";
-    await expect(caller.planning.booking()).resolves.toMatchObject({ assessmentId: 3, url: "https://calendar.app.google/abc123", scheduledFor: null });
-    await expect(appRouter.createCaller(ctx("user", 99)).planning.booking({ assessmentId: 3 })).resolves.toBeNull();
-    const when = new Date(Date.now() + 3 * 86400000).toISOString();
-    await expect(caller.planning.confirmBooking({ assessmentId: 3, scheduledFor: when })).resolves.toMatchObject({ planId: 7 });
-    await expect(caller.planning.confirmBooking({ assessmentId: 3, scheduledFor: "2020-01-01T10:00:00.000Z" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    delete process.env.PLANNING_CLIENT_ENABLED;
-    await expect(caller.planning.booking()).resolves.toBeNull();
-    await expect(appRouter.createCaller(ctx("admin", 42)).planning.booking()).resolves.toMatchObject({ assessmentId: 3 });
+    await expect(caller.planning.confirmBooking({ planId: 7, scheduledFor: when })).resolves.toMatchObject({ planId: 7 });
+    await expect(caller.planning.confirmBooking({ planId: 7, scheduledFor: "2020-01-01T10:00:00.000Z" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(appRouter.createCaller(ctx("user", 99)).planning.confirmBooking({ planId: 7, scheduledFor: when })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("resposta ao ajuste de prazo: só o dono do planejamento", async () => {
+    process.env.PLANNING_CLIENT_ENABLED = "true";
+    await expect(appRouter.createCaller(ctx("user", 99)).planning.respondAdjustment({ planId: 7, choice: "manter" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(appRouter.createCaller(ctx("user", 99)).planning.adjustmentCheckout({ planId: 7 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(appRouter.createCaller(ctx("user")).planning.adjustmentCheckout({ planId: 7 })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
   });
 });

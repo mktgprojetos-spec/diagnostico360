@@ -3,7 +3,8 @@ import { Check, CheckCircle2, Circle, Copy, ExternalLink, Loader2, Lock } from "
 import { useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { GhostButton, Pill, PrimaryButton, Section, type Updater } from "./ui";
+import { AreaField, GhostButton, Pill, PrimaryButton, Section, type Updater } from "./ui";
+import { adjustmentSummary, fmtDate, type PlanAdjustment } from "@shared/planAdjustment";
 import { DeliverableList } from "./glossary";
 
 /** Cartões dos três prazos, usados pela consultora e pelo cliente. */
@@ -39,33 +40,89 @@ export function TierCards({ selected, onSelect, objectivesCount, disabled, quote
   );
 }
 
-type PlanInfo = { id: number; sessionScheduledFor?: Date | string | null; stage: PlanStage; period: PlanPeriod | null; paymentStatus: "pending" | "paid"; paymentId: string | null; paidAt: Date | string | null; priceInCents: number | null; sessionValidatedAt: Date | string | null };
+type PlanInfo = { id: number; sessionScheduledFor?: Date | string | null; stage: PlanStage; period: PlanPeriod | null; paymentStatus: "pending" | "paid"; paymentId: string | null; paidAt: Date | string | null; priceInCents: number | null; sessionValidatedAt: Date | string | null; adjustment: PlanAdjustment | null; termsAcceptedAt?: Date | string | null };
 
-export function ContractTab({ data, update, plan, bookingConfigured, sourcesCount, isTest, clientEnabled, saveState, refetch, onNavigate, quotes }: { data: PlanData; update: Updater; plan: PlanInfo; quotes?: Record<PlanPeriod, PlanPriceQuote>; bookingConfigured: boolean; sourcesCount: number; isTest: boolean; clientEnabled: boolean; saveState: string; refetch: () => void; onNavigate: (tab: string) => void }) {
+function PaymentLink({ link }: { link: string }) {
+  return (
+    <div className="mt-4 rounded-2xl bg-[#faf8f5] p-4">
+      <p className="text-xs font-semibold text-[#776e68]">Link do Mercado Pago para enviar ao cliente. A plataforma registra sozinha quando o pagamento é aprovado.</p>
+      <div className="mt-2 flex gap-2"><input readOnly value={link} className="w-full rounded-xl border border-[#2a2622]/12 bg-white px-3 py-2 text-xs" onFocus={e => e.target.select()} /><GhostButton onClick={() => { void navigator.clipboard.writeText(link); toast.success("Link copiado."); }}><Copy className="h-3 w-3" /> Copiar</GhostButton></div>
+    </div>
+  );
+}
+
+const JOURNEY = ["Contratação", "Sessão de clareza", "Ajuste de prazo", "Plano liberado"] as const;
+function JourneyBar({ current }: { current: number }) {
+  return <ol className="mb-5 flex flex-wrap gap-2 text-[11px] font-semibold">{JOURNEY.map((label, i) => <li key={label} className={`flex items-center gap-1.5 rounded-full px-3 py-1 ${i < current ? "bg-emerald-50 text-emerald-800" : i === current ? "bg-[#2a2622] text-white" : "bg-[#faf8f5] text-[#776e68]"}`}>{i < current ? <Check className="h-3 w-3" /> : i + 1} {label}</li>)}</ol>;
+}
+
+/**
+ * Contratação do planejamento, na ordem: pagamento → sessão de clareza (a partir do 8º dia) →
+ * decisão sobre o prazo (manter, upgrade ou downgrade) → plano liberado para construir.
+ */
+export function ContractTab({ data, plan, bookingConfigured, bookableFrom, adjustmentPreview, sourcesCount, isTest, clientEnabled, saveState, refetch, onNavigate, quotes }: { data: PlanData; update: Updater; plan: PlanInfo; quotes?: Record<PlanPeriod, PlanPriceQuote>; bookingConfigured: boolean; bookableFrom: Date | string | null; adjustmentPreview: Record<PlanPeriod, number> | null; sourcesCount: number; isTest: boolean; clientEnabled: boolean; saveState: string; refetch: () => void; onNavigate: (tab: string) => void }) {
   const [period, setPeriod] = useState<PlanPeriod | null>(plan.period);
   const [link, setLink] = useState<string | null>(null);
-  const validate = trpc.planning.validateSession.useMutation({ onSuccess: () => { toast.success("Sessão concluída. Agora é a escolha do prazo e o pagamento."); refetch(); }, onError: e => toast.error(e.message) });
-  const reopen = trpc.planning.reopenSession.useMutation({ onSuccess: () => refetch(), onError: e => toast.error(e.message) });
-  const checkout = trpc.planning.adminCheckout.useMutation({ onSuccess: r => setLink(r.url), onError: e => toast.error(e.message) });
-  const release = trpc.planning.releaseTest.useMutation({ onSuccess: () => { toast.success("Planejamento liberado como teste."); refetch(); }, onError: e => toast.error(e.message) });
+  const [target, setTarget] = useState<PlanPeriod | null>(plan.period);
+  const [note, setNote] = useState("");
+  const fail = (e: { message: string }) => toast.error(e.message);
+  const conclude = trpc.planning.concludeSession.useMutation({ onSuccess: r => { toast.success(r.adjustment ? "Sessão concluída. A sugestão de prazo já aparece na Minha área do cliente." : "Sessão concluída. Planejamento liberado para construir."); refetch(); }, onError: fail });
+  const reopen = trpc.planning.reopenSession.useMutation({ onSuccess: () => refetch(), onError: fail });
+  const checkout = trpc.planning.adminCheckout.useMutation({ onSuccess: r => setLink(r.url), onError: fail });
+  const upgradeLink = trpc.planning.adminAdjustmentCheckout.useMutation({ onSuccess: r => setLink(r.url), onError: fail });
+  const release = trpc.planning.releaseTest.useMutation({ onSuccess: () => { toast.success("Registrado como teste, sem cobrança."); refetch(); }, onError: fail });
+  const respond = trpc.planning.adminRespondAdjustment.useMutation({ onSuccess: () => { toast.success("Resposta registrada. Planejamento liberado."); refetch(); }, onError: fail });
+  const settle = trpc.planning.settleAdjustment.useMutation({ onSuccess: () => { toast.success("Registrado."); refetch(); }, onError: fail });
+  const paid = plan.paymentStatus === "paid";
+  const adjustment = plan.adjustment;
 
+  // 1. Ainda não contratou.
+  if (!paid) {
+    const legacy = plan.stage === "contratacao";
+    return (
+      <Section eyebrow="Contratação · etapa 1 de 4" title="Aguardando a contratação" description={<>{clientEnabled ? "O cliente vê os prazos na Minha área, aceita as condições e paga por lá. Você também pode gerar o link e enviar." : "Modo teste: o cliente ainda não vê a contratação. Gere o link ou, se for teste, registre sem cobrança."} A sessão de clareza só é agendada depois do pagamento, a partir do 8º dia (fim do prazo de arrependimento).</>}>
+        <JourneyBar current={0} />
+        {legacy && <p className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">Este planejamento é do fluxo antigo: a sessão de clareza já foi feita antes da contratação. Ao confirmar o pagamento, ele é liberado direto para construir.</p>}
+        <TierCards selected={period} onSelect={p => { setPeriod(p); setLink(null); }} objectivesCount={legacy ? data.objectives.length : undefined} quotes={quotes} />
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <PrimaryButton disabled={!period || checkout.isPending} onClick={() => period && checkout.mutate({ planId: plan.id, period })}>{checkout.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />} Gerar link de pagamento</PrimaryButton>
+          {isTest && <GhostButton disabled={!period || release.isPending} onClick={() => period && release.mutate({ planId: plan.id, period })}>Registrar contratação de teste (sem cobrança)</GhostButton>}
+          {!period && <span className="text-xs text-[#776e68]">Selecione um prazo.</span>}
+          {legacy && <GhostButton onClick={() => { if (window.confirm("Voltar este planejamento antigo para a etapa da sessão?")) reopen.mutate({ planId: plan.id }); }}>Reabrir sessão</GhostButton>}
+        </div>
+        {link && <PaymentLink link={link} />}
+      </Section>
+    );
+  }
+
+  const tier = plan.period ? PLAN_TIERS[plan.period] : null;
+  const from = bookableFrom ? new Date(bookableFrom) : null;
+
+  // 2. Pago: sessão de clareza e decisão sobre o prazo.
   if (plan.stage === "sessao") {
     const review = reviewSummary(data);
     const answered = data.questions.some(q => q.answer.trim()) || review.started;
     const checks = [
-      { done: data.context.diagnosticValidated, label: review.started ? `Diagnóstico 360º validado com o cliente (${review.confirmed}/${review.findings} conferem · ${review.done}/${review.suggestions} recomendações efetivadas)` : "Diagnóstico 360º revisto e validado com o cliente", action: <span className="flex flex-wrap items-center gap-2"><GhostButton onClick={() => onNavigate("sessao")}>Abrir validação</GhostButton><label className="inline-flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={data.context.diagnosticValidated} onChange={e => update(d => ({ ...d, context: { ...d.context, diagnosticValidated: e.target.checked } }))} /> Marcar como validado</label></span> },
+      { done: data.context.diagnosticValidated, label: review.started ? `Diagnóstico 360º validado com o cliente (${review.confirmed}/${review.findings} conferem · ${review.done}/${review.suggestions} recomendações efetivadas)` : "Diagnóstico 360º revisto e validado com o cliente", action: <GhostButton onClick={() => onNavigate("sessao")}>Validar diagnóstico</GhostButton> },
       { done: data.objectives.length > 0, label: `Objetivos alinhados na sessão (${data.objectives.length})`, action: <GhostButton onClick={() => onNavigate("objetivos")}>Alinhar objetivos</GhostButton> },
       { done: sourcesCount > 0 || answered, label: "Conversa registrada (transcrição, anotações, respostas do roteiro ou validação do diagnóstico)", action: <GhostButton onClick={() => onNavigate("sessao")}>Abrir sessão</GhostButton> },
     ];
     const ready = checks.every(c => c.done);
+    const adjusting = target !== null && target !== plan.period;
+    const amount = adjusting && adjustmentPreview && target ? adjustmentPreview[target] : 0;
+    const upgrade = adjusting && target && plan.period ? PLAN_TIERS[target].months > PLAN_TIERS[plan.period].months : false;
+    const overLimit = target ? data.objectives.length > PLAN_TIERS[target].maxObjectives : false;
     return (
-      <Section eyebrow="Contratação · etapa 1 de 3" title="Concluir a sessão de clareza" description="O planejamento só é liberado depois da sessão de clareza: diagnóstico validado, objetivos alinhados e escolha do prazo com pagamento. Nesta fase ficam disponíveis apenas o diagnóstico, a sessão e o alinhamento de objetivos.">
+      <Section eyebrow="Contratação · etapa 2 de 4" title="Sessão de clareza e prazo final" description={`Contratado: ${tier?.label ?? "—"} por ${plan.paymentId === "teste-admin" ? "teste (sem cobrança)" : plan.priceInCents != null ? formatBRL(plan.priceInCents / 100) : "—"}. Conclua a sessão e decida se o prazo continua o mesmo.`}>
+        <JourneyBar current={1} />
         <div className={`mb-4 rounded-2xl p-4 text-sm ${plan.sessionScheduledFor ? "bg-emerald-50 text-emerald-900" : "bg-[#faf8f5] text-[#4a433e]"}`}>
           {plan.sessionScheduledFor
             ? <>Sessão agendada pelo cliente para <strong>{new Date(plan.sessionScheduledFor).toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit" })}</strong>. O evento e o link do Meet estão no seu Google Agenda.</>
-            : bookingConfigured
-              ? "O cliente ainda não informou um horário. Depois do relatório liberado, ele vê o botão para agendar na sua página do Google Agenda."
-              : <>A agenda ainda não está configurada: cadastre no Manus o secret <code className="rounded bg-white px-1">CLARITY_BOOKING_URL</code> com o link da sua página de agendamento do Google Agenda.</>}
+            : !bookingConfigured
+              ? <>A agenda ainda não está configurada: cadastre no Manus o secret <code className="rounded bg-white px-1">CLARITY_BOOKING_URL</code> com o link da sua página de agendamento do Google Agenda.</>
+              : from && from.getTime() > Date.now()
+                ? <>Pagamento em {plan.paidAt ? fmtDate(plan.paidAt) : "—"}. O cliente vê o botão da agenda a partir de <strong>{fmtDate(from)}</strong> (8º dia, depois do prazo de arrependimento). Use estes dias para preparar a análise.</>
+                : "O cliente já pode agendar a sessão na Minha área e ainda não informou o horário."}
         </div>
         <ul className="space-y-2">
           {checks.map(check => (
@@ -75,43 +132,84 @@ export function ContractTab({ data, update, plan, bookingConfigured, sourcesCoun
             </li>
           ))}
         </ul>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <PrimaryButton disabled={!ready || validate.isPending || saveState !== "saved"} onClick={() => validate.mutate({ planId: plan.id })}>{validate.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Concluir sessão e seguir para o prazo</PrimaryButton>
-          {saveState !== "saved" && <span className="text-xs text-[#776e68]">Aguarde salvar…</span>}
-        </div>
-      </Section>
-    );
-  }
-
-  if (plan.stage === "contratacao") {
-    return (
-      <Section eyebrow="Contratação · etapa 2 de 3" title="Escolha do prazo e pagamento" description={<>Cada prazo libera um conjunto de entregáveis proporcional ao período. {clientEnabled ? "O cliente também vê esta escolha na Minha área e pode pagar por lá; o plano é liberado assim que o pagamento é confirmado." : "Modo teste: o cliente ainda não vê esta escolha. Gere o link ou, se for um diagnóstico de teste, libere sem cobrança."}</>}
-        actions={<GhostButton onClick={() => { if (window.confirm("Reabrir a sessão de clareza? A escolha do prazo volta a ficar bloqueada.")) reopen.mutate({ planId: plan.id }); }}>Reabrir sessão</GhostButton>}>
-        <TierCards selected={period} onSelect={p => { setPeriod(p); setLink(null); }} objectivesCount={data.objectives.length} quotes={quotes} />
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <PrimaryButton disabled={!period || checkout.isPending} onClick={() => period && checkout.mutate({ planId: plan.id, period })}>{checkout.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />} Gerar link de pagamento</PrimaryButton>
-          {isTest && <GhostButton disabled={!period || release.isPending} onClick={() => period && release.mutate({ planId: plan.id, period })}>Liberar como teste (sem cobrança)</GhostButton>}
-          {!period && <span className="text-xs text-[#776e68]">Selecione um prazo.</span>}
-        </div>
-        {link && (
-          <div className="mt-4 rounded-2xl bg-[#faf8f5] p-4">
-            <p className="text-xs font-semibold text-[#776e68]">Link do Mercado Pago ({period && PLAN_TIERS[period].label}) para enviar ao cliente. O plano é liberado automaticamente quando o pagamento é aprovado.</p>
-            <div className="mt-2 flex gap-2"><input readOnly value={link} className="w-full rounded-xl border border-[#2a2622]/12 bg-white px-3 py-2 text-xs" onFocus={e => e.target.select()} /><GhostButton onClick={() => { void navigator.clipboard.writeText(link); toast.success("Link copiado."); }}><Copy className="h-3 w-3" /> Copiar</GhostButton></div>
+        <div className="mt-5 rounded-2xl border border-[#2a2622]/10 p-4">
+          <p className="text-sm font-semibold">Prazo após a análise</p>
+          <p className="mt-1 text-xs leading-5 text-[#776e68]">Manter libera o planejamento. Sugerir outro prazo envia a proposta para a Minha área do cliente: no upgrade ele paga só a diferença; no downgrade, a diferença vira crédito em serviços por 6 meses ou é devolvida, se ele preferir. Valores pelas condições da contratação.</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Prazo após a análise">
+            {(["trimestral", "semestral", "anual"] as const).map(p => {
+              const active = target === p;
+              const same = p === plan.period;
+              const diff = adjustmentPreview?.[p] ?? 0;
+              const up = plan.period ? PLAN_TIERS[p].months > PLAN_TIERS[plan.period].months : false;
+              return (
+                <button key={p} type="button" role="radio" aria-checked={active} onClick={() => setTarget(p)} className={`rounded-xl border p-3 text-left text-sm ${active ? "border-[#a65e3f] bg-[#f8eee8]" : "border-[#2a2622]/10 hover:border-[#a65e3f]/40"}`}>
+                  <span className="block font-semibold">{same ? `Manter ${PLAN_TIERS[p].label}` : `${up ? "Upgrade" : "Downgrade"} para ${PLAN_TIERS[p].label}`}</span>
+                  <span className="block text-xs text-[#776e68]">{same ? "Sem diferença de valor" : up ? `Cliente paga ${formatBRL(diff / 100)}` : `${formatBRL(diff / 100)} em crédito ou devolução`}</span>
+                </button>
+              );
+            })}
           </div>
-        )}
+          {adjusting && (
+            <div className="mt-3">
+              <p className="mb-1 text-xs font-semibold text-[#4a433e]">Por que este prazo é melhor para o cliente (aparece para ele)</p>
+              <AreaField value={note} onChange={setNote} rows={3} placeholder={upgrade ? "Ex.: Os três objetivos que alinhamos pedem mais tempo de execução; em 6 meses dá para estruturar o comercial e medir os resultados." : "Ex.: Com um objetivo prioritário, 3 meses bastam para executar e medir. O crédito pode ser usado em tráfego pago."} />
+              {upgrade && amount === 0 && <p className="mt-2 text-xs text-amber-800">O valor pago já cobre este prazo: não haverá diferença a cobrar.</p>}
+            </div>
+          )}
+          {overLimit && target && <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">Foram alinhados {data.objectives.length} objetivos; o prazo {PLAN_TIERS[target].label} comporta {PLAN_TIERS[target].maxObjectives}. Será preciso priorizar.</p>}
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <PrimaryButton disabled={!ready || !target || conclude.isPending || saveState !== "saved" || (adjusting && !note.trim())} onClick={() => target && conclude.mutate({ planId: plan.id, decision: adjusting ? { kind: "ajustar", to: target, note } : { kind: "manter" } })}>{conclude.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} {adjusting ? "Concluir sessão e enviar a sugestão" : "Concluir sessão e liberar o planejamento"}</PrimaryButton>
+          {saveState !== "saved" && <span className="text-xs text-[#776e68]">Aguarde salvar…</span>}
+          {adjusting && !note.trim() && <span className="text-xs text-[#776e68]">Escreva a justificativa para o cliente.</span>}
+        </div>
       </Section>
     );
   }
 
-  const tier = plan.period ? PLAN_TIERS[plan.period] : null;
+  // 3. Ajuste de prazo aguardando o cliente.
+  if (plan.stage === "contratacao" && adjustment?.status === "proposta") {
+    const to = PLAN_TIERS[adjustment.to];
+    const value = formatBRL(adjustment.amountInCents / 100);
+    const busy = respond.isPending || settle.isPending || release.isPending || upgradeLink.isPending;
+    return (
+      <Section eyebrow="Contratação · etapa 3 de 4" title={adjustment.kind === "upgrade" ? `Upgrade para ${to.label} aguardando o cliente` : `Downgrade para ${to.label} aguardando o cliente`} description="A sugestão está na Minha área do cliente. Se ele responder por outro canal (WhatsApp, reunião), registre aqui. As ferramentas já estão abertas no prazo atual."
+        actions={<GhostButton disabled={busy} onClick={() => { if (window.confirm("Reabrir a sessão? A sugestão some da Minha área do cliente.")) reopen.mutate({ planId: plan.id }); }}>Reabrir sessão</GhostButton>}>
+        <JourneyBar current={2} />
+        <p className="rounded-2xl bg-[#faf8f5] p-4 text-sm">{adjustmentSummary(adjustment)}</p>
+        {adjustment.note && <blockquote className="mt-3 rounded-2xl border-l-4 border-[#a65e3f] bg-[#faf8f5] px-4 py-3 text-sm text-[#4a433e]">{adjustment.note}</blockquote>}
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          {adjustment.kind === "upgrade" ? (
+            <>
+              <PrimaryButton disabled={busy} onClick={() => upgradeLink.mutate({ planId: plan.id })}>{upgradeLink.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ExternalLink className="h-3.5 w-3.5" />} Gerar link da diferença ({value})</PrimaryButton>
+              {isTest && <GhostButton disabled={busy} onClick={() => release.mutate({ planId: plan.id, period: adjustment.to })}>Registrar upgrade de teste (sem cobrança)</GhostButton>}
+            </>
+          ) : (
+            <>
+              <PrimaryButton disabled={busy} onClick={() => respond.mutate({ planId: plan.id, choice: "credito" })}>Cliente aceitou · crédito em serviços</PrimaryButton>
+              <GhostButton disabled={busy} onClick={() => respond.mutate({ planId: plan.id, choice: "devolucao" })}>Cliente aceitou · quer devolução</GhostButton>
+            </>
+          )}
+          <GhostButton disabled={busy} onClick={() => respond.mutate({ planId: plan.id, choice: "manter" })}>Cliente manteve o prazo</GhostButton>
+          <GhostButton disabled={busy} onClick={() => { if (window.confirm("Cancelar a sugestão e seguir no prazo contratado?")) settle.mutate({ planId: plan.id, action: "cancelar" }); }}>Cancelar sugestão</GhostButton>
+        </div>
+        {link && <PaymentLink link={link} />}
+      </Section>
+    );
+  }
+
+  // 4. Liberado.
   const issues = tierViolations(data, plan.period);
   return (
-    <Section eyebrow="Contratação · etapa 3 de 3" title={`Planejamento ${tier?.label ?? ""} liberado`} description="O prazo contratado define o horizonte do plano e os entregáveis disponíveis.">
+    <Section eyebrow="Contratação · etapa 4 de 4" title={`Planejamento ${tier?.label ?? ""} liberado`} description="O prazo final define o horizonte do plano e os entregáveis disponíveis.">
+      <JourneyBar current={4} />
       <div className="grid gap-4 md:grid-cols-[1fr_1.3fr]">
         <dl className="space-y-2 text-sm">
           <div className="flex justify-between gap-3"><dt className="text-[#776e68]">Prazo</dt><dd className="font-semibold">{tier ? `${tier.label} · ${tier.months} meses` : "—"}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-[#776e68]">Valor</dt><dd className="font-semibold">{plan.paymentId === "teste-admin" ? "Teste (sem cobrança)" : plan.priceInCents != null ? formatBRL(plan.priceInCents / 100) : "—"}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-[#776e68]">Liberado em</dt><dd className="font-semibold">{plan.paidAt ? new Date(plan.paidAt).toLocaleString("pt-BR") : "—"}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-[#776e68]">Pago em</dt><dd className="font-semibold">{plan.paidAt ? new Date(plan.paidAt).toLocaleString("pt-BR") : "—"}</dd></div>
+          {plan.sessionValidatedAt && <div className="flex justify-between gap-3"><dt className="text-[#776e68]">Sessão concluída</dt><dd className="font-semibold">{fmtDate(plan.sessionValidatedAt)}</dd></div>}
+          {plan.termsAcceptedAt && <div className="flex justify-between gap-3"><dt className="text-[#776e68]">Condições aceitas</dt><dd className="font-semibold">{new Date(plan.termsAcceptedAt).toLocaleString("pt-BR")}</dd></div>}
           {plan.paymentId && plan.paymentId !== "teste-admin" && <div className="flex justify-between gap-3"><dt className="text-[#776e68]">Pagamento</dt><dd className="font-mono text-xs">{plan.paymentId}</dd></div>}
         </dl>
         <div className="rounded-2xl bg-[#faf8f5] p-4">
@@ -119,6 +217,12 @@ export function ContractTab({ data, update, plan, bookingConfigured, sourcesCoun
           <div className="mt-2">{tier && <DeliverableList items={tier.deliverables} />}</div>
         </div>
       </div>
+      {adjustment && (
+        <div className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-sm ${adjustment.status === "devolucao_pendente" ? "bg-amber-50 text-amber-900" : "bg-[#faf8f5]"}`}>
+          <span>{adjustmentSummary(adjustment)}{adjustment.decidedBy === "consultora" ? " (registrado por você)" : ""}</span>
+          {adjustment.status === "devolucao_pendente" && <GhostButton disabled={settle.isPending} onClick={() => { if (window.confirm(`Confirmar que você já devolveu ${formatBRL(adjustment.amountInCents / 100)} pelo Mercado Pago?`)) settle.mutate({ planId: plan.id, action: "devolvido" }); }}>Marcar como devolvido</GhostButton>}
+        </div>
+      )}
       {issues.length > 0 && <div className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900"><p className="font-semibold">Ajuste o plano ao prazo contratado</p><ul className="mt-1 list-disc pl-5">{issues.map(i => <li key={i}>{i}</li>)}</ul></div>}
     </Section>
   );

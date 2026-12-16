@@ -98,7 +98,11 @@ export const strategicPlans = mysqlTable("strategic_plans", {
   data: longtext("data").notNull(),
   /** Controle de edição concorrente: cada gravação incrementa. */
   revision: int("revision").default(0).notNull(),
-  /** Etapa: sessão de clareza → escolha do prazo e pagamento → planejamento liberado. */
+  /**
+   * Etapa. Fluxo atual: contratação paga (paymentStatus) → "sessao" (sessão de clareza) →
+   * "contratacao" só enquanto há ajuste de prazo aguardando o cliente → "liberado".
+   * Planos antigos podem estar em "contratacao" sem pagamento (sessão feita antes de pagar).
+   */
   stage: mysqlEnum("stage", ["sessao", "contratacao", "liberado"]).default("sessao").notNull(),
   period: mysqlEnum("period", ["trimestral", "semestral", "anual"]),
   priceInCents: int("priceInCents"),
@@ -109,6 +113,10 @@ export const strategicPlans = mysqlTable("strategic_plans", {
   /** Data e hora da sessão de clareza informadas pelo cliente após agendar no Google Agenda. */
   sessionScheduledFor: timestamp("sessionScheduledFor"),
   sessionBookedAt: timestamp("sessionBookedAt"),
+  /** Ajuste de prazo sugerido na sessão (JSON validado por planAdjustmentSchema). */
+  adjustment: text("adjustment"),
+  /** Quando o cliente aceitou as condições (arrependimento, sessão no 8º dia, ajuste de prazo). */
+  termsAcceptedAt: timestamp("termsAcceptedAt"),
   publishedAt: timestamp("publishedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

@@ -317,7 +317,7 @@ export async function getLeadData() {
     db.select({ id: users.id, email: users.email, name: users.name, role: users.role, createdAt: users.createdAt, lastSignedIn: users.lastSignedIn, marketingConsent: users.marketingConsent, adminNote: users.adminNote, lastContactAt: users.lastContactAt }).from(users).where(eq(users.role, "user")),
     db.select().from(companies),
     db.select({ id: assessments.id, userId: assessments.userId, status: assessments.status, paymentStatus: assessments.paymentStatus, stripePaymentIntentId: assessments.stripePaymentIntentId, paidAt: assessments.paidAt, currentStep: assessments.currentStep, overallScore: assessments.overallScore, isTest: assessments.isTest, submittedAt: assessments.submittedAt, resultViewedAt: assessments.resultViewedAt, reportEmailSentAt: assessments.reportEmailSentAt, reportViewedAt: assessments.reportViewedAt, createdAt: assessments.createdAt, updatedAt: assessments.updatedAt }).from(assessments),
-    db.select({ id: strategicPlans.id, assessmentId: strategicPlans.assessmentId, status: strategicPlans.status, sessionScheduledFor: strategicPlans.sessionScheduledFor, sessionBookedAt: strategicPlans.sessionBookedAt }).from(strategicPlans),
+    db.select({ id: strategicPlans.id, assessmentId: strategicPlans.assessmentId, status: strategicPlans.status, sessionScheduledFor: strategicPlans.sessionScheduledFor, sessionBookedAt: strategicPlans.sessionBookedAt, paymentStatus: strategicPlans.paymentStatus, paidAt: strategicPlans.paidAt, period: strategicPlans.period }).from(strategicPlans),
   ]);
   return { userRows, companyRows, assessmentRows, planRows };
 }

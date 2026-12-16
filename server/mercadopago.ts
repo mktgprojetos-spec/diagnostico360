@@ -4,7 +4,8 @@ import { MAX_INSTALLMENTS, PRICE_IN_CENTS } from "@shared/product";
 import { getAssessmentById, getCompanyById, markAssessmentPaid as markAssessmentPaidInDb } from "./db";
 import { appUrl, sendPaymentHeldOwnerEmail, sendPaymentReceivedOwnerEmail } from "./email";
 import { PLAN_PERIODS, PLAN_TIERS, PRODUCT2_NAME, type PlanPeriod, type PlanPriceQuote } from "@shared/planning";
-import { getPlanById, markPlanPaid, planQuote } from "./planning";
+import { getPlanById, markAdjustmentPaid, markPlanPaid, openUpgrade, planQuote } from "./planning";
+import { parseAdjustment, type PlanAdjustment } from "@shared/planAdjustment";
 
 /**
  * Pagamento via Mercado Pago Checkout Pro.
@@ -95,6 +96,36 @@ export async function createPlanCheckout(req: Request, payer: { email?: string |
   return { id: preference.id, url: preference.init_point };
 }
 
+/** Checkout da diferença de um upgrade sugerido na sessão de clareza. O valor vem do ajuste gravado no servidor. */
+export async function createAdjustmentCheckout(req: Request, payer: { email?: string | null; name?: string | null }, planId: number, adjustment: PlanAdjustment, backPath: string) {
+  const origin = browserOrigin(req);
+  const from = PLAN_TIERS[adjustment.from];
+  const to = PLAN_TIERS[adjustment.to];
+  const back = `${origin}${backPath}${backPath.includes("?") ? "&" : "?"}plano=${planId}`;
+  const preference = await new Preference(config()).create({
+    body: {
+      items: [{ id: `planejamento-upgrade-${adjustment.to}`, title: `${PRODUCT2_NAME} · upgrade para ${to.label}`, description: `Diferença do prazo ${from.label} (${from.months} meses) para ${to.label} (${to.months} meses)`.slice(0, 250), quantity: 1, unit_price: adjustment.amountInCents / 100, currency_id: "BRL" }],
+      payer: payer.email ? { email: payer.email, name: payer.name ?? undefined } : undefined,
+      external_reference: `plano-ajuste:${planId}:${adjustment.to}`,
+      metadata: { plan_id: String(planId), period: adjustment.to, kind: "upgrade" },
+      payment_methods: { installments: MAX_INSTALLMENTS, excluded_payment_types: [{ id: "ticket" }, { id: "atm" }] },
+      back_urls: { success: `${back}&payment=success`, pending: `${back}&payment=pending`, failure: `${back}&payment=failure` },
+      auto_return: "approved",
+      notification_url: `${origin}/api/mercadopago/webhook`,
+      statement_descriptor: "PLANEJAMENTO360",
+    },
+  });
+  if (!preference.id || !preference.init_point) throw new Error("Não foi possível iniciar o pagamento.");
+  return { id: preference.id, url: preference.init_point };
+}
+
+/** Referência do pagamento da diferença de um upgrade: "plano-ajuste:<id>:<novo prazo>". */
+export function parseAdjustmentReference(reference: string | null | undefined) {
+  const match = /^plano-ajuste:(\d+):(trimestral|semestral|anual)$/.exec(reference ?? "");
+  if (!match) return null;
+  return { planId: Number(match[1]), period: match[2] as PlanPeriod };
+}
+
 /** Referência dos pagamentos do planejamento: "plano:<id>:<prazo>". */
 export function parsePlanReference(reference: string | null | undefined) {
   const match = /^plano:(\d+):(trimestral|semestral|anual)$/.exec(reference ?? "");
@@ -142,6 +173,26 @@ async function notifyHeld(input: Omit<Parameters<typeof sendPaymentHeldOwnerEmai
 /** Consulta o pagamento na API (fonte da verdade) e libera a avaliação ou o planejamento se estiver aprovado. */
 async function syncPayment(paymentId: string, expectedAssessmentId?: number, expectedPlanId?: number) {
   const payment = await new Payment(config()).get({ id: paymentId });
+  const adjustmentRef = parseAdjustmentReference(payment.external_reference);
+  if (adjustmentRef) {
+    if (expectedPlanId !== undefined && adjustmentRef.planId !== expectedPlanId) return false;
+    if (expectedAssessmentId !== undefined) return false;
+    if (payment.status !== "approved") return false;
+    const plan = await getPlanById(adjustmentRef.planId);
+    const adjustment = plan ? parseAdjustment(plan.adjustment) : null;
+    if (!plan || !adjustment) return false;
+    // Pagamento já registrado (webhook e volta do cliente consultam o mesmo pagamento).
+    if (adjustment.status === "paga") return adjustment.paymentId === String(payment.id);
+    const open = openUpgrade(plan);
+    if (!open || open.to !== adjustmentRef.period) return false;
+    const paidCents = Math.round(Number(payment.transaction_amount ?? 0) * 100);
+    const violation = paymentRuleViolation(payment as MpPayment, open.amountInCents);
+    if (violation) {
+      await notifyHeld({ product: `Upgrade do planejamento para ${PLAN_TIERS[open.to].label}`, reference: `Plano nº ${plan.id}`, paymentId: String(payment.id), reason: violation, amountLabel: `compra ${formatCents(paidCents)} · diferença ${formatCents(open.amountInCents)}`, adminPath: `/admin/planejamento/${plan.id}` });
+      return false;
+    }
+    return markAdjustmentPaid(plan.id, open.to, String(payment.id), paidCents);
+  }
   const planRef = parsePlanReference(payment.external_reference);
   if (planRef) {
     if (expectedPlanId !== undefined && planRef.planId !== expectedPlanId) return false;

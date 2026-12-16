@@ -2,8 +2,9 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { assessmentReviews, planAiRuns, planSources, strategicPlans, type PlanSource, type StrategicPlan } from "../drizzle/schema";
 import { INSIGHT_TYPES, PLAN_TIERS, PRODUCT2_NAME, formatBRL, newId, parsePlanData, planDataSchema, quoteAllPeriods, reviewForPrompt, quotePlanPrice, seedPlanFromDiagnostic, type Insight, type PlanData, type PlanPeriod, type SessionQuestion } from "@shared/planning";
-import { getAnswers, getAssessmentById, getCompanyById, getDb, getUserById } from "./db";
-import { appUrl, sendPlanPaidOwnerEmail } from "./email";
+import { getAnswers, getAssessmentById, getAssessmentsForUser, getCompanyById, getDb, getUserById } from "./db";
+import { appUrl, sendPlanAdjustmentOwnerEmail, sendPlanPaidOwnerEmail } from "./email";
+import { activeCredit, adjustmentAmount, adjustmentKind, adjustmentSummary, creditExpiresAt, fmtDate, parseAdjustment, sessionBookableFrom, type PlanAdjustment } from "@shared/planAdjustment";
 import { calculateDiagnostic, type DiagnosticResult } from "./diagnostic";
 import { invokeLLM } from "./_core/llm";
 import { buildReviewItems } from "@shared/diagnosticReview";
@@ -50,7 +51,7 @@ export function toClientPlan(plan: StrategicPlan) {
   const data = parsePlanData(safeJson(plan.data));
   // O horizonte do plano é sempre o prazo contratado.
   if (plan.period) data.context.horizonMonths = PLAN_TIERS[plan.period].months;
-  return { ...plan, data };
+  return { ...plan, data, adjustment: parseAdjustment(plan.adjustment) };
 }
 
 function safeJson(value: string) {
@@ -326,11 +327,44 @@ export async function isTestPlan(plan: StrategicPlan) {
   return owner?.role === "admin";
 }
 
-/** Conclui a sessão de clareza: diagnóstico validado, objetivos alinhados e registro da conversa. */
-export async function validateSession(planId: number) {
+/** Pagamento do prazo contratado (o teste da administradora conta como pago). */
+export const isPaid = (plan: Pick<StrategicPlan, "paymentStatus">) => plan.paymentStatus === "paid";
+
+/** Primeiro dia em que a sessão pode acontecer; planos de teste não esperam. */
+export async function bookableFrom(plan: StrategicPlan) {
+  if (!plan.paidAt) return null;
+  if (await isTestPlan(plan)) return null;
+  return sessionBookableFrom(plan.paidAt);
+}
+
+/**
+ * Grava o ajuste só se ele não mudou desde a leitura (webhook e volta do cliente podem chegar juntos):
+ * evita somar o mesmo pagamento duas vezes ou registrar duas respostas.
+ */
+async function setAdjustment(plan: StrategicPlan, adjustment: PlanAdjustment | null, extra: Partial<Pick<StrategicPlan, "stage" | "period" | "priceInCents">> = {}) {
+  const [result] = await (await db()).update(strategicPlans).set({ adjustment: adjustment ? JSON.stringify(adjustment) : null, ...extra })
+    .where(and(eq(strategicPlans.id, plan.id), plan.adjustment === null ? sql`${strategicPlans.adjustment} is null` : eq(strategicPlans.adjustment, plan.adjustment)));
+  const changed = ((result as { affectedRows?: number }).affectedRows ?? 0) > 0;
+  if (!changed) throw new TRPCError({ code: "CONFLICT", message: "Este ajuste de prazo acabou de ser atualizado. Recarregue a página." });
+}
+
+async function notifyAdjustment(plan: StrategicPlan, title: string, adjustment: PlanAdjustment) {
+  const company = await getCompanyById(plan.companyId);
+  await sendPlanAdjustmentOwnerEmail({ planId: plan.id, companyName: company?.name, title, summary: adjustmentSummary(adjustment), baseUrl: appUrl() }).catch(error => console.error("[Planejamento] Falha ao avisar ajuste", error));
+}
+
+export type SessionDecision = { kind: "manter" } | { kind: "ajustar"; to: PlanPeriod; note: string };
+
+/**
+ * Conclui a sessão de clareza (o plano já foi pago): diagnóstico validado, objetivos alinhados,
+ * registro da conversa e a decisão sobre o prazo. Manter libera o plano; ajustar envia a
+ * sugestão ao cliente e o plano fica aguardando a resposta dele.
+ */
+export async function concludeSession(planId: number, decision: SessionDecision) {
   const plan = await getPlanById(planId);
   if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
   if (plan.stage !== "sessao") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sessão de clareza já foi concluída." });
+  if (!isPaid(plan) || !plan.period) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sessão de clareza acontece depois da contratação: o pagamento deste planejamento ainda não foi confirmado." });
   const data = parsePlanData(safeJson(plan.data));
   const sources = await listSources(planId);
   const missing: string[] = [];
@@ -338,30 +372,117 @@ export async function validateSession(planId: number) {
   if (!data.objectives.length) missing.push("alinhe ao menos um objetivo");
   if (!sources.length && !data.questions.some(q => q.answer.trim()) && !Object.keys(data.diagnosticReview.entries).length) missing.push("registre a conversa (transcrição, anotação, respostas do roteiro ou validação do diagnóstico)");
   if (missing.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Para concluir a sessão: ${missing.join("; ")}.` });
-  await (await db()).update(strategicPlans).set({ stage: "contratacao", sessionValidatedAt: new Date() }).where(eq(strategicPlans.id, planId));
+  const now = new Date();
+  if (decision.kind === "manter" || decision.to === plan.period) {
+    await (await db()).update(strategicPlans).set({ stage: "liberado", sessionValidatedAt: now, adjustment: null }).where(eq(strategicPlans.id, planId));
+    return { adjustment: null };
+  }
+  const target = await planQuote(plan, decision.to, plan.paidAt ?? now);
+  const paid = plan.priceInCents ?? 0;
+  const adjustment: PlanAdjustment = {
+    kind: adjustmentKind(plan.period, decision.to), from: plan.period, to: decision.to,
+    amountInCents: adjustmentAmount(paid, target.priceInCents), note: decision.note.trim(), status: "proposta",
+    proposedAt: now.toISOString(), decidedAt: null, paymentId: null, creditExpiresAt: null, refundedAt: null, decidedBy: null,
+  };
+  if (adjustment.kind === "upgrade" && adjustment.amountInCents === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O valor pago já cobre este prazo: não há diferença a cobrar." });
+  await (await db()).update(strategicPlans).set({ stage: "contratacao", sessionValidatedAt: now, adjustment: JSON.stringify(adjustment) }).where(eq(strategicPlans.id, planId));
+  return { adjustment };
 }
 
+/** Volta para a sessão: plano antigo ainda sem pagamento, ou sugestão de ajuste que o cliente ainda não respondeu. */
 export async function reopenSession(planId: number) {
   const plan = await getPlanById(planId);
   if (!plan) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
-  if (plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "O planejamento já foi pago; a sessão não pode ser reaberta." });
-  await (await db()).update(strategicPlans).set({ stage: "sessao", period: null, priceInCents: null, sessionValidatedAt: null }).where(eq(strategicPlans.id, planId));
+  if (!isPaid(plan)) {
+    await (await db()).update(strategicPlans).set({ stage: "sessao", period: null, priceInCents: null, sessionValidatedAt: null }).where(eq(strategicPlans.id, planId));
+    return;
+  }
+  const adjustment = parseAdjustment(plan.adjustment);
+  if (plan.stage !== "contratacao" || adjustment?.status !== "proposta") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sessão só pode ser reaberta enquanto a sugestão de prazo aguarda o cliente." });
+  await (await db()).update(strategicPlans).set({ stage: "sessao", sessionValidatedAt: null, adjustment: null }).where(eq(strategicPlans.id, planId));
 }
 
-/** Registra o pagamento uma única vez e libera o planejamento no prazo contratado. */
+/** Registra o pagamento uma única vez. Fluxo atual: segue para a sessão; plano antigo (sessão já feita): libera. */
 export async function markPlanPaid(planId: number, period: PlanPeriod, paymentId: string, amountInCents?: number) {
   const tier = PLAN_TIERS[period];
   const database = await db();
+  const before = await getPlanById(planId);
+  const stage = before?.stage === "contratacao" ? "liberado" : before?.stage ?? "sessao";
+  const paidAt = new Date();
   const [result] = await database.update(strategicPlans)
-    .set({ period, priceInCents: amountInCents ?? tier.priceInCents, paymentStatus: "paid", paymentId: paymentId.slice(0, 80), paidAt: new Date(), stage: "liberado" })
+    .set({ period, priceInCents: amountInCents ?? tier.priceInCents, paymentStatus: "paid", paymentId: paymentId.slice(0, 80), paidAt, stage })
     .where(and(eq(strategicPlans.id, planId), eq(strategicPlans.paymentStatus, "pending")));
   const first = ((result as { affectedRows?: number }).affectedRows ?? 0) > 0;
   if (first && !paymentId.startsWith("teste")) {
     const plan = await getPlanById(planId);
     const company = plan ? await getCompanyById(plan.companyId) : undefined;
-    await sendPlanPaidOwnerEmail({ planId, companyName: company?.name, periodLabel: tier.label, priceLabel: formatBRL((amountInCents ?? tier.priceInCents) / 100), paymentId, baseUrl: appUrl() });
+    const next = stage === "sessao" ? `O cliente pode agendar a sessão de clareza a partir de ${fmtDate(sessionBookableFrom(paidAt))} (fim do prazo de 7 dias de arrependimento).` : "A sessão já tinha sido feita: o planejamento está liberado para você construir.";
+    await sendPlanPaidOwnerEmail({ planId, companyName: company?.name, periodLabel: tier.label, priceLabel: formatBRL((amountInCents ?? tier.priceInCents) / 100), paymentId, baseUrl: appUrl(), next });
   }
   return first;
+}
+
+/** Upgrade pago: troca o prazo, soma o valor e libera o plano. Só vale para a sugestão em aberto e para o prazo sugerido. */
+export async function markAdjustmentPaid(planId: number, period: PlanPeriod, paymentId: string, paidCents: number) {
+  const plan = await getPlanById(planId);
+  const adjustment = plan ? parseAdjustment(plan.adjustment) : null;
+  if (!plan || !adjustment || adjustment.kind !== "upgrade" || adjustment.to !== period) return false;
+  if (adjustment.status === "paga") return adjustment.paymentId === paymentId;
+  if (adjustment.status !== "proposta") return false;
+  const updated: PlanAdjustment = { ...adjustment, status: "paga", paymentId: paymentId.slice(0, 80), decidedAt: new Date().toISOString(), decidedBy: "cliente" };
+  try {
+    await setAdjustment(plan, updated, { stage: "liberado", period, priceInCents: (plan.priceInCents ?? 0) + paidCents });
+  } catch {
+    const current = await getPlanById(planId);
+    return parseAdjustment(current?.adjustment)?.paymentId === updated.paymentId;
+  }
+  if (!paymentId.startsWith("teste")) await notifyAdjustment(plan, `Upgrade pago · ${PLAN_TIERS[period].label}`, updated);
+  return true;
+}
+
+export type AdjustmentChoice = "manter" | "credito" | "devolucao";
+
+/** Resposta à sugestão de prazo (pelo cliente, ou pela consultora quando ele respondeu por outro canal). */
+export async function respondAdjustment(planId: number, choice: AdjustmentChoice, by: "cliente" | "consultora") {
+  const plan = await getPlanById(planId);
+  const adjustment = plan ? parseAdjustment(plan.adjustment) : null;
+  if (!plan || !adjustment || plan.stage !== "contratacao" || adjustment.status !== "proposta") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Não há sugestão de prazo aguardando resposta." });
+  if (choice !== "manter" && adjustment.kind !== "downgrade") throw new TRPCError({ code: "BAD_REQUEST", message: "O upgrade é confirmado pelo pagamento da diferença." });
+  const now = new Date();
+  const base = { ...adjustment, decidedAt: now.toISOString(), decidedBy: by };
+  if (choice === "manter") {
+    const updated: PlanAdjustment = { ...base, status: "recusada" };
+    await setAdjustment(plan, updated, { stage: "liberado" });
+    if (by === "cliente") await notifyAdjustment(plan, "Cliente manteve o prazo contratado", updated);
+    return updated;
+  }
+  const updated: PlanAdjustment = choice === "credito"
+    ? { ...base, status: "credito", creditExpiresAt: creditExpiresAt(now).toISOString() }
+    : { ...base, status: "devolucao_pendente" };
+  await setAdjustment(plan, updated, { stage: "liberado", period: adjustment.to, priceInCents: Math.max(0, (plan.priceInCents ?? 0) - adjustment.amountInCents) });
+  if (by === "cliente") await notifyAdjustment(plan, choice === "credito" ? "Downgrade aceito · crédito em serviços" : "Downgrade aceito · cliente pediu devolução", updated);
+  return updated;
+}
+
+/** Consultora: cancela a sugestão em aberto (o plano segue no prazo contratado) ou marca a devolução como feita. */
+export async function settleAdjustment(planId: number, action: "cancelar" | "devolvido") {
+  const plan = await getPlanById(planId);
+  const adjustment = plan ? parseAdjustment(plan.adjustment) : null;
+  if (!plan || !adjustment) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Não há ajuste de prazo neste planejamento." });
+  if (action === "cancelar") {
+    if (adjustment.status !== "proposta") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sugestão já foi respondida." });
+    await setAdjustment(plan, { ...adjustment, status: "cancelada", decidedAt: new Date().toISOString(), decidedBy: "consultora" }, { stage: "liberado" });
+    return;
+  }
+  if (adjustment.status !== "devolucao_pendente") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Não há devolução pendente." });
+  await setAdjustment(plan, { ...adjustment, status: "devolvida", refundedAt: new Date().toISOString() });
+}
+
+/** Valor do upgrade em aberto, para o checkout da diferença. */
+export function openUpgrade(plan: StrategicPlan) {
+  const adjustment = parseAdjustment(plan.adjustment);
+  if (plan.stage !== "contratacao" || !adjustment || adjustment.kind !== "upgrade" || adjustment.status !== "proposta") return null;
+  return adjustment;
 }
 
 /* Preço ------------------------------------------------------------- */
@@ -383,11 +504,6 @@ export async function planQuote(plan: Pick<StrategicPlan, "assessmentId">, perio
   return quotePlanPrice(period, { now, diagnosticReleasedAt: await diagnosticReleasedAt(plan.assessmentId) });
 }
 
-/** Planos do cliente aguardando a escolha do prazo e o pagamento. */
-export async function listOffersForUser(userId: number) {
-  return (await db()).select({ id: strategicPlans.id, assessmentId: strategicPlans.assessmentId, data: strategicPlans.data, sessionValidatedAt: strategicPlans.sessionValidatedAt }).from(strategicPlans).where(and(eq(strategicPlans.userId, userId), eq(strategicPlans.stage, "contratacao"), eq(strategicPlans.paymentStatus, "pending")));
-}
-
 /* Agendamento da sessão de clareza ---------------------------------- */
 
 const BOOKING_HOSTS = new Set(["calendar.app.google", "calendar.google.com", "calendly.com", "www.calendly.com"]);
@@ -404,10 +520,41 @@ export function clarityBookingUrl() {
   }
 }
 
-/** Cliente informa a data escolhida na agenda: cria o planejamento (etapa sessão) e registra o horário. */
-export async function recordBooking(assessmentId: number, scheduledFor: Date) {
-  const plan = await openOrCreatePlan(assessmentId);
-  if (plan.stage !== "sessao") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sessão de clareza deste diagnóstico já foi concluída." });
+/** Cliente informa a data escolhida na agenda (só depois de pagar e a partir do 8º dia). */
+export async function recordBooking(plan: StrategicPlan, scheduledFor: Date) {
+  if (plan.stage !== "sessao") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sessão de clareza deste planejamento já foi concluída." });
+  if (!isPaid(plan)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A sessão de clareza é agendada depois da contratação do planejamento." });
+  const from = await bookableFrom(plan);
+  if (from && scheduledFor.getTime() < from.getTime()) throw new TRPCError({ code: "BAD_REQUEST", message: `A sessão pode ser marcada a partir de ${fmtDate(from)}. Escolha uma data a partir desse dia.` });
   await (await db()).update(strategicPlans).set({ sessionScheduledFor: scheduledFor, sessionBookedAt: new Date() }).where(eq(strategicPlans.id, plan.id));
   return plan.id;
+}
+
+export async function recordTermsAccepted(planId: number) {
+  await (await db()).update(strategicPlans).set({ termsAcceptedAt: new Date() }).where(eq(strategicPlans.id, planId));
+}
+
+/**
+ * Onde o cliente está na jornada do planejamento (Minha área):
+ * contratar → agendar a sessão → responder ao ajuste de prazo → plano em construção.
+ * Plano publicado não aparece aqui (vai para o cartão "Seu plano estratégico está disponível").
+ */
+export async function clientJourney(userId: number, now = new Date()) {
+  const assessment = (await getAssessmentsForUser(userId)).filter(item => item.status === "approved").sort((a, b) => b.id - a.id)[0];
+  if (!assessment) return null;
+  const plan = await getPlanByAssessment(assessment.id);
+  const adjustment = plan ? parseAdjustment(plan.adjustment) : null;
+  const credit = activeCredit(adjustment, now);
+  if (!plan || !isPaid(plan)) {
+    const objectives = plan ? parsePlanData(safeJson(plan.data)).objectives.map(o => o.title) : [];
+    return { step: "contratar" as const, assessmentId: assessment.id, planId: plan?.id ?? null, quotes: await quoteAllPeriods({ now, diagnosticReleasedAt: await diagnosticReleasedAt(assessment.id) }), objectives: plan?.stage === "contratacao" ? objectives : [], credit };
+  }
+  const base = { assessmentId: assessment.id, planId: plan.id, period: plan.period, paidAt: plan.paidAt, credit };
+  if (plan.stage === "sessao") {
+    const from = await bookableFrom(plan);
+    return { ...base, step: "agendar" as const, url: clarityBookingUrl(), bookableFrom: from, canBook: !from || now.getTime() >= from.getTime(), scheduledFor: plan.sessionScheduledFor };
+  }
+  if (plan.stage === "contratacao" && adjustment?.status === "proposta") return { ...base, step: "ajuste" as const, adjustment };
+  if (plan.status === "published") return credit ? { ...base, step: "publicado" as const } : null;
+  return { ...base, step: "construcao" as const, sessionDoneAt: plan.sessionValidatedAt, adjustment };
 }
