@@ -27,7 +27,7 @@ export function RadarChart({ dimensions, size = 380 }: { dimensions: { id: strin
   const point = (i: number, v: number) => [cx + (r * v / 100) * Math.cos(angle(i)), cy + (r * v / 100) * Math.sin(angle(i))] as const;
   const ring = (v: number) => dimensions.map((_, i) => point(i, v).join(",")).join(" ");
   const shape = dimensions.map((d, i) => point(i, d.score ?? 0).join(",")).join(" ");
-  const SHORT: Record<string, string> = { strategy: "Clareza", positioning: "Posicionamento", market: "Clientes", marketing: "Marketing", sales: "Vendas", operations: "Processos", metrics: "Indicadores", evolution: "Gestão" };
+  const SHORT: Record<string, string> = { strategy: "Clareza", positioning: "Posicionamento", market: "Clientes", marketing: "Marketing", sales: "Vendas", operations: "Processos", metrics: "Indicadores", evolution: "Evolução" };
   const short = (id: string, title: string) => SHORT[id] ?? title;
   return <div className="w-full">
     <svg viewBox="0 0 400 320" width="100%" style={{ maxWidth: size }} className="mx-auto block" role="img" aria-label="Gráfico radar das dimensões">

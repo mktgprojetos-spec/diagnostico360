@@ -134,7 +134,6 @@ export default function ReportPage({ params }: { params: { id: string } }) {
 
       {(edits.specialistNote || preview) && <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Observações da especialista</p>
-        {T("titleNote", "Leitura complementar", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
         <div className="mt-4"><EditableText {...editing} value={edits.specialistNote} fallback={preview && !edits.specialistNote ? "" : ""} onSave={value => save({ ...edits, specialistNote: value })} rows={6} hint="Opcional. Esta seção só aparece para o cliente se tiver texto." render={text => text ? <div className="space-y-3">{text.split(/\n{2,}/).map((paragraph, index) => <p key={index} className="leading-7 text-[#514943]">{paragraph}</p>)}</div> : <p className="print:hidden text-sm italic text-[#776e68]">Sem observações. Clique em Editar para incluir uma leitura personalizada.</p>} /></div>
       </section>}
 
@@ -144,14 +143,13 @@ export default function ReportPage({ params }: { params: { id: string } }) {
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Contexto informado</p>
-        {T("titleScenario", "O cenário desta avaliação", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
         <div className="mt-6 grid gap-5 sm:grid-cols-3"><div className="rounded-2xl bg-[#f1e8e1] p-5"><p className="text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">Momento atual</p><div className="mt-3 text-sm leading-6 text-[#625851]">{T("contextMoments", contextMoments.length > 0 ? contextMoments.join("\n") : "Não informado.", text => <div className="space-y-2">{toLines(text).map(moment => <p key={moment} className="!text-left">• {moment}</p>)}</div>, { hint: "Um item por linha." })}</div></div><div className="rounded-2xl border border-[#2a2622]/10 p-5 sm:col-span-2"><p className="text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">Desafio declarado</p>{T("contextChallenge", assessment.contextChallenge || "Não informado.", text => <p className="mt-3 text-sm leading-6 text-[#625851]">{text}</p>)}<p className="mt-5 text-xs font-semibold uppercase tracking-wide text-[#a65e3f]">O que espera compreender</p>{T("contextExpectation", assessment.contextExpectation || "Não informado.", text => <p className="mt-3 text-sm leading-6 text-[#625851]">{text}</p>)}</div></div>
       </section>
 
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <div className="rounded-[1.5rem] bg-[#2a2622] p-7 text-[#faf8f5]">
-          <div className="flex items-start gap-4"><Target className="mt-1 h-6 w-6 shrink-0 text-[#eadfd6]" /><div className="flex-1"><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#eadfd6]">Padrão central identificado</p>{T("titleCentral", "O que merece atenção primeiro", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
+          <div className="flex items-start gap-4"><Target className="mt-1 h-6 w-6 shrink-0 text-[#eadfd6]" /><div className="flex-1">{T("titleCentral", "O que merece atenção primeiro", text => <h2 className="font-serif text-3xl">{text}</h2>, { rows: 1 })}
             <EditableText {...editing} value={edits.centralPattern} fallback={centralPattern} onSave={value => save({ ...edits, centralPattern: value })} rows={4} render={text => <p className="mt-4 max-w-2xl leading-7 text-[#dfd5ce]">{text}</p>} />
           </div></div>
         </div>
@@ -179,7 +177,6 @@ export default function ReportPage({ params }: { params: { id: string } }) {
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Recomendações por dimensão</p>
-        {T("titleDimensions", "O que tratar em cada dimensão", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
         {T("dimensionsIntro", "As 8 dimensões estão organizadas em 4 pilares. Para cada uma: a leitura do momento atual, os pontos que pediram atenção nas respostas, por onde começar, as ações recomendadas e o sinal que indica avanço.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>)}
         <div className="mt-10 space-y-14">{PILLARS.map(pillar => <div key={pillar.id}>
           <h3 className="font-serif text-2xl">{pillar.title}</h3>
@@ -193,7 +190,6 @@ export default function ReportPage({ params }: { params: { id: string } }) {
 
       <section className="border-b border-[#2a2622]/10 py-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Perguntas estratégicas</p>
-        {T("titleQuestions", "O que precisa ser discutido", text => <h2 className="mt-3 font-serif text-3xl">{text}</h2>, { rows: 1 })}
         {T("questionsIntro", "Estas perguntas ajudam a transformar a análise em decisões. Elas serão aprofundadas no Planejamento Estratégico Inteligente.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>)}
         <div className="mt-6"><EditableText {...editing} value={edits.questions} fallback={DEFAULT_STRATEGIC_QUESTIONS.join("\n")} onSave={value => save({ ...edits, questions: value })} rows={6} hint="Uma pergunta por linha." render={text => <div className="space-y-3">{toLines(text).map(question => <div key={question} className="flex gap-3 rounded-xl bg-[#faf8f5] p-4 text-sm leading-6"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#a65e3f]" /><span className="flex-1 text-justify">{question}</span></div>)}</div>} /></div>
       </section>
