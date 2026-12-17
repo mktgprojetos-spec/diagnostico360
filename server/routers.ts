@@ -10,6 +10,7 @@ import { markAssessmentPaid as markAssessmentPaidInDb } from "./db";
 import { sendResumeLink } from "./emailAccess";
 import { normalizeInstagram } from "@shared/instagram";
 import { FREE_USED_MESSAGE, newAssessmentRule } from "@shared/reassessment";
+import { addLeadContact, CONTACT_CHANNELS, listLeadContacts } from "./db";
 import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
 import { CLIENT_JOURNEY_EVENTS, INTEREST_SOURCES } from "@shared/journey";
@@ -285,7 +286,7 @@ export const appRouter = router({
     }),
     /** Jornada de cada lead: do e-mail deixado até a sessão de clareza, com último contato e anotação. */
     leads: adminProcedure.query(async () => {
-      const { userRows, companyRows, assessmentRows, planRows } = await getLeadData();
+      const { userRows, companyRows, assessmentRows, planRows, contactRows } = await getLeadData();
       const { lastByUser } = await journeySummary(null);
       const ms = (value: Date | string | null | undefined) => (value ? new Date(value).getTime() : 0);
       return userRows.map(user => {
@@ -313,6 +314,12 @@ export const appRouter = router({
           lastActivityAt: lastActivity ? new Date(lastActivity) : null,
           adminNote: user.adminNote,
           lastContactAt: user.lastContactAt,
+          ...(() => {
+            const own = contactRows.filter(item => item.userId === user.id);
+            const last = own[0] ?? null;
+            const next = own.find(item => item.nextFollowUpAt)?.nextFollowUpAt ?? null;
+            return { contactCount: own.length, lastContact: last && { contactedAt: last.contactedAt, channel: last.channel, note: last.note }, nextFollowUpAt: next };
+          })(),
           stage,
           isTest: own.length > 0 && own.every(item => item.isTest),
           assessmentCount: own.length,
@@ -338,11 +345,28 @@ export const appRouter = router({
       if (!lead?.email) throw new TRPCError({ code: "BAD_REQUEST", message: "Este lead não tem e-mail cadastrado." });
       const sent = await sendFollowUpEmail({ to: lead.email, subject: input.subject, text: input.text });
       if (!sent) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `O e-mail não foi enviado: ${lastEmailError() ?? "erro desconhecido"}. Tente pelo Gmail ou WhatsApp.` });
-      await setLeadFollowUp(input.userId, { contacted: true });
+      await addLeadContact({ userId: input.userId, contactedAt: new Date(), channel: "email", note: `E-mail enviado pela plataforma: “${input.subject}”` });
       return { sent: true, to: lead.email };
     }),
     leadFollowUp: adminProcedure.input(z.object({ userId: z.number().int().positive(), note: z.string().max(4000).nullable().optional(), contacted: z.boolean().optional() })).mutation(async ({ input }) => {
       await setLeadFollowUp(input.userId, { note: input.note, contacted: input.contacted });
+      return { saved: true };
+    }),
+    /** Histórico de contatos do lead, do mais recente ao mais antigo. */
+    leadContacts: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => listLeadContacts(input.userId)),
+    /** Novo registro de contato com data própria; nunca sobrescreve os anteriores. */
+    addLeadContact: adminProcedure.input(z.object({
+      userId: z.number().int().positive(),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      channel: z.enum(CONTACT_CHANNELS),
+      note: z.string().trim().max(4000).optional(),
+      nextFollowUpDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    })).mutation(async ({ input }) => {
+      // Datas do calendário ao meio-dia de Brasília, para não mudar de dia por fuso.
+      const atNoon = (date: string) => new Date(`${date}T12:00:00-03:00`);
+      const today = new Date();
+      const contactedAt = input.date === today.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) ? today : atNoon(input.date);
+      await addLeadContact({ userId: input.userId, contactedAt, channel: input.channel, note: input.note, nextFollowUpAt: input.nextFollowUpDate ? atNoon(input.nextFollowUpDate) : null });
       return { saved: true };
     }),
     testEmail: adminProcedure.input(z.object({ to: z.string().email().max(320) })).mutation(async ({ input }) => sendTestEmail(input.to)),

@@ -41,6 +41,10 @@ const EMAIL_SUBJECT: Record<Message, string> = {
   session: "Sua sessão de clareza já pode ser agendada",
 };
 
+type ContactChannel = "whatsapp" | "email" | "ligacao" | "reuniao" | "anotacao" | "outro";
+const CHANNEL_LABEL: Record<ContactChannel, string> = { whatsapp: "WhatsApp", email: "E-mail", ligacao: "Ligação", reuniao: "Reunião", anotacao: "Anotação", outro: "Outro" };
+const todayISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+
 const BOOKING_FALLBACK = "https://calendar.app.google/wssMYSfNUkYopJpRA";
 
 type Confirm = { kind: "approve"; lead: Lead } | null;
@@ -64,17 +68,20 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
     if (!emailFor?.lead.email) return;
     const url = `https://mail.google.com/mail/?authuser=mkt.gprojetos@gmail.com&view=cm&fs=1&to=${encodeURIComponent(emailFor.lead.email)}&su=${encodeURIComponent(emailFor.subject)}&body=${encodeURIComponent(emailFor.text)}`;
     window.open(url, "_blank", "noopener");
-    followUp.mutate({ userId: emailFor.lead.userId, contacted: true });
+    logContact.mutate({ userId: emailFor.lead.userId, date: todayISO(), channel: "email", note: `E-mail aberto no Gmail: “${emailFor.subject}”` });
     setEmailFor(null);
   };
   const [deleteTyped, setDeleteTyped] = useState("");
   const removeLead = trpc.admin.deleteLead.useMutation({ onSuccess: result => { refresh(); setDeleteFor(null); toast.success(`Lead ${result.email ?? ""} excluído.`); }, onError: error => toast.error(error.message) });
   const [noteFor, setNoteFor] = useState<Lead | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
-  const [noteContacted, setNoteContacted] = useState(false);
+  const [noteDate, setNoteDate] = useState(todayISO());
+  const [noteChannel, setNoteChannel] = useState<ContactChannel>("whatsapp");
+  const [noteNext, setNoteNext] = useState("");
 
   const refresh = () => { utils.admin.leads.invalidate(); utils.admin.list.invalidate(); };
-  const followUp = trpc.admin.leadFollowUp.useMutation({ onSuccess: refresh, onError: error => toast.error(error.message) });
+  const logContact = trpc.admin.addLeadContact.useMutation({ onSuccess: () => { refresh(); utils.admin.leadContacts.invalidate(); }, onError: error => toast.error(error.message) });
+  const history = trpc.admin.leadContacts.useQuery({ userId: noteFor?.userId ?? 0 }, { enabled: Boolean(noteFor) });
   const grant = trpc.admin.grantCoupon.useMutation({
     onSuccess: (result, input) => {
       refresh();
@@ -122,14 +129,18 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
       setEmailFor({ lead, subject: EMAIL_SUBJECT[kind], text });
       return;
     } else { toast.error("Este lead não tem WhatsApp nem e-mail cadastrado."); return; }
-    followUp.mutate({ userId: lead.userId, contacted: true });
+    logContact.mutate({ userId: lead.userId, date: todayISO(), channel: "whatsapp", note: `Mensagem de WhatsApp: ${followUpLabel(lead.stage).toLowerCase()}` });
   }
 
   const messageKind = (stage: LeadStage): Message | null =>
     stage === "signed_up" || stage === "started" ? "start" : stage === "answering" ? "finish" : stage === "initial_result" ? "payment" : stage === "report_sent" ? "released" : stage === "report_viewed" ? "contract" : stage === "plan_interest" || stage === "plan_checkout" ? "interest" : stage === "plan_paid" ? "session" : null;
 
-  const openNote = (lead: Lead) => { setNoteFor(lead); setNoteDraft(lead.adminNote ?? ""); setNoteContacted(false); };
-  const saveNote = () => { if (!noteFor) return; followUp.mutate({ userId: noteFor.userId, note: noteDraft, contacted: noteContacted }, { onSuccess: () => toast.success("Anotação salva.") }); setNoteFor(null); };
+  const openNote = (lead: Lead) => { setNoteFor(lead); setNoteDraft(""); setNoteDate(todayISO()); setNoteChannel("whatsapp"); setNoteNext(""); };
+  const saveNote = () => {
+    if (!noteFor) return;
+    if (!noteDraft.trim() && !noteNext) { toast.error("Escreva a anotação deste contato."); return; }
+    logContact.mutate({ userId: noteFor.userId, date: noteDate, channel: noteChannel, note: noteDraft.trim() || undefined, nextFollowUpDate: noteNext || undefined }, { onSuccess: () => { toast.success("Contato registrado no histórico."); setNoteDraft(""); setNoteNext(""); } });
+  };
   const runConfirm = () => {
     if (!confirm?.lead.assessment) return;
     const id = confirm.lead.assessment.id;
@@ -174,7 +185,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
             </div>
             <p className={`mt-1 text-xs ${late ? "font-semibold text-red-700" : "text-[#776e68]"}`}>{detailLine(lead, deadline, late, stalledDays)}</p>
             <ol className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px]">{LEAD_MILESTONES.map((step, index) => <li key={step.id} className={`flex items-center gap-1 ${milestones[step.id] ? "font-semibold text-[#4a6346]" : "text-[#b8afa8]"}`}><span className={`h-1.5 w-1.5 rounded-full ${milestones[step.id] ? "bg-[#7f9c7a]" : "bg-[#ddd5ce]"}`} />{step.label}{index < LEAD_MILESTONES.length - 1 && <span className="ml-1 text-[#ddd5ce]">›</span>}</li>)}</ol>
-            <p className="mt-2 text-xs text-[#776e68]"><span className="font-semibold text-[#5f5650]">Último contato:</span> {lead.lastContactAt ? relative(lead.lastContactAt) : "nenhum"}{lead.adminNote && <> · <button type="button" onClick={() => openNote(lead)} className="italic underline-offset-2 hover:underline">“{lead.adminNote.length > 70 ? `${lead.adminNote.slice(0, 70)}…` : lead.adminNote}”</button></>}</p>
+            <p className="mt-2 text-xs text-[#776e68]"><span className="font-semibold text-[#5f5650]">Último contato:</span> {lead.lastContact ? <>{relative(lead.lastContact.contactedAt)} · {CHANNEL_LABEL[lead.lastContact.channel as ContactChannel] ?? lead.lastContact.channel}</> : "nenhum"}{lead.lastContact?.note && <> · <button type="button" onClick={() => openNote(lead)} className="italic underline-offset-2 hover:underline">“{lead.lastContact.note.length > 60 ? `${lead.lastContact.note.slice(0, 60)}…` : lead.lastContact.note}”</button></>}{lead.contactCount > 1 && <button type="button" onClick={() => openNote(lead)} className="ml-1 font-semibold text-[#a65e3f] underline-offset-2 hover:underline">ver {lead.contactCount} registros</button>}{lead.nextFollowUpAt && <span className={`ml-2 rounded-full px-2 py-0.5 font-semibold ${new Date(lead.nextFollowUpAt).getTime() < Date.now() ? "bg-red-50 text-red-700" : "bg-[#f3ece6] text-[#86472f]"}`}>Próximo contato: {new Date(lead.nextFollowUpAt).toLocaleDateString("pt-BR")}</span>}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
@@ -190,7 +201,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button type="button" aria-label="Mais ações" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#2a2622]/12 text-[#5f5650] hover:border-[#a65e3f]/50"><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem onSelect={() => openNote(lead)}><NotebookPen className="mr-2 h-4 w-4" />Anotar / registrar contato</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openNote(lead)}><NotebookPen className="mr-2 h-4 w-4" />Histórico e novo contato</DropdownMenuItem>
                 {kind && lead.phone && <DropdownMenuItem onSelect={() => contact(lead, kind, "whatsapp")}><MessageCircle className="mr-2 h-4 w-4" />Mensagem no WhatsApp</DropdownMenuItem>}
                 {kind && lead.email && <DropdownMenuItem onSelect={() => contact(lead, kind, "email")}><Mail className="mr-2 h-4 w-4" />Mensagem por e-mail</DropdownMenuItem>}
                 {a && a.status !== "draft" && <>
@@ -265,11 +276,28 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
     </Dialog>
 
     <Dialog open={noteFor !== null} onOpenChange={open => { if (!open) setNoteFor(null); }}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Follow-up · {noteFor?.name || noteFor?.email}</DialogTitle><DialogDescription>Anote o que foi combinado, objeções ou quando voltar a falar. Só você vê.</DialogDescription></DialogHeader>
-        <textarea value={noteDraft} onChange={event => setNoteDraft(event.target.value)} rows={5} placeholder="Ex.: Pediu para falar na semana que vem; interessada no planejamento semestral." className="w-full resize-y rounded-xl border border-[#2a2622]/15 p-3 text-sm leading-6 outline-none focus:border-[#a65e3f]" />
-        <label className="flex items-center gap-2 text-sm text-[#5f5650]"><input type="checkbox" checked={noteContacted} onChange={event => setNoteContacted(event.target.checked)} className="accent-[#a65e3f]" />Falei com ela hoje (registrar contato)</label>
-        <DialogFooter><button type="button" onClick={() => setNoteFor(null)} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold">Cancelar</button><button type="button" onClick={saveNote} className="rounded-full bg-[#a65e3f] px-4 py-2 text-sm font-semibold text-white hover:bg-[#86472f]">Salvar</button></DialogFooter>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader><DialogTitle>Contatos · {noteFor?.name || noteFor?.email}</DialogTitle><DialogDescription>Cada contato fica registrado com a própria data e anotação. Os registros anteriores não são alterados. Só você vê.</DialogDescription></DialogHeader>
+        <div className="rounded-2xl border border-[#a65e3f]/20 bg-[#fbf8f5] p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#a65e3f]">Novo registro</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm"><span className="font-semibold">Data do contato</span><input type="date" value={noteDate} max={todayISO()} onChange={event => setNoteDate(event.target.value || todayISO())} className="mt-1 h-10 w-full rounded-xl border border-[#2a2622]/15 bg-white px-3 outline-none focus:border-[#a65e3f]" /></label>
+            <label className="block text-sm"><span className="font-semibold">Canal</span><select value={noteChannel} onChange={event => setNoteChannel(event.target.value as ContactChannel)} className="mt-1 h-10 w-full rounded-xl border border-[#2a2622]/15 bg-white px-3 outline-none focus:border-[#a65e3f]">{(Object.keys(CHANNEL_LABEL) as ContactChannel[]).map(channel => <option key={channel} value={channel}>{CHANNEL_LABEL[channel]}</option>)}</select></label>
+          </div>
+          <label className="mt-3 block text-sm"><span className="font-semibold">Anotação</span><textarea value={noteDraft} onChange={event => setNoteDraft(event.target.value)} rows={4} placeholder="Ex.: Pediu para falar na semana que vem; interessada no planejamento semestral." className="mt-1 w-full resize-y rounded-xl border border-[#2a2622]/15 bg-white p-3 leading-6 outline-none focus:border-[#a65e3f]" /></label>
+          <label className="mt-3 block text-sm sm:w-1/2"><span className="font-semibold">Próximo contato (opcional)</span><input type="date" value={noteNext} min={todayISO()} onChange={event => setNoteNext(event.target.value)} className="mt-1 h-10 w-full rounded-xl border border-[#2a2622]/15 bg-white px-3 outline-none focus:border-[#a65e3f]" /></label>
+          <div className="mt-4 flex justify-end"><button type="button" onClick={saveNote} disabled={logContact.isPending} className="rounded-full bg-[#a65e3f] px-5 py-2 text-sm font-semibold text-white hover:bg-[#86472f] disabled:opacity-50">{logContact.isPending ? "Registrando…" : "Registrar contato"}</button></div>
+        </div>
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wide text-[#776e68]">Histórico</p>
+          {history.isLoading ? <p className="mt-3 text-sm text-[#776e68]">Carregando…</p> : (history.data ?? []).length === 0 ? <p className="mt-3 text-sm text-[#776e68]">Nenhum contato registrado ainda.</p> : <ol className="mt-3 space-y-3 border-l-2 border-[#eadfd6] pl-4">
+            {(history.data ?? []).map(item => <li key={item.id} className="relative"><span className="absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full bg-[#a65e3f]" />
+              <p className="text-xs font-semibold text-[#5f5650]">{new Date(item.contactedAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" })} · {CHANNEL_LABEL[item.channel as ContactChannel] ?? item.channel}{item.nextFollowUpAt && <span className="ml-2 font-normal text-[#86472f]">→ próximo contato em {new Date(item.nextFollowUpAt).toLocaleDateString("pt-BR")}</span>}</p>
+              {item.note ? <p className="mt-0.5 whitespace-pre-line text-sm leading-6 text-[#2a2622]">{item.note}</p> : <p className="mt-0.5 text-sm italic text-[#a39a93]">Sem anotação.</p>}
+            </li>)}
+          </ol>}
+        </div>
+        <DialogFooter><button type="button" onClick={() => setNoteFor(null)} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold">Fechar</button></DialogFooter>
       </DialogContent>
     </Dialog>
   </section>;

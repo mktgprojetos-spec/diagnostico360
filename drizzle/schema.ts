@@ -171,3 +171,18 @@ export type Assessment = typeof assessments.$inferSelect;
 export type AssessmentAnswer = typeof assessmentAnswers.$inferSelect;
 export type StrategicPlan = typeof strategicPlans.$inferSelect;
 export type PlanSource = typeof planSources.$inferSelect;
+
+/** Histórico de contatos com cada lead: cada registro tem a própria data e anotação (nada é sobrescrito). */
+export const leadContacts = mysqlTable("lead_contacts", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  contactedAt: timestamp("contactedAt").notNull(),
+  channel: varchar("channel", { length: 20 }).notNull().default("anotacao"),
+  note: text("note"),
+  nextFollowUpAt: timestamp("nextFollowUpAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  userIdx: index("lead_contacts_user_idx").on(table.userId, table.contactedAt),
+}));
+
+export type LeadContact = typeof leadContacts.$inferSelect;

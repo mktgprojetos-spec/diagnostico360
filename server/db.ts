@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { assessmentAnswers, assessmentReviews, assessments, companies, InsertUser, planAiRuns, planSources, strategicPlans, stripeEvents, users } from "../drizzle/schema";
+import { assessmentAnswers, assessmentReviews, assessments, companies, InsertUser, leadContacts, planAiRuns, planSources, strategicPlans, stripeEvents, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -309,6 +309,23 @@ export async function setLeadFollowUp(userId: number, input: { note?: string | n
   await db.update(users).set({ ...patch, updatedAt: sql`${users.updatedAt}` }).where(eq(users.id, userId));
 }
 
+export const CONTACT_CHANNELS = ["whatsapp", "email", "ligacao", "reuniao", "anotacao", "outro"] as const;
+
+/** Registra um contato no histórico do lead (sem apagar os anteriores) e atualiza o "último contato". */
+export async function addLeadContact(input: { userId: number; contactedAt: Date; channel: (typeof CONTACT_CHANNELS)[number]; note?: string | null; nextFollowUpAt?: Date | null }) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.insert(leadContacts).values({ userId: input.userId, contactedAt: input.contactedAt, channel: input.channel, note: input.note?.trim() || null, nextFollowUpAt: input.nextFollowUpAt ?? null });
+  const [latest] = await db.select({ contactedAt: leadContacts.contactedAt }).from(leadContacts).where(eq(leadContacts.userId, input.userId)).orderBy(desc(leadContacts.contactedAt)).limit(1);
+  await db.update(users).set({ lastContactAt: latest?.contactedAt ?? input.contactedAt, updatedAt: sql`${users.updatedAt}` }).where(eq(users.id, input.userId));
+}
+
+export async function listLeadContacts(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select().from(leadContacts).where(eq(leadContacts.userId, userId)).orderBy(desc(leadContacts.contactedAt), desc(leadContacts.id));
+}
+
 /** Tudo o que o painel precisa para montar a jornada de cada lead (contas de clientes, sem administradoras). */
 export async function getLeadData() {
   const db = await getDb();
@@ -319,7 +336,8 @@ export async function getLeadData() {
     db.select({ id: assessments.id, userId: assessments.userId, status: assessments.status, paymentStatus: assessments.paymentStatus, stripePaymentIntentId: assessments.stripePaymentIntentId, paidAt: assessments.paidAt, currentStep: assessments.currentStep, overallScore: assessments.overallScore, isTest: assessments.isTest, submittedAt: assessments.submittedAt, resultViewedAt: assessments.resultViewedAt, reportEmailSentAt: assessments.reportEmailSentAt, reportViewedAt: assessments.reportViewedAt, createdAt: assessments.createdAt, updatedAt: assessments.updatedAt }).from(assessments),
     db.select({ id: strategicPlans.id, assessmentId: strategicPlans.assessmentId, status: strategicPlans.status, sessionScheduledFor: strategicPlans.sessionScheduledFor, sessionBookedAt: strategicPlans.sessionBookedAt, paymentStatus: strategicPlans.paymentStatus, paidAt: strategicPlans.paidAt, period: strategicPlans.period }).from(strategicPlans),
   ]);
-  return { userRows, companyRows, assessmentRows, planRows };
+  const contactRows = await db.select().from(leadContacts).orderBy(desc(leadContacts.contactedAt), desc(leadContacts.id));
+  return { userRows, companyRows, assessmentRows, planRows, contactRows };
 }
 
 /** Registra a cortesia num relatório já liberado sem pagamento: não dispara e-mail e usa a data de envio como data do "pagamento". */
@@ -354,6 +372,7 @@ export async function deleteLeadCompletely(userId: number) {
     }
     await deleteAssessment(assessment.id);
   }
+  await db.delete(leadContacts).where(eq(leadContacts.userId, userId));
   await db.delete(companies).where(eq(companies.userId, userId));
   await db.delete(users).where(eq(users.id, userId));
   return { deleted: true as const, email: user.email };
