@@ -42,6 +42,8 @@ type Period = "7" | "30" | "all";
 const PERIODS: { id: Period; label: string }[] = [{ id: "7", label: "7 dias" }, { id: "30", label: "30 dias" }, { id: "all", label: "Tudo" }];
 
 type Phase = "diagnostico" | "planejamento";
+/** Do topo (mais claro) para o fundo do funil (mais forte). */
+const FUNNEL_TONES = ["#dba487", "#c98a68", "#b8714f", "#a65e3f", "#8f4d32", "#743d27"];
 /** Cada passo conta quem chegou nele ou passou dele; `stuck` são as etapas de quem parou exatamente ali. */
 type Step = { label: string; from?: LeadStage; stuck?: LeadStage[]; stuckLabel?: string; event?: JourneyEvent };
 const FUNNEL: Record<Phase, Step[]> = {
@@ -151,19 +153,30 @@ export function AdminDashboard({ rows: allRows, onFilter }: { rows: Row[]; onFil
           <div><p className="text-xs font-bold uppercase tracking-[0.17em] text-[#776e68]">Funil da jornada</p><p className="mt-1 font-serif text-xl">{headline}</p></div>
           <div className="flex gap-1 rounded-full bg-[#f3ece6] p-1">{(["diagnostico", "planejamento"] as Phase[]).map(id => <button key={id} type="button" onClick={() => setPhase(id)} className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${phase === id ? "bg-white text-[#a65e3f] shadow-sm" : "text-[#5f5650]"}`}>{id === "diagnostico" ? "Diagnóstico" : "Planejamento"}</button>)}</div>
         </div>
-        <ol className="mt-5 space-y-1">{steps.map((step, index) => {
+        <ol className="mt-6">{steps.map((step, index) => {
           const previous = index > 0 ? steps[index - 1].value : null;
           const rate = previous ? Math.round((step.value / previous) * 100) : null;
           const isDrop = index === biggestDrop;
-          const afterSession = !step.from && (index === 0 || steps[index - 1].from);
+          const afterSession = !step.from && index > 0 && steps[index - 1].from;
+          // Largura do topo e da base do trapézio (em % da coluna do funil); mínimo para o número caber.
+          const width = (value: number) => 22 + (value / top) * 78;
+          const w1 = width(step.value);
+          const next = steps[index + 1];
+          const w2 = next && Boolean(next.from) === Boolean(step.from) ? width(next.value) : Math.max(22, w1 - 6);
+          const shape = `polygon(${(100 - w1) / 2}% 0, ${(100 + w1) / 2}% 0, ${(100 + w2) / 2}% 100%, ${(100 - w2) / 2}% 100%)`;
+          const tone = step.from ? FUNNEL_TONES[Math.min(index, FUNNEL_TONES.length - 1)] : "#6f6660";
           return <li key={step.label}>
-            {afterSession && <p className="mb-1 mt-4 text-[10px] font-bold uppercase tracking-[0.17em] text-[#a39a93]">Depois da sessão · registrado desde 17/12</p>}
-            <div className={`group grid grid-cols-[1fr_auto] items-center gap-x-4 rounded-xl px-3 py-2 ${isDrop ? "bg-[#fbf1eb]" : ""}`}>
-              <div className="min-w-0">
-                <div className="flex items-baseline justify-between gap-3 text-sm"><span className="truncate">{step.label}{isDrop && <span className="ml-2 rounded-full bg-[#a65e3f] px-2 py-0.5 text-[10px] font-semibold text-white">maior perda</span>}</span><span className="shrink-0"><strong className="font-serif text-lg">{step.value}</strong>{rate !== null && <span className={`ml-2 text-xs ${rate < 50 ? "text-[#a65e3f]" : "text-[#776e68]"}`}>{rate}%</span>}</span></div>
-                <div className="mt-1 h-2 rounded-full bg-[#f1e8e1]"><div className={`h-2 rounded-full transition-all duration-500 ${step.from ? "bg-[#a65e3f]" : "bg-[#5f5650]"}`} style={{ width: `${Math.max(step.value ? 2 : 0, (step.value / top) * 100)}%` }} /></div>
+            {afterSession && <p className="mb-2 mt-5 text-center text-[10px] font-bold uppercase tracking-[0.17em] text-[#a39a93]">Depois da sessão · registrado desde 17/12</p>}
+            <div className={`grid grid-cols-[minmax(0,13rem)_1fr_9.5rem] items-center gap-x-4 px-2 ${isDrop ? "bg-[#fbf1eb]" : ""}`}>
+              <div className="py-2 text-right">
+                <p className="text-sm leading-5">{step.label}</p>
+                <p className="mt-0.5 text-[11px] text-[#776e68]">{rate !== null && <span className={rate < 50 ? "font-semibold text-[#a65e3f]" : ""}>{rate}% do passo anterior</span>}{isDrop && <span className="ml-1.5 rounded-full bg-[#a65e3f] px-2 py-0.5 text-[10px] font-semibold text-white">maior perda</span>}</p>
               </div>
-              {step.stuck ? <button type="button" disabled={!step.stuckCount} onClick={() => onFilter({ label: `${step.label} · ${step.stuckLabel}`, stages: step.stuck })} className={`w-36 rounded-full border px-3 py-1.5 text-left text-[11px] leading-4 transition ${step.stuckCount ? "border-[#2a2622]/12 text-[#5f5650] hover:border-[#a65e3f] hover:text-[#a65e3f]" : "border-transparent text-[#b8afa8]"}`}><strong className={step.stuckCount ? "text-[#2a2622]" : ""}>{step.stuckCount}</strong> {step.stuckLabel}</button> : <span className="w-36" />}
+              <div className="relative min-h-12 self-stretch" title={`${step.label}: ${step.value}`}>
+                <div className="absolute inset-x-0 top-0 bottom-[3px] transition-[clip-path] duration-500" style={{ clipPath: shape, WebkitClipPath: shape, background: tone }} />
+                <span className="absolute inset-0 flex items-center justify-center pb-[3px] font-serif text-xl text-white">{step.value}</span>
+              </div>
+              {step.stuck ? <button type="button" disabled={!step.stuckCount} onClick={() => onFilter({ label: `${step.label} · ${step.stuckLabel}`, stages: step.stuck })} className={`rounded-full border px-3 py-1.5 text-left text-[11px] leading-4 transition ${step.stuckCount ? "border-[#2a2622]/12 text-[#5f5650] hover:border-[#a65e3f] hover:text-[#a65e3f]" : "border-transparent text-[#b8afa8]"}`}><strong className={step.stuckCount ? "text-[#2a2622]" : ""}>{step.stuckCount}</strong> {step.stuckLabel}</button> : <span />}
             </div>
           </li>;
         })}</ol>
