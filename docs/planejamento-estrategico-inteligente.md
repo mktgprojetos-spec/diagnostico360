@@ -234,6 +234,15 @@ Enquanto o secret `PLANNING_CLIENT_ENABLED` não existir ou for diferente de `tr
 - `/app` → cartão da jornada do planejamento: contratar (prazos + condições) → sessão (agendar com horários a partir do 8º dia / agendada) → “Seu planejamento está em construção” → “Seu plano estratégico está disponível” quando publicado. O crédito em serviços ativo aparece no mesmo cartão.
 - Funil de leads: nova etapa “Contratou · falta agendar a sessão”, com mensagem que convida a agendar e informa a partir de quando há horários.
 
-## 12. Fora desta versão
+## 12. Jornada rastreável e convite para o planejamento
+
+Decidido em 17/12/2026: toda a jornada do cliente dentro da plataforma é registrada em `journey_events` (migração `0015`), um registro por passo, com pessoa, diagnóstico, plano, origem e data (`shared/journey.ts`, `server/journey.ts`). Administradoras não geram eventos; diagnósticos de teste não geram os eventos de servidor ligados a eles.
+- **Gravados no servidor:** começou e concluiu o questionário, viu o resultado inicial, contratou o relatório (Mercado Pago ou cupom), recebeu e abriu o relatório, abriu o pagamento do planejamento, contratou o planejamento, agendou e fez a sessão de clareza, recebeu e abriu o plano, concluiu etapas. Aberturas de página contam de novo só depois de 30 minutos.
+- **Vindos da tela** (`journey.track`, só estes nomes): clique para conhecer o planejamento (com a origem: topo da Minha área, fim do relatório ou barra flutuante do relatório), prazo escolhido, agenda da sessão aberta e etapas levadas para a agenda.
+- **Painel (Visão geral):** o “Funil da jornada” ganhou “Clicaram no planejamento”, “Abriram o pagamento do planejamento” e “Contrataram o planejamento”; abaixo, “Jornada do planejamento · passo a passo” (pessoas diferentes por passo no período, com o total de vezes), “Clicaram e não compraram” e “Qual botão gera mais cliques”.
+- **Funil de leads:** novas etapas “Interesse no planejamento” (clicou e não abriu o pagamento) e “Abriu o pagamento” (não concluiu), com mensagem pronta para tirar dúvidas.
+- **Convite mais visível:** para quem tem o diagnóstico liberado e ainda não contratou, o topo da Minha área troca o texto e mostra o botão “Quero meu planejamento” (leva ao cartão de prazos); no relatório, além do convite no fim, aparece uma barra flutuante “Próximo passo” depois do início da leitura, que some quando o convite do fim está na tela e pode ser fechada.
+
+## 13. Fora desta versão
 
 Ajuste de prazo fora da sessão de clareza (depois do plano liberado), uso do crédito em serviços direto na plataforma (hoje é controlado pela consultora), cupons para o planejamento, importação de .docx/.pdf (exportar como .txt), gravação de áudio com transcrição automática dentro da plataforma, edição colaborativa pelo cliente e acompanhamento planejado × realizado (Produto 3).

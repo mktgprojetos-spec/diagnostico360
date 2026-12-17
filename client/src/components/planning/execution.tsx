@@ -2,6 +2,7 @@ import { executionLabel, formatBRL, newId, planEndDate, rankInitiatives, riskLev
 import { approvedProjects, attackOrder } from "@shared/planDecisions";
 import { calendarItems, googleCalendarLink, planCalendarIcs, planScore, setActionStatus, stepReward, todayIso } from "@shared/planProgress";
 import { AlertTriangle, Award, BookOpen, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Flame, Lock, Plus, Search, ShieldAlert, Sparkles, Trophy, X } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 import { ACTION_LIBRARY, CHANNEL_LABELS, guessLibraryGoal, libraryView, type LibraryAction } from "@shared/actionLibrary";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -170,6 +171,7 @@ export function PlanCalendar({ data, onStatus, readOnly, planId, companyName }: 
   const label = raw.charAt(0).toUpperCase() + raw.slice(1);
   const selected = items.find(i => i.action.id === picked) ?? null;
   const inMonth = items.filter(i => i.date.startsWith(month));
+  const track = trpc.journey.track.useMutation();
 
   return (
     <section className="rounded-[1.75rem] bg-white p-5 shadow-[0_0_0_1px_rgba(42,38,34,0.08)] sm:p-6">
@@ -180,7 +182,7 @@ export function PlanCalendar({ data, onStatus, readOnly, planId, companyName }: 
           <button type="button" onClick={() => shift(1)} aria-label="Próximo mês" className="rounded-full border border-[#2a2622]/12 p-2 hover:bg-[#f1e8e1]"><ChevronRight className="h-4 w-4" /></button>
           {month !== today.slice(0, 7) && today.slice(0, 7) >= firstMonth && today.slice(0, 7) <= lastMonth && <button type="button" onClick={() => { setMonth(today.slice(0, 7)); setPicked(null); }} className="ml-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[#a65e3f] hover:bg-[#f8eee8]">Hoje</button>}
         </div>
-        <button type="button" onClick={() => { downloadIcs(data, planId, companyName); toast.success("Agenda baixada. Abra o arquivo para importar no Google, Outlook ou iPhone."); }}
+        <button type="button" onClick={() => { downloadIcs(data, planId, companyName); if (typeof planId === "number") track.mutate({ event: "agenda_baixada", planId }); toast.success("Agenda baixada. Abra o arquivo para importar no Google, Outlook ou iPhone."); }}
           className="inline-flex items-center gap-2 rounded-full bg-[#2a2622] px-4 py-2.5 text-sm font-semibold text-white hover:bg-black"><Download className="h-4 w-4" /> Levar para minha agenda</button>
       </div>
 

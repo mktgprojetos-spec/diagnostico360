@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft, CircleAlert, Printer, Target } from "lucide-react";
 import { Redirect, useLocation, useSearch } from "wouter";
@@ -42,6 +43,28 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   const previewQuery = trpc.admin.detail.useQuery({ assessmentId: id }, { retry: false, enabled: preview });
   const approve = trpc.admin.approve.useMutation({ onSuccess: result => { previewQuery.refetch(); if (!result.approved) return; if (result.emailSent) toast.success(`Relatório liberado. E-mail enviado para ${result.emailTo}.`); else toast.warning(result.emailTo ? `Relatório liberado, mas o e-mail para ${result.emailTo} não foi enviado. Avise pelo WhatsApp no painel.${result.emailError ? ` Motivo: ${result.emailError}` : ""}` : "Relatório liberado. Cliente sem e-mail cadastrado: avise pelo WhatsApp no painel.", { duration: 15000 }); }, onError: error => toast.error(error.message) });
   const saveEdits = trpc.admin.saveReportEdits.useMutation({ onSuccess: () => { previewQuery.refetch(); toast.success("Texto salvo no relatório."); }, onError: error => toast.error(error.message) });
+  // Convite para o planejamento: quem tem este diagnóstico liberado e ainda não contratou vê a barra flutuante.
+  const journey = trpc.planning.journey.useQuery(undefined, { retry: false, enabled: !preview });
+  const track = trpc.journey.track.useMutation();
+  const offerPlanning = !preview && journey.data?.step === "contratar" && journey.data.assessmentId === id;
+  const [barVisible, setBarVisible] = useState(false);
+  const [barClosed, setBarClosed] = useState(false);
+  useEffect(() => {
+    if (!offerPlanning) return;
+    const onScroll = () => {
+      const cta = document.getElementById("proximo-passo")?.getBoundingClientRect();
+      const ctaOnScreen = Boolean(cta && cta.top < window.innerHeight && cta.bottom > 0);
+      setBarVisible(window.scrollY > 700 && !ctaOnScreen);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [offerPlanning]);
+  const goToPlanning = async (source: "relatorio_final" | "relatorio_flutuante") => {
+    // Registra o clique antes de sair da página (sem segurar o cliente mais de 0,8 s).
+    await Promise.race([track.mutateAsync({ event: "planejamento_interesse", source, assessmentId: id }).catch(() => null), new Promise(resolve => setTimeout(resolve, 800))]);
+    setLocation("/app#planejamento");
+  };
   const loading = <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] text-sm text-[#776e68]">Preparando relatório…</div>;
   let data: NonNullable<typeof query.data> | null = null;
   if (preview) {
@@ -106,6 +129,13 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   };
 
   return <div className="min-h-screen bg-[#eeeae5] text-[#2a2622]">
+    {offerPlanning && barVisible && !barClosed && (
+      <div className="fixed inset-x-3 bottom-4 z-40 mx-auto flex max-w-3xl items-center gap-3 rounded-2xl bg-[#2a2622] p-3 pl-5 text-white shadow-2xl print:hidden sm:gap-5" role="region" aria-label="Próximo passo">
+        <p className="min-w-0 flex-1 text-sm leading-snug"><span className="font-semibold">Próximo passo:</span> <span className="text-[#dfd5ce]">transforme este diagnóstico em um plano de ação.</span></p>
+        <button type="button" onClick={() => void goToPlanning("relatorio_flutuante")} className="shrink-0 rounded-full bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-5 py-2.5 text-sm font-semibold text-white hover:brightness-110">Quero meu planejamento →</button>
+        <button type="button" onClick={() => setBarClosed(true)} aria-label="Fechar" className="shrink-0 rounded-full p-1.5 text-[#bfb3aa] hover:bg-white/10">×</button>
+      </div>
+    )}
     {preview && <div className="print:hidden sticky top-0 z-20 border-b border-[#a65e3f]/20 bg-[#2a2622] px-5 py-3 text-white"><div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Pré-visualização para aprovação</p><p className="text-sm text-white/80">{assessment.status === "approved" ? "Este relatório já está liberado. Edições salvas aparecem para o cliente na hora." : "O cliente ainda não vê este relatório. Revise, edite o que precisar e aprove para liberar."}</p></div>{assessment.status !== "approved" && assessment.status !== "draft" && <Button size="sm" disabled={approve.isPending} onClick={() => approve.mutate({ assessmentId: id, status: "approved", note: "Aprovado na pré-visualização." })} className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]">{approve.isPending ? "Liberando…" : "Aprovar e liberar"}</Button>}</div></div>}
     {preview && previewQuery.data && <div className="pt-6"><ClientDataCard company={previewQuery.data.company} owner={previewQuery.data.owner} assessment={assessment} /><AdminScoringPanel result={result} answers={answers} version={assessment.version} workMode={workMode} /></div>}
     <div className="print:hidden mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-5 py-5">
@@ -194,11 +224,11 @@ export default function ReportPage({ params }: { params: { id: string } }) {
         <div className="mt-6"><EditableText {...editing} value={edits.questions} fallback={DEFAULT_STRATEGIC_QUESTIONS.join("\n")} onSave={value => save({ ...edits, questions: value })} rows={6} hint="Uma pergunta por linha." render={text => <div className="space-y-3">{toLines(text).map(question => <div key={question} className="flex gap-3 rounded-xl bg-[#faf8f5] p-4 text-sm leading-6"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#a65e3f]" /><span className="flex-1 text-justify">{question}</span></div>)}</div>} /></div>
       </section>
 
-      <section className="print:hidden my-10 overflow-hidden rounded-[2rem] bg-[#1f1b18] p-8 text-white sm:p-10">
+      <section id="proximo-passo" className="print:hidden my-10 overflow-hidden rounded-[2rem] bg-[#1f1b18] p-8 text-white sm:p-10">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#e8b79f]">Próximo passo</p>
         {T("ctaTitle", "Transforme este diagnóstico em um plano para o seu negócio", text => <h2 className="mt-3 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">{text}</h2>, { rows: 2 })}
         {T("ctaText", "Assim que você decide avançar, nós realizamos uma sessão de clareza para definir as metas e indicadores, priorizar os problemas e os projetos, e você recebe o plano de ação completo, com o roadmap para acompanhar. Os prazos, os valores e as condições estão na sua área.", text => <p className="mt-4 max-w-xl leading-7 text-[#dfd5ce]">{text}</p>, { rows: 5 })}
-        <a href="/app#planejamento" className="mt-7 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white transition hover:brightness-110">Quero contratar meu planejamento <span aria-hidden>→</span></a>
+        <a href="/app#planejamento" onClick={event => { event.preventDefault(); void goToPlanning("relatorio_final"); }} className="mt-7 inline-flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#a65e3f] to-[#c47e5c] px-6 py-4 text-base font-semibold text-white transition hover:brightness-110">Quero contratar meu planejamento <span aria-hidden>→</span></a>
         <p className="mt-4 text-sm text-[#bfb3aa]">Prefere conversar antes? <a href={`https://wa.me/5514996755751?text=${encodeURIComponent("Olá, Taynara! Li o relatório do meu Diagnóstico 360º e tenho uma dúvida sobre o Planejamento Estratégico Inteligente.")}`} target="_blank" rel="noreferrer" className="font-semibold text-white underline underline-offset-4">Fale comigo no WhatsApp</a>.</p>
       </section>
       <section className="border-b border-[#2a2622]/10 py-10"><div className="flex gap-3"><CircleAlert className="mt-1 h-5 w-5 shrink-0 text-[#a65e3f]" /><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Lacunas e confiança</p>{T("gapsText", "A confiança considera a quantidade e a consistência das respostas disponíveis. Informações não respondidas permanecem como lacunas e devem ser consideradas antes de decisões relevantes.", text => <p className="mt-3 leading-7 text-[#776e68]">{text}</p>)}{result.gaps.length > 0 && <ul className="mt-4 space-y-2 text-sm text-[#776e68]">{result.gaps.map(gap => <li key={gap}>• {gap}</li>)}</ul>}</div></div></section>

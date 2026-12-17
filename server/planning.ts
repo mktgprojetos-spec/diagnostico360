@@ -4,6 +4,7 @@ import { assessmentReviews, planAiRuns, planSources, strategicPlans, type PlanSo
 import { INSIGHT_TYPES, PLAN_TIERS, PRODUCT2_NAME, formatBRL, newId, parsePlanData, planDataSchema, quoteAllPeriods, reviewForPrompt, quotePlanPrice, seedPlanFromDiagnostic, type Insight, type PlanData, type PlanPeriod, type SessionQuestion } from "@shared/planning";
 import { getAnswers, getAssessmentById, getAssessmentsForUser, getCompanyById, getDb, getUserById } from "./db";
 import { appUrl, sendPlanAdjustmentOwnerEmail, sendPlanPaidOwnerEmail } from "./email";
+import { recordJourneyEvent } from "./journey";
 import { activeCredit, adjustmentAmount, adjustmentKind, adjustmentSummary, creditExpiresAt, fmtDate, parseAdjustment, sessionBookableFrom, type PlanAdjustment } from "@shared/planAdjustment";
 import { calculateDiagnostic, type DiagnosticResult } from "./diagnostic";
 import { invokeLLM } from "./_core/llm";
@@ -414,6 +415,7 @@ export async function markPlanPaid(planId: number, period: PlanPeriod, paymentId
     .set({ period, priceInCents: amountInCents ?? tier.priceInCents, paymentStatus: "paid", paymentId: paymentId.slice(0, 80), paidAt, stage })
     .where(and(eq(strategicPlans.id, planId), eq(strategicPlans.paymentStatus, "pending")));
   const first = ((result as { affectedRows?: number }).affectedRows ?? 0) > 0;
+  if (first && before && !paymentId.startsWith("teste")) await recordJourneyEvent(before.userId, "planejamento_pago", { assessmentId: before.assessmentId, planId, source: period });
   if (first && !paymentId.startsWith("teste")) {
     const plan = await getPlanById(planId);
     const company = plan ? await getCompanyById(plan.companyId) : undefined;

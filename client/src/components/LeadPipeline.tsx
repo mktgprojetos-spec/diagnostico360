@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type Lead = inferRouterOutputs<AppRouter>["admin"]["leads"][number];
-type Message = "start" | "finish" | "payment" | "courtesy" | "released" | "contract" | "session";
+type Message = "start" | "finish" | "payment" | "courtesy" | "released" | "contract" | "interest" | "session";
 
 const STAGE_TONE: Record<LeadStage, string> = {
   signed_up: "bg-[#ece7e2] text-[#5f5650]",
@@ -24,6 +24,8 @@ const STAGE_TONE: Record<LeadStage, string> = {
   to_review: "bg-[#a65e3f] text-white",
   report_sent: "bg-[#e3ebe1] text-[#4a6346]",
   report_viewed: "bg-[#d5e4d1] text-[#3d5839]",
+  plan_interest: "bg-[#f6e7c8] text-[#7a5a14]",
+  plan_checkout: "bg-[#f3d9c9] text-[#86472f]",
   plan_paid: "bg-[#5f5650] text-white",
   session_booked: "bg-[#2a2622] text-white",
 };
@@ -35,6 +37,7 @@ const EMAIL_SUBJECT: Record<Message, string> = {
   courtesy: "Liberei o seu relatório completo 🎁",
   released: "O seu relatório do Diagnóstico 360º está pronto",
   contract: "O próximo passo depois do seu Diagnóstico 360º",
+  interest: "Ficou alguma dúvida sobre o planejamento?",
   session: "Sua sessão de clareza já pode ser agendada",
 };
 
@@ -123,7 +126,7 @@ export function LeadPipeline({ onShowAnswers }: { onShowAnswers: (assessmentId: 
   }
 
   const messageKind = (stage: LeadStage): Message | null =>
-    stage === "signed_up" || stage === "started" ? "start" : stage === "answering" ? "finish" : stage === "initial_result" ? "payment" : stage === "report_sent" ? "released" : stage === "report_viewed" ? "contract" : stage === "plan_paid" ? "session" : null;
+    stage === "signed_up" || stage === "started" ? "start" : stage === "answering" ? "finish" : stage === "initial_result" ? "payment" : stage === "report_sent" ? "released" : stage === "report_viewed" ? "contract" : stage === "plan_interest" || stage === "plan_checkout" ? "interest" : stage === "plan_paid" ? "session" : null;
 
   const openNote = (lead: Lead) => { setNoteFor(lead); setNoteDraft(lead.adminNote ?? ""); setNoteContacted(false); };
   const saveNote = () => { if (!noteFor) return; followUp.mutate({ userId: noteFor.userId, note: noteDraft, contacted: noteContacted }, { onSuccess: () => toast.success("Anotação salva.") }); setNoteFor(null); };
@@ -284,7 +287,7 @@ function ActionButton({ children, icon: Icon, primary, disabled, onClick }: { ch
 }
 
 function followUpLabel(stage: LeadStage) {
-  return stage === "signed_up" || stage === "started" ? "Convidar a começar" : stage === "answering" ? "Lembrar de terminar" : stage === "initial_result" ? "Fazer follow-up" : stage === "report_sent" ? "Avisar que está pronto" : stage === "report_viewed" ? "Convidar para o planejamento" : "Lembrar de agendar a sessão";
+  return stage === "signed_up" || stage === "started" ? "Convidar a começar" : stage === "answering" ? "Lembrar de terminar" : stage === "initial_result" ? "Fazer follow-up" : stage === "report_sent" ? "Avisar que está pronto" : stage === "report_viewed" ? "Convidar para o planejamento" : stage === "plan_interest" || stage === "plan_checkout" ? "Tirar dúvidas do planejamento" : "Lembrar de agendar a sessão";
 }
 
 function detailLine(lead: Lead, deadline: Date | null, late: boolean, stalledDays: number | null) {
@@ -298,6 +301,8 @@ function detailLine(lead: Lead, deadline: Date | null, late: boolean, stalledDay
     case "to_review": return deadline ? `${late ? "Atrasado · era para liberar até" : "Liberar até"} ${fmt(deadline)}.` : "Aguardando sua análise.";
     case "report_sent": return `Liberado${a?.reportEmailSentAt ? `, e-mail enviado ${relative(a.reportEmailSentAt)}` : " · envio do e-mail sem registro (liberado antes do acompanhamento ou e-mail falhou)"} · ainda não abriu.`;
     case "report_viewed": return `Abriu o relatório ${a?.reportViewedAt ? relative(a.reportViewedAt) : ""} · ainda não contratou o planejamento.`;
+    case "plan_interest": return `Clicou no planejamento ${lead.planInterestAt ? relative(lead.planInterestAt) : ""} · ainda não abriu o pagamento.`;
+    case "plan_checkout": return `Abriu o pagamento do planejamento ${lead.planCheckoutAt ? relative(lead.planCheckoutAt) : ""} · não concluiu.`;
     case "plan_paid": return lead.plan?.paidAt ? `Contratou o planejamento ${relative(lead.plan.paidAt)} · sessão a partir de ${fmtDate(sessionBookableFrom(lead.plan.paidAt))}, ainda não agendou.` : "Contratou o planejamento · falta agendar a sessão.";
     case "session_booked": return lead.plan?.sessionScheduledFor ? `Sessão marcada para ${fmt(new Date(lead.plan.sessionScheduledFor))}.` : "Agendou a sessão de clareza.";
   }
@@ -313,6 +318,7 @@ export function messageFor(lead: Pick<Lead, "name" | "assessment"> & { plan?: Le
     case "payment": return `${hello}\n\nVi que você concluiu o seu Diagnóstico Estratégico 360º 👏 O resultado inicial está na sua área: ${origin}/resultado/${id}\n\nNo relatório completo eu confiro cada recomendação e gravo a leitura em vídeo do seu diagnóstico. Se ficou alguma dúvida antes de seguir, me chama aqui. Conte comigo! 😘`;
     case "courtesy": return `${hello}\n\nLiberei para você, sem custo, o relatório completo do seu Diagnóstico Estratégico 360º 🎁 Agora eu confiro cada recomendação e gravo a leitura em vídeo. Em até ${REVIEW_SLA_HOURS}h te aviso que está pronto, e você acessa por aqui: ${origin}/relatorio/${id}\n\nConte comigo! 😘`;
     case "released": return `${hello}\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado: ${origin}/relatorio/${id}\n\nSugiro reservar um momento para ler com calma e assistir ao vídeo com a minha leitura. Conte comigo! 😘`;
+    case "interest": return `${hello}\n\nVi que você deu uma olhada no Planejamento Estratégico Inteligente. Ficou alguma dúvida sobre os prazos, o que cada um inclui ou o pagamento? Posso te ajudar a escolher o que faz mais sentido para o momento do seu negócio. Se preferir, os detalhes estão na sua área: ${origin}/app\n\nConte comigo! 😘`;
     case "contract": return `${hello}\n\nVi que você já leu o relatório do seu Diagnóstico 360º. O próximo passo é transformar o diagnóstico em um plano: assim que você decide avançar, fazemos uma sessão de clareza para definir as metas e indicadores, priorizar os problemas e os projetos, e você recebe o plano de ação completo, com o roadmap para acompanhar. Os prazos e as condições estão na sua área: ${origin}/app\n\nSe quiser conversar antes, é só me chamar aqui. Conte comigo! 😘`;
     case "session": {
       const from = lead.plan?.paidAt ? sessionBookableFrom(lead.plan.paidAt) : null;

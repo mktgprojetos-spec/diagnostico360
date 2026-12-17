@@ -3,6 +3,7 @@ import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, FileText, TrendingUp, UserPlus, Wallet } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { LEAD_STAGES } from "@shared/leadStage";
+import { INTEREST_SOURCES, JOURNEY_EVENTS, PLANNING_FUNNEL } from "@shared/journey";
 
 type Row = {
   id: number;
@@ -36,6 +37,7 @@ export function AdminDashboard({ rows: allRows }: { rows: Row[] }) {
   const now = Date.now();
   const [period, setPeriod] = useState<Period>("all");
   const leadsQuery = trpc.admin.leads.useQuery(undefined, { refetchInterval: 60000, refetchOnWindowFocus: true });
+  const journeyQuery = trpc.journey.summary.useQuery({ days: period === "all" ? null : Number(period) }, { refetchInterval: 60000 });
   const since = period === "all" ? 0 : now - Number(period) * 86400000;
   const inPeriod = (value: Date | string | null | undefined) => Boolean(value) && ms(value!) >= since;
 
@@ -74,6 +76,9 @@ export function AdminDashboard({ rows: allRows }: { rows: Row[] }) {
     { label: "Contrataram (pagamento ou cupom)", value: leads.filter(lead => lead.assessment && lead.assessment.status !== "draft" && lead.assessment.paymentStatus === "paid").length },
     { label: "Relatório liberado", value: leads.filter(lead => lead.assessment?.status === "approved").length },
     { label: "Abriram o relatório", value: leads.filter(lead => order(lead.stage) >= order("report_viewed")).length },
+    { label: "Clicaram no planejamento", value: leads.filter(lead => order(lead.stage) >= order("plan_interest")).length },
+    { label: "Abriram o pagamento do planejamento", value: leads.filter(lead => order(lead.stage) >= order("plan_checkout")).length },
+    { label: "Contrataram o planejamento", value: leads.filter(lead => order(lead.stage) >= order("plan_paid")).length },
     { label: "Agendaram a sessão", value: leads.filter(lead => lead.stage === "session_booked").length },
   ];
   const top = funnel[0].value || 1;
@@ -110,7 +115,38 @@ export function AdminDashboard({ rows: allRows }: { rows: Row[] }) {
         })}</div>
       </div>
     </div>
+    <JourneyPanel data={journeyQuery.data} />
   </section>;
+}
+
+/** Jornada do planejamento por eventos: pessoas únicas em cada passo no período e de onde vêm os cliques. */
+function JourneyPanel({ data }: { data?: { people: Record<string, number>; total: Record<string, number>; sources: Record<string, number> } }) {
+  const steps = PLANNING_FUNNEL.map(event => ({ event, label: JOURNEY_EVENTS[event].label, value: data?.people[event] ?? 0, total: data?.total[event] ?? 0 }));
+  const top = Math.max(1, ...steps.map(step => step.value));
+  const sources = Object.entries(data?.sources ?? {}).sort((a, b) => b[1] - a[1]);
+  const clicked = data?.people.planejamento_interesse ?? 0;
+  const paid = data?.people.planejamento_pago ?? 0;
+  return <div className="grid gap-5 lg:grid-cols-[1.4fr_.6fr]">
+    <div className="rounded-[1.5rem] border border-[#2a2622]/10 bg-white p-6">
+      <p className="text-xs font-bold uppercase tracking-[0.17em] text-[#776e68]">Jornada do planejamento · passo a passo</p>
+      <p className="mt-1 text-xs text-[#776e68]">Pessoas diferentes em cada passo, no período. Registrado a partir de 17/12/2026; sem testes e sem administradoras.</p>
+      <div className="mt-5 space-y-2.5">{steps.map((step, index) => {
+        const previous = index > 0 ? steps[index - 1].value : null;
+        const rate = previous ? Math.round((step.value / previous) * 100) : null;
+        return <div key={step.event}>
+          <div className="mb-1 flex justify-between gap-3 text-sm"><span>{step.label}</span><span className="shrink-0"><strong>{step.value}</strong>{step.total > step.value && <span className="ml-1 text-xs text-[#776e68]">({step.total} vezes)</span>}{rate !== null && <span className="ml-2 text-xs text-[#776e68]">{rate}%</span>}</span></div>
+          <div className="h-2 rounded-full bg-[#eadfd6]"><div className="h-2 rounded-full bg-[#2a2622] transition-all" style={{ width: `${(step.value / top) * 100}%` }} /></div>
+        </div>;
+      })}</div>
+    </div>
+    <div className="rounded-[1.5rem] border border-[#2a2622]/10 bg-white p-6">
+      <p className="text-xs font-bold uppercase tracking-[0.17em] text-[#776e68]">Clicaram e não compraram</p>
+      <p className="mt-3 font-serif text-4xl">{Math.max(0, clicked - paid)}</p>
+      <p className="mt-1 text-xs text-[#776e68]">de {clicked} que clicaram no planejamento. Veja quem são no funil de leads, nas etapas "Interesse no planejamento" e "Abriu o pagamento".</p>
+      <p className="mt-6 text-xs font-bold uppercase tracking-[0.17em] text-[#776e68]">Qual botão gera mais cliques</p>
+      <ul className="mt-3 space-y-2 text-sm">{sources.length ? sources.map(([source, people]) => <li key={source} className="flex justify-between gap-3"><span>{INTEREST_SOURCES[source as keyof typeof INTEREST_SOURCES] ?? "Outro"}</span><strong>{people}</strong></li>) : <li className="text-xs text-[#776e68]">Nenhum clique ainda no período.</li>}</ul>
+    </div>
+  </div>;
 }
 
 function Card({ icon, label, value, hint, alert }: { icon: React.ReactNode; label: string; value: string; hint: string; alert?: boolean }) {

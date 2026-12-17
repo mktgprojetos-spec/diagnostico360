@@ -150,6 +150,20 @@ export const planAiRuns = mysqlTable("plan_ai_runs", {
   planIdx: index("plan_ai_runs_plan_idx").on(table.planId),
 }));
 
+/** Jornada do cliente na plataforma: um registro por passo (ver shared/journey.ts). */
+export const journeyEvents = mysqlTable("journey_events", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  assessmentId: int("assessmentId"),
+  planId: int("planId"),
+  event: varchar("event", { length: 60 }).notNull(),
+  source: varchar("source", { length: 60 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  eventIdx: index("journey_events_event_idx").on(table.event, table.createdAt),
+  userIdx: index("journey_events_user_idx").on(table.userId),
+}));
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 export type Company = typeof companies.$inferSelect;

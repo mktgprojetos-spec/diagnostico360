@@ -59,6 +59,10 @@ export function PlanJourneyCard() {
   }, []);
 
   const data = journey.data;
+  // Chegou por um link para #planejamento (botões do relatório e do topo): rola até o cartão quando ele aparece.
+  useEffect(() => {
+    if (data && window.location.hash === "#planejamento") window.setTimeout(() => document.getElementById("planejamento")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  }, [Boolean(data)]);
   if (!data) return null;
   if (data.step === "contratar") return <ContractStep data={data} />;
   if (data.step === "agendar") return <BookingStep data={data} onDone={refresh} />;
@@ -73,6 +77,8 @@ function ContractStep({ data }: { data: StepData<"contratar"> }) {
   const [period, setPeriod] = useState<PlanPeriod | null>(null);
   const [accepted, setAccepted] = useState(false);
   const checkout = trpc.planning.checkout.useMutation({ onSuccess: result => { window.location.href = result.url; }, onError: error => toast.error(error.message) });
+  const track = trpc.journey.track.useMutation();
+  const choose = (next: PlanPeriod) => { setPeriod(next); track.mutate({ event: "planejamento_prazo_escolhido", source: next, assessmentId: data.assessmentId }); };
   const offer = Object.values(data.quotes).find(quote => quote.label)?.label;
   return (
     <section id="planejamento" className={`${shell} bg-white`}>
@@ -80,7 +86,7 @@ function ContractStep({ data }: { data: StepData<"contratar"> }) {
       <h2 className="mt-2 font-serif text-3xl">Escolha o prazo do seu planejamento</h2>
       <p className="mt-2 text-sm text-[#4a433e]">Inclui sessão de clareza, metas, plano de ação e roadmap.{offer ? <> <strong className="text-[#86472f]">{offer}.</strong></> : null}</p>
       <Steps current={0} />
-      <div className="mt-5"><TierCards compact selected={period} onSelect={setPeriod} objectivesCount={data.objectives.length || undefined} quotes={data.quotes} /></div>
+      <div className="mt-5"><TierCards compact selected={period} onSelect={choose} objectivesCount={data.objectives.length || undefined} quotes={data.quotes} /></div>
       <div className="mt-5 rounded-2xl bg-[#faf8f5] p-5">
         <p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-[#a65e3f]" /> Condições</p>
         <ul className="mt-2 space-y-1.5 text-sm text-[#4a433e]">{PLAN_TERMS.map(term => <li key={term} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#a65e3f]" />{term}</li>)}</ul>
@@ -121,7 +127,8 @@ function BookingStep({ data, onDone }: { data: StepData<"agendar">; onDone: () =
     onError: error => toast.error(error.message),
   });
   const tier = data.period ? PLAN_TIERS[data.period] : null;
-  const openCalendar = () => { if (data.url) window.open(data.url, "_blank", "noopener,noreferrer"); setInforming(true); };
+  const track = trpc.journey.track.useMutation();
+  const openCalendar = () => { track.mutate({ event: "sessao_agenda_aberta", planId: data.planId, assessmentId: data.assessmentId }); if (data.url) window.open(data.url, "_blank", "noopener,noreferrer"); setInforming(true); };
   const scheduled = data.scheduledFor && !editing;
   const from = data.bookableFrom ? new Date(data.bookableFrom) : null;
   const future = from && from.getTime() > Date.now() ? from : null;

@@ -4,6 +4,7 @@ import { MAX_INSTALLMENTS, PRICE_IN_CENTS } from "@shared/product";
 import { getAssessmentById, getCompanyById, markAssessmentPaid as markAssessmentPaidInDb } from "./db";
 import { appUrl, sendPaymentHeldOwnerEmail, sendPaymentReceivedOwnerEmail } from "./email";
 import { PLAN_PERIODS, PLAN_TIERS, PRODUCT2_NAME, type PlanPeriod, type PlanPriceQuote } from "@shared/planning";
+import { recordJourneyEvent } from "./journey";
 import { getPlanById, markAdjustmentPaid, markPlanPaid, openUpgrade, planQuote } from "./planning";
 import { parseAdjustment, type PlanAdjustment } from "@shared/planAdjustment";
 
@@ -40,6 +41,7 @@ export async function markAssessmentPaid(assessmentId: number, paymentId: string
   const firstConfirmation = await markAssessmentPaidInDb(assessmentId, paymentId);
   if (!firstConfirmation) return;
   const assessment = await getAssessmentById(assessmentId);
+  if (assessment && !assessment.isTest) await recordJourneyEvent(assessment.userId, "diagnostico_pago", { assessmentId, source: paymentId?.startsWith("cupom:") ? "cupom" : "mercado_pago" });
   const company = assessment ? await getCompanyById(assessment.companyId) : null;
   await sendPaymentReceivedOwnerEmail({ assessmentId, companyName: company?.name, responsibleName: company?.responsibleName, sector: company?.sector, paymentId, baseUrl: appUrl() });
 }

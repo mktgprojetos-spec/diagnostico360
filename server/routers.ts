@@ -12,6 +12,8 @@ import { normalizeInstagram } from "@shared/instagram";
 import { FREE_USED_MESSAGE, newAssessmentRule } from "@shared/reassessment";
 import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
 import { leadStageOf } from "@shared/leadStage";
+import { CLIENT_JOURNEY_EVENTS, INTEREST_SOURCES } from "@shared/journey";
+import { journeyOfUser, journeySummary, recordJourneyEvent } from "./journey";
 import { adjustmentAmount, adjustmentKind } from "@shared/planAdjustment";
 import { addReview, createAssessment, getAnswers, getAssessmentById, getAssessmentForUser, getAssessmentsForUser, getCompanyById, getCompanyForUser, getUserById, setAssessmentTest, setReportEdits, deleteAssessment, setAssessmentStatus, getDb, getLatestSubmittedAssessment, saveAnswers, saveCompany, setCheckoutSession, setMarketingConsent, ensureShareToken, getAssessmentByShareToken } from "./db";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -134,7 +136,9 @@ export const appRouter = router({
         if (!rule.allowed && rule.reason === "free_used") throw new TRPCError({ code: "PRECONDITION_FAILED", message: FREE_USED_MESSAGE });
         if (!rule.allowed && rule.reason === "maturation") throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Uma nova avaliação estará disponível a partir de ${rule.availableAt.toLocaleDateString("pt-BR")}. Para revisar cenários antes disso, agende o Planejamento Estratégico Inteligente.` });
       }
-      return createAssessment(ctx.user.id, company.id, DIAGNOSTIC_VERSION);
+      const created = await createAssessment(ctx.user.id, company.id, DIAGNOSTIC_VERSION);
+      await recordJourneyEvent(ctx.user.id, "questionario_iniciado", { assessmentId: created.id, role: ctx.user.role });
+      return created;
     }),
     get: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
       const assessment = await requireAssessmentOwner(ctx.user.id, input.id);
@@ -162,6 +166,7 @@ export const appRouter = router({
       const scoredAnswers = Object.values(input.answers).filter(value => typeof value === "number").length;
       if (scoredAnswers < 18 || validationResult.overallScore === null) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Responda pelo menos 18 perguntas e complete 6 dimensões para enviar o diagnóstico." });
       const result = await saveAnswers(input.assessmentId, input.answers, 9, "submitted", input, assessment.version);
+      await recordJourneyEvent(ctx.user.id, "questionario_concluido", { assessmentId: assessment.id, role: ctx.user.role });
       return { submitted: true, result };
     }),
     paymentStatus: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
@@ -207,6 +212,7 @@ export const appRouter = router({
       if (assessment.paymentStatus !== "paid") throw new TRPCError({ code: "FORBIDDEN", message: "Conclua o pagamento para acessar o resultado completo." });
       if (assessment.status !== "approved") throw new TRPCError({ code: "FORBIDDEN", message: "O relatório está em revisão e será liberado após a aprovação." });
       if (ctx.user.role !== "admin" && !assessment.reportViewedAt) await markAssessmentViewed(assessment.id, "reportViewedAt");
+      await recordJourneyEvent(ctx.user.id, "relatorio_visto", { assessmentId: assessment.id, role: ctx.user.role });
       const answers = await getAnswers(assessment.id);
       const { calculateDiagnostic } = await import("./diagnostic");
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
@@ -224,6 +230,7 @@ export const appRouter = router({
       const assessment = await requireAssessmentOwner(ctx.user.id, input.id);
       if (assessment.status === "draft") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Finalize o questionário para ver seu resultado inicial." });
       if (ctx.user.role !== "admin" && !assessment.resultViewedAt) await markAssessmentViewed(assessment.id, "resultViewedAt");
+      await recordJourneyEvent(ctx.user.id, "resultado_visto", { assessmentId: assessment.id, role: ctx.user.role });
       const answers = await getAnswers(assessment.id);
       const { calculateDiagnostic } = await import("./diagnostic");
       const answerMap = Object.fromEntries(answers.map(answer => [answer.questionId, answer.value]));
@@ -279,7 +286,8 @@ export const appRouter = router({
     /** Jornada de cada lead: do e-mail deixado até a sessão de clareza, com último contato e anotação. */
     leads: adminProcedure.query(async () => {
       const { userRows, companyRows, assessmentRows, planRows } = await getLeadData();
-      const ms = (value: Date | null | undefined) => (value ? new Date(value).getTime() : 0);
+      const { lastByUser } = await journeySummary(null);
+      const ms = (value: Date | string | null | undefined) => (value ? new Date(value).getTime() : 0);
       return userRows.map(user => {
         const company = companyRows.filter(item => item.userId === user.id).sort((a, b) => ms(b.updatedAt) - ms(a.updatedAt))[0] ?? null;
         const own = assessmentRows.filter(item => item.userId === user.id).sort((a, b) => ms(b.createdAt) - ms(a.createdAt) || b.id - a.id);
@@ -287,8 +295,11 @@ export const appRouter = router({
         const rank = (item: (typeof own)[number]) => item.status === "approved" ? 3 : item.paymentStatus === "paid" ? 2 : item.status !== "draft" ? 1 : 0;
         const assessment = [...own].sort((a, b) => rank(b) - rank(a) || ms(b.createdAt) - ms(a.createdAt))[0] ?? null;
         const plan = assessment ? planRows.find(item => item.assessmentId === assessment.id) ?? null : null;
-        const stage = leadStageOf({ hasCompany: Boolean(company), assessment, sessionBooked: Boolean(plan?.sessionBookedAt), planPaid: plan?.paymentStatus === "paid" });
-        const lastActivity = Math.max(ms(user.createdAt), ms(user.lastSignedIn), ms(company?.updatedAt), ms(assessment?.updatedAt), ms(assessment?.resultViewedAt), ms(assessment?.reportViewedAt), ms(plan?.sessionBookedAt));
+        const journey = lastByUser[user.id] ?? {};
+        const planInterestAt = journey.planejamento_interesse ?? journey.planejamento_prazo_escolhido ?? null;
+        const planCheckoutAt = journey.planejamento_pagamento_aberto ?? null;
+        const stage = leadStageOf({ hasCompany: Boolean(company), assessment, sessionBooked: Boolean(plan?.sessionBookedAt), planPaid: plan?.paymentStatus === "paid", planInterest: Boolean(planInterestAt), planCheckout: Boolean(planCheckoutAt) });
+        const lastActivity = Math.max(ms(user.createdAt), ms(user.lastSignedIn), ms(company?.updatedAt), ms(assessment?.updatedAt), ms(assessment?.resultViewedAt), ms(assessment?.reportViewedAt), ms(plan?.sessionBookedAt), ms(planInterestAt), ms(planCheckoutAt));
         return {
           userId: user.id,
           email: user.email,
@@ -310,6 +321,7 @@ export const appRouter = router({
             paidAt: assessment.paidAt, currentStep: assessment.currentStep, overallScore: assessment.overallScore, submittedAt: assessment.submittedAt,
             resultViewedAt: assessment.resultViewedAt, reportEmailSentAt: assessment.reportEmailSentAt, reportViewedAt: assessment.reportViewedAt, isTest: assessment.isTest,
           },
+          planInterestAt, planCheckoutAt,
           plan: plan && { id: plan.id, status: plan.status, sessionScheduledFor: plan.sessionScheduledFor, sessionBookedAt: plan.sessionBookedAt, paymentStatus: plan.paymentStatus, paidAt: plan.paidAt, period: plan.period },
         };
       }).sort((a, b) => ms(b.lastActivityAt) - ms(a.lastActivityAt));
@@ -400,6 +412,7 @@ export const appRouter = router({
       const before = await getAssessmentById(input.assessmentId);
       if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada." });
       await addReview(input.assessmentId, ctx.user.id, input.status, input.note);
+      if (input.status === "approved" && before.status !== "approved" && !before.isTest) await recordJourneyEvent(before.userId, "relatorio_liberado", { assessmentId: before.id });
       if (input.status !== "approved" || before.status === "approved") return { approved: input.status === "approved", emailSent: false, emailTo: null, emailError: null };
       const company = await getCompanyById(before.companyId);
       const owner = await getUserById(before.userId);
@@ -408,6 +421,16 @@ export const appRouter = router({
       if (emailSent) await markReportEmailSent(before.id);
       return { approved: true, emailSent, emailTo, emailError: emailSent ? null : lastEmailError() };
     }),
+  }),
+  /** Rastreamento da jornada: cliques e escolhas feitos na tela (os demais passos são gravados no servidor). */
+  journey: router({
+    track: protectedProcedure.input(z.object({ event: z.enum(CLIENT_JOURNEY_EVENTS), source: z.string().max(60).optional(), assessmentId: z.number().int().positive().optional(), planId: z.number().int().positive().optional() })).mutation(async ({ ctx, input }) => {
+      const source = input.event === "planejamento_interesse" && input.source && !(input.source in INTEREST_SOURCES) ? "outro" : input.source;
+      await recordJourneyEvent(ctx.user.id, input.event, { assessmentId: input.assessmentId, planId: input.planId, source, role: ctx.user.role });
+      return { ok: true as const };
+    }),
+    summary: adminProcedure.input(z.object({ days: z.number().int().positive().max(3650).nullable() })).query(({ input }) => journeySummary(input.days)),
+    ofUser: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => journeyOfUser(input.userId)),
   }),
   /** Planejamento Estratégico Inteligente (Produto 2). Edição só pela administradora; o cliente vê o plano publicado. */
   planning: router({
@@ -452,7 +475,12 @@ export const appRouter = router({
       return { text: await draftExecutiveSummary(input.planId) };
     }),
     /** Conclui a sessão de clareza com a decisão sobre o prazo (manter ou sugerir upgrade/downgrade). */
-    concludeSession: adminProcedure.input(z.object({ planId: z.number().int().positive(), decision: z.discriminatedUnion("kind", [z.object({ kind: z.literal("manter") }), z.object({ kind: z.literal("ajustar"), to: z.enum(PLAN_PERIODS), note: z.string().max(2000) })]) })).mutation(({ input }) => concludeSession(input.planId, input.decision)),
+    concludeSession: adminProcedure.input(z.object({ planId: z.number().int().positive(), decision: z.discriminatedUnion("kind", [z.object({ kind: z.literal("manter") }), z.object({ kind: z.literal("ajustar"), to: z.enum(PLAN_PERIODS), note: z.string().max(2000) })]) })).mutation(async ({ input }) => {
+      const result = await concludeSession(input.planId, input.decision);
+      const plan = await getPlanById(input.planId);
+      if (plan) await recordJourneyEvent(plan.userId, "sessao_concluida", { assessmentId: plan.assessmentId, planId: plan.id });
+      return result;
+    }),
     reopenSession: adminProcedure.input(z.object({ planId: z.number().int().positive() })).mutation(async ({ input }) => {
       await reopenSession(input.planId);
       return { ok: true as const };
@@ -515,6 +543,7 @@ export const appRouter = router({
       const now = Date.now();
       if (when.getTime() < now - 60 * 60 * 1000 || when.getTime() > now + 180 * 86400000) throw new TRPCError({ code: "BAD_REQUEST", message: "Informe a data e o horário que você escolheu na agenda." });
       await recordBooking(plan, when);
+      await recordJourneyEvent(ctx.user.id, "sessao_agendada", { assessmentId: plan.assessmentId, planId: plan.id, role: ctx.user.role });
       return { planId: plan.id, scheduledFor: when };
     }),
     /** Cliente: contrata o prazo a partir do diagnóstico liberado, aceitando as condições. */
@@ -525,6 +554,7 @@ export const appRouter = router({
       const plan = await openOrCreatePlan(assessment.id);
       if (plan.paymentStatus === "paid") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Este planejamento já foi contratado." });
       await recordTermsAccepted(plan.id);
+      await recordJourneyEvent(ctx.user.id, "planejamento_pagamento_aberto", { assessmentId: assessment.id, planId: plan.id, source: input.period, role: ctx.user.role });
       try {
         return await createPlanCheckout(ctx.req, ctx.user, plan.id, await planQuote(plan, input.period), "/app");
       } catch (error) {
@@ -547,6 +577,10 @@ export const appRouter = router({
         if (issues.length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: issues[0] });
       }
       await setPlanStatus(input.planId, input.published ? "published" : "draft");
+      if (input.published) {
+        const plan = await requirePlan(input.planId);
+        await recordJourneyEvent(plan.userId, "plano_publicado", { assessmentId: plan.assessmentId, planId: plan.id });
+      }
       return { published: input.published };
     }),
     /** O cliente (dono do plano publicado) e a consultora marcam a situação de uma etapa. */
@@ -554,7 +588,9 @@ export const appRouter = router({
       const plan = await getPlanById(input.planId);
       const isAdmin = ctx.user.role === "admin";
       if (!plan || (!isAdmin && (!planningClientEnabled() || plan.userId !== ctx.user.id || plan.status !== "published"))) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
-      return updateActionStatus(input.planId, input.actionId, input.status);
+      const updated = await updateActionStatus(input.planId, input.actionId, input.status);
+      if (input.status === "concluida") await recordJourneyEvent(ctx.user.id, "etapa_concluida", { assessmentId: plan.assessmentId, planId: plan.id, role: ctx.user.role });
+      return updated;
     }),
     mine: protectedProcedure.query(({ ctx }) => (planningClientEnabled() ? listPublishedPlansForUser(ctx.user.id) : [])),
     view: protectedProcedure.input(z.object({ planId: z.number().int().positive() })).query(async ({ ctx, input }) => {
@@ -563,6 +599,7 @@ export const appRouter = router({
       // Mesmo erro para "não existe" e "não é seu", para não revelar planos de outras empresas.
       if (!plan || (!isAdmin && (!planningClientEnabled() || plan.userId !== ctx.user.id || plan.status !== "published"))) throw new TRPCError({ code: "NOT_FOUND", message: "Planejamento não encontrado." });
       const { result, company } = await loadDiagnostic(plan.assessmentId);
+      if (plan.userId === ctx.user.id) await recordJourneyEvent(ctx.user.id, "plano_visto", { assessmentId: plan.assessmentId, planId: plan.id, role: ctx.user.role });
       const clientPlan = toClientPlan(plan);
       // Fase 3 (serviços da consultoria e parceiros) só no painel da consultora por enquanto.
       return { plan: { ...clientPlan, data: clientSafePlan(clientPlan.data) }, diagnostic: result, companyName: company?.name ?? null, sector: company?.sector ?? null, preview: plan.status !== "published" };
