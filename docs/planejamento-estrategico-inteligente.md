@@ -214,7 +214,7 @@ Pagamento pelo Mercado Pago (até 3x sem juros e Pix). O horizonte do plano pass
 - O pagamento é aceito se o valor pago for igual ou maior que o preço calculado na data de criação do pagamento.
 - O plano premium com acompanhamento mensal fica para o Produto 3.
 
-**Agendamento da sessão de clareza:** depois do pagamento, o cliente vê na Minha área o cartão da sessão. O cartão “Agende sua sessão de clareza” aparece logo após o pagamento; o botão “Escolher meu horário” abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), e o cliente informa na plataforma a data escolhida, que aparece na aba Contratação. O fim do relatório do diagnóstico convida para contratar (“Quero contratar meu planejamento” → `/app#planejamento`).
+**Agendamento da sessão de clareza:** depois do pagamento, o cliente vê na Minha área o cartão da sessão. O cartão “Agende sua sessão de clareza” aparece logo após o pagamento; o botão “Escolher meu horário” abre a página de agendamento do Google Agenda da consultora (secret `CLARITY_BOOKING_URL`, aceita links `calendar.app.google`, `calendar.google.com` ou Calendly), e o cliente informa na plataforma a data escolhida, que aparece na aba Contratação. O fim do relatório do diagnóstico convida para contratar (“Montar meu planejamento” → `/app#planejamento`).
 
 **Fim do prazo:** o plano termina no último dia do horizonte (início + 3, 6 ou 12 meses). Ações aprovadas que passam dessa data geram alerta no painel e aviso no 5W2H. A aba se chama “Plano de ação” (ou “Plano de ação e riscos” quando o prazo inclui riscos).
 
@@ -241,7 +241,7 @@ Decidido em 17/12/2026: toda a jornada do cliente dentro da plataforma é regist
 - **Vindos da tela** (`journey.track`, só estes nomes): clique para conhecer o planejamento (com a origem: topo da Minha área, fim do relatório ou barra flutuante do relatório), prazo escolhido, agenda da sessão aberta e etapas levadas para a agenda.
 - **Painel (Visão geral):** o “Funil da jornada” ganhou “Clicaram no planejamento”, “Abriram o pagamento do planejamento” e “Contrataram o planejamento”; abaixo, “Jornada do planejamento · passo a passo” (pessoas diferentes por passo no período, com o total de vezes), “Clicaram e não compraram” e “Qual botão gera mais cliques”.
 - **Funil de leads:** novas etapas “Interesse no planejamento” (clicou e não abriu o pagamento) e “Abriu o pagamento” (não concluiu), com mensagem pronta para tirar dúvidas.
-- **Convite mais visível:** para quem tem o diagnóstico liberado e ainda não contratou, o topo da Minha área troca o texto e mostra o botão “Quero meu planejamento” (leva ao cartão de prazos); no relatório, além do convite no fim, aparece uma barra flutuante “Próximo passo” depois do início da leitura, que some quando o convite do fim está na tela e pode ser fechada.
+- **Convite mais visível:** para quem tem o diagnóstico liberado e ainda não contratou, o topo da Minha área troca o texto e mostra o botão “Montar meu planejamento” (leva ao cartão de prazos); no relatório, além do convite no fim, aparece uma barra flutuante “Próximo passo” depois do início da leitura, que some quando o convite do fim está na tela e pode ser fechada.
 
 ## 13. Fora desta versão
 
