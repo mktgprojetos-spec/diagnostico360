@@ -39,7 +39,7 @@ function CreditNote({ credit }: { credit: { amountInCents: number; expiresAt: st
  * Jornada do Planejamento Estratégico Inteligente na Minha área:
  * contratar (com as condições) → agendar a sessão a partir do 8º dia → responder ao ajuste de prazo → plano em construção.
  */
-export function PlanJourneyCard() {
+export function PlanJourneyCard({ contractOpen = true }: { contractOpen?: boolean }) {
   const utils = trpc.useUtils();
   const journey = trpc.planning.journey.useQuery(undefined, { retry: false });
   const refresh = () => void utils.planning.journey.invalidate();
@@ -64,7 +64,7 @@ export function PlanJourneyCard() {
     if (data && window.location.hash === "#planejamento") window.setTimeout(() => document.getElementById("planejamento")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
   }, [Boolean(data)]);
   if (!data) return null;
-  if (data.step === "contratar") return <ContractStep data={data} />;
+  if (data.step === "contratar") return contractOpen ? <ContractStep data={data} /> : null;
   if (data.step === "agendar") return <BookingStep data={data} onDone={refresh} />;
   if (data.step === "publicado") return <CreditNote credit={data.credit} />;
   return <BuildingStep data={data} />;

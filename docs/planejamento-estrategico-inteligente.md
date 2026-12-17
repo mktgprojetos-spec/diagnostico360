@@ -241,7 +241,7 @@ Decidido em 17/12/2026: toda a jornada do cliente dentro da plataforma é regist
 - **Vindos da tela** (`journey.track`, só estes nomes): clique para conhecer o planejamento (com a origem: topo da Minha área, fim do relatório ou barra flutuante do relatório), prazo escolhido, agenda da sessão aberta e etapas levadas para a agenda.
 - **Painel (Visão geral):** o “Funil da jornada” ganhou “Clicaram no planejamento”, “Abriram o pagamento do planejamento” e “Contrataram o planejamento”; abaixo, “Jornada do planejamento · passo a passo” (pessoas diferentes por passo no período, com o total de vezes), “Clicaram e não compraram” e “Qual botão gera mais cliques”.
 - **Funil de leads:** novas etapas “Interesse no planejamento” (clicou e não abriu o pagamento) e “Abriu o pagamento” (não concluiu), com mensagem pronta para tirar dúvidas.
-- **Convite mais visível:** para quem tem o diagnóstico liberado e ainda não contratou, o topo da Minha área troca o texto e mostra o botão “Montar meu planejamento” (leva ao cartão de prazos); no relatório, além do convite no fim, aparece uma barra flutuante “Próximo passo” depois do início da leitura, que some quando o convite do fim está na tela e pode ser fechada.
+- **Convite mais visível:** para quem tem o diagnóstico liberado e ainda não contratou, o topo da Minha área troca o texto e mostra o botão “Montar meu planejamento”; o cartão de escolha do prazo só aparece depois desse clique (ou quando a pessoa chega pelo botão do relatório, com `#planejamento`), e a página rola até ele; no relatório, além do convite no fim, aparece uma barra flutuante “Próximo passo” depois do início da leitura, que some quando o convite do fim está na tela e pode ser fechada.
 
 ## 13. Fora desta versão
 
