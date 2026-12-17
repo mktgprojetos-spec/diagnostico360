@@ -57,3 +57,18 @@ describe("fase 3 só para a consultora", () => {
     expect(JSON.stringify(safe)).not.toContain("Estúdio X");
   });
 });
+
+describe("cardápio: recomendadas", () => {
+  it("cada meta tem 3 recomendadas válidas e frase de benefício em todas as ações", async () => {
+    const { ACTION_LIBRARY, libraryView } = await import("@shared/actionLibrary");
+    for (const goal of ACTION_LIBRARY) {
+      for (const id of goal.recommended) expect(goal.actions.some(a => a.id === id)).toBe(true);
+      const view = libraryView(goal.id, false);
+      expect(view.recommended).toHaveLength(Math.min(3, goal.actions.filter(a => !a.products).length));
+      expect(view.recommended.some(a => view.others.includes(a))).toBe(false);
+      for (const action of goal.actions) expect(action.benefit.length).toBeGreaterThan(15);
+    }
+    expect(libraryView("vendas", false).others.some(a => a.products)).toBe(false);
+    expect(libraryView("vendas", true).hiddenProducts).toBe(0);
+  });
+});

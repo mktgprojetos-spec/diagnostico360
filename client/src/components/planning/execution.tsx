@@ -2,8 +2,8 @@ import { executionLabel, formatBRL, newId, planEndDate, rankInitiatives, riskLev
 import { approvedProjects, attackOrder } from "@shared/planDecisions";
 import { calendarItems, googleCalendarLink, planCalendarIcs, planScore, setActionStatus, stepReward, todayIso } from "@shared/planProgress";
 import { AlertTriangle, Award, BookOpen, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Flame, Lock, Plus, Search, ShieldAlert, Sparkles, Trophy, X } from "lucide-react";
-import { ACTION_LIBRARY, CHANNEL_LABELS, guessLibraryGoal, type LibraryAction } from "@shared/actionLibrary";
-import { useMemo, useState } from "react";
+import { ACTION_LIBRARY, CHANNEL_LABELS, guessLibraryGoal, libraryView, type LibraryAction } from "@shared/actionLibrary";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AddButton, AreaField, DeleteButton, Empty, NumberField, Section, SelectField, TextField, TitleField, patchItem, removeItem, type TabProps } from "./ui";
 import { GoalsRoadmap } from "./dashboard";
@@ -323,12 +323,12 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
                             <span className="font-semibold">{p.title}</span>
                             <span className="text-xs text-[#6b625c]">{p.objectiveTitle && `Meta: ${p.objectiveTitle}`}{p.initiative.execution !== "interna" ? ` · ${executionLabel(p.initiative)}` : ""}</span>
                             <span className="ml-auto flex items-center gap-2 text-xs text-[#6b625c]"><span className="h-1.5 w-20 overflow-hidden rounded-full bg-white"><span className="block h-full rounded-full" style={{ width: `${p.actions.length ? (done / p.actions.length) * 100 : 0}%`, background: colorOf(p.id) }} /></span>{done}/{p.actions.length}</span>
-                            {!readOnly && <button type="button" onClick={() => setLibrary(library === p.id ? null : p.id)} aria-expanded={library === p.id} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm ${library === p.id ? "bg-[#2a2622] text-white" : "bg-white text-[#a65e3f]"}`}><BookOpen className="h-3 w-3" /> Cardápio</button>}
+                            {!readOnly && <button type="button" onClick={() => setLibrary(p.id)} aria-haspopup="dialog" className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm ${library === p.id ? "bg-[#2a2622] text-white" : "bg-white text-[#a65e3f]"}`}><BookOpen className="h-3 w-3" /> Cardápio</button>}
                             {!readOnly && <button type="button" onClick={() => addAction(p.initiative)} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#a65e3f] shadow-sm"><Plus className="h-3 w-3" /> Etapa</button>}
                           </div>
                         </td>
                       </tr>
-                      {library === p.id && !readOnly && <tr><td colSpan={6} className="border-t border-[#2a2622]/8 bg-white p-0"><LibraryPanel objectiveTitle={p.objectiveTitle ?? ""} existing={p.actions.map(a => a.what)} onAdd={item => addFromLibrary(p.initiative, item)} onClose={() => setLibrary(null)} /></td></tr>}
+
                       {rows.map(a => <ActionTableRow key={a.id} action={a} color={colorOf(p.id)} today={today} planEnd={planEnd} open={open === a.id} onToggle={() => setOpen(open === a.id ? null : a.id)} onStatus={setStatus} update={update} readOnly={readOnly} />)}
                     </tbody>
                   );
@@ -338,6 +338,10 @@ export function ActionPlanTab({ data, update, readOnly, period }: TabProps) {
           </div>
         )}
       </Section>
+      {library && !readOnly && (() => {
+        const project = projects.find(p => p.id === library);
+        return project ? <LibraryPanel objectiveTitle={project.objectiveTitle ?? ""} existing={project.actions.map(a => a.what)} onAdd={item => addFromLibrary(project.initiative, item)} onClose={() => setLibrary(null)} /> : null;
+      })()}
       {(period === undefined || tierAllows(period, "riscos")) && <RiskMatrix data={data} update={update} readOnly={readOnly} />}
     </div>
   );
@@ -483,54 +487,75 @@ export function RiskMatrix({ data, update, readOnly }: TabProps) {
 
 
 
-/** Cardápio de oportunidades: ações prontas para incluir como etapas. Linhas curtas; indicador e dica abrem ao clicar. */
+/**
+ * Cardápio de oportunidades (janela): três ações recomendadas para o tipo de meta, em destaque,
+ * e as demais numa lista curta. Incluir cria a etapa no plano com indicador e dica.
+ */
 function LibraryPanel({ objectiveTitle, existing, onAdd, onClose }: { objectiveTitle: string; existing: string[]; onAdd: (item: LibraryAction) => void; onClose: () => void }) {
   const [goalId, setGoalId] = useState(() => guessLibraryGoal(objectiveTitle));
   const [products, setProducts] = useState(false);
-  const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const added = new Set(existing.map(t => t.trim().toLowerCase()));
-  const search = query.trim().toLowerCase();
-  // Com busca, procura em todas as metas; sem busca, mostra só a meta escolhida.
-  const pool = search ? ACTION_LIBRARY.flatMap(g => g.actions) : (ACTION_LIBRARY.find(g => g.id === goalId) ?? ACTION_LIBRARY[0]).actions;
-  const items = pool.filter(a => (products || !a.products) && (!search || `${a.title} ${a.kpis}`.toLowerCase().includes(search)));
-  const hidden = pool.filter(a => a.products).length;
+  const view = libraryView(goalId, products);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const AddButton = ({ item, full }: { item: LibraryAction; full?: boolean }) => {
+    const done = added.has(item.title.toLowerCase());
+    return full
+      ? <button type="button" disabled={done} onClick={() => onAdd(item)} className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold ${done ? "bg-[#EAF4EE] text-[#2F6B4F]" : "bg-[#a65e3f] text-white hover:bg-[#86472f]"}`}>{done ? <><Check className="h-4 w-4" /> No plano</> : <><Plus className="h-4 w-4" /> Adicionar ao plano</>}</button>
+      : <button type="button" disabled={done} onClick={() => onAdd(item)} aria-label={done ? `${item.title} já está no plano` : `Adicionar ${item.title}`} className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${done ? "bg-[#EAF4EE] text-[#2F6B4F]" : "text-[#a65e3f] hover:bg-[#f8eee8]"}`}>{done ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-4 w-4" />}</button>;
+  };
+  const channelTag = (item: LibraryAction) => <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.channel === "online" ? "bg-[#eef2f6] text-[#4f6a86]" : item.channel === "offline" ? "bg-[#f8eee8] text-[#86472f]" : "bg-[#EAF4EE] text-[#2F6B4F]"}`}>{CHANNEL_LABELS[item.channel]}</span>;
   return (
-    <div className="p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <BookOpen className="h-4 w-4 text-[#a65e3f]" />
-        <span className="text-sm font-semibold">Cardápio</span>
-        <select value={goalId} onChange={e => { setGoalId(e.target.value); setQuery(""); }} aria-label="Tipo de meta" className="rounded-full border border-[#2a2622]/12 bg-[#faf8f5] px-3 py-1.5 text-xs font-semibold">
-          {ACTION_LIBRARY.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
-        </select>
-        <label className="flex items-center gap-1.5 rounded-full border border-[#2a2622]/12 bg-white px-3 py-1.5 text-xs"><Search className="h-3.5 w-3.5 text-[#776e68]" /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar ação" aria-label="Buscar ação" className="w-32 bg-transparent outline-none" /></label>
-        <button type="button" onClick={onClose} aria-label="Fechar cardápio" className="ml-auto rounded-full p-1.5 text-[#776e68] hover:bg-[#f3efeb]"><X className="h-4 w-4" /></button>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#2a2622]/40 p-4 sm:p-10" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label="Cardápio de oportunidades" className="w-full max-w-5xl rounded-[1.75rem] bg-[#faf8f5] p-6 shadow-2xl sm:p-9">
+        <div className="flex items-start justify-between gap-3">
+          <label className="text-xs font-bold uppercase tracking-[0.16em] text-[#a65e3f]">Cardápio ·{" "}
+            <select value={goalId} onChange={event => { setGoalId(event.target.value); setOpenId(null); }} aria-label="Tipo de meta" className="cursor-pointer bg-transparent font-bold uppercase tracking-[0.16em] text-[#a65e3f] outline-none">
+              {ACTION_LIBRARY.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+            </select>
+          </label>
+          <button type="button" onClick={onClose} aria-label="Fechar cardápio" className="rounded-full p-1.5 text-[#776e68] hover:bg-[#f3efeb]"><X className="h-5 w-5" /></button>
+        </div>
+        <h2 className="mt-2 font-serif text-3xl">Recomendadas para esta meta</h2>
+        <p className="mt-1 text-sm text-[#776e68]">{objectiveTitle || view.goal.question} · comece por estas</p>
+        <div className="mt-6 grid gap-4 md:grid-cols-3">
+          {view.recommended.map(item => (
+            <div key={item.id} className="flex flex-col gap-3 rounded-2xl border border-[#2a2622]/10 bg-white p-5">
+              <span className="self-start">{channelTag(item)}</span>
+              <p className="font-serif text-xl leading-snug">{item.title}</p>
+              <p className="text-sm leading-6 text-[#6b625c]">{item.benefit}</p>
+              <p className="border-t border-[#2a2622]/10 pt-3 text-xs leading-5"><strong>Medir:</strong> {item.kpis}</p>
+              <AddButton item={item} full />
+            </div>
+          ))}
+        </div>
+        {view.others.length > 0 && (
+          <>
+            <p className="mt-7 text-sm font-semibold">Outras ações <span className="font-normal text-[#776e68]">({view.others.length})</span></p>
+            <ul className="mt-1 gap-x-8 md:columns-2">
+              {view.others.map(item => {
+                const isOpen = openId === item.id;
+                return (
+                  <li key={item.id} className="break-inside-avoid border-b border-[#2a2622]/10">
+                    <div className="flex items-center gap-2 py-2.5">
+                      <button type="button" onClick={() => setOpenId(isOpen ? null : item.id)} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm">
+                        <span className="truncate">{item.title}</span>{channelTag(item)}
+                      </button>
+                      <AddButton item={item} />
+                    </div>
+                    {isOpen && <p className="pb-3 text-xs leading-5 text-[#6b625c]">{item.benefit} <strong className="text-[#2a2622]">Medir:</strong> {item.kpis}.</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        {(view.hiddenProducts > 0 || products) && <button type="button" onClick={() => setProducts(!products)} className="mt-5 text-xs font-semibold text-[#86472f] underline underline-offset-4">{products ? "Esconder ações para quem vende produtos" : `Mostrar ações para quem vende produtos (${view.hiddenProducts})`}</button>}
       </div>
-      <ul className="mt-3 gap-x-6 md:columns-2">
-        {items.map(item => {
-          const done = added.has(item.title.toLowerCase());
-          const isOpen = openId === item.id;
-          return (
-            <li key={item.id} className="break-inside-avoid border-b border-[#2a2622]/8">
-              <div className="flex items-center gap-2 py-2">
-                <button type="button" onClick={() => setOpenId(isOpen ? null : item.id)} aria-expanded={isOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm">
-                  <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-[#9b8f87] transition ${isOpen ? "rotate-180" : ""}`} />
-                  <span className={`truncate ${done ? "text-[#9b8f87]" : ""}`}>{item.title}</span>
-                </button>
-                <button type="button" disabled={done} onClick={() => onAdd(item)} aria-label={done ? `${item.title} já incluída` : `Incluir ${item.title}`} className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${done ? "bg-[#EAF4EE] text-[#2F6B4F]" : "bg-[#2a2622] text-white hover:bg-[#a65e3f]"}`}>{done ? <Check className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}</button>
-              </div>
-              {isOpen && (
-                <div className="mb-2 ml-5 rounded-xl bg-[#faf8f5] px-3 py-2 text-xs leading-5 text-[#4a433e]">
-                  <p><span className="font-semibold">{CHANNEL_LABELS[item.channel]}</span> · Medir: {item.kpis}</p>
-                  <p className="mt-1 text-[#776e68]">{item.tip}</p>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {!items.length && <p className="py-4 text-sm text-[#776e68]">Nenhuma ação encontrada.</p>}
-      {(hidden > 0 || products) && <button type="button" onClick={() => setProducts(!products)} className="mt-3 text-xs font-semibold text-[#86472f] underline underline-offset-4">{products ? "Esconder ações para quem vende produtos" : `Mostrar ações para quem vende produtos (${hidden})`}</button>}
     </div>
   );
 }
