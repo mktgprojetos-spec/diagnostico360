@@ -35,7 +35,7 @@ export function EditableText({
   if (editing) {
     return <div className="print:hidden rounded-2xl border-2 border-[#a65e3f]/40 bg-[#fffaf6] p-3">
       <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={rows} className="w-full resize-y rounded-xl border border-[#2a2622]/15 bg-white p-3 text-sm leading-6 text-[#2a2622] outline-none focus:border-[#a65e3f]" />
-      {hint && <p className="mt-1 text-xs text-[#776e68]">{hint}</p>}
+      {(hint || rows > 1) && <p className="mt-1 text-xs text-[#776e68]">{hint ?? "Enter quebra a linha. Comece a linha com “-” para criar um item com marcador."}</p>}
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" disabled={saving} onClick={() => { onSave(draft.trim() === fallback.trim() ? undefined : draft); setEditing(false); }} className="rounded-full bg-[#a65e3f] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#86472f]">{saving ? "Salvando…" : "Salvar"}</button>
         <button type="button" onClick={() => { setDraft(current); setEditing(false); }} className="rounded-full border border-[#2a2622]/15 px-4 py-1.5 text-xs font-semibold text-[#6b625c]">Cancelar</button>

@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type Lead = inferRouterOutputs<AppRouter>["admin"]["leads"][number];
-type Message = "start" | "finish" | "payment" | "courtesy" | "released" | "contract" | "interest" | "session";
+type Message = "start" | "finish" | "payment" | "courtesy" | "released" | "contract" | "interest" | "session" | "general";
 
 const STAGE_TONE: Record<LeadStage, string> = {
   signed_up: "bg-[#ece7e2] text-[#5f5650]",
@@ -40,6 +40,7 @@ const EMAIL_SUBJECT: Record<Message, string> = {
   contract: "O próximo passo depois do seu Diagnóstico 360º",
   interest: "Ficou alguma dúvida sobre o planejamento?",
   session: "Sua sessão de clareza já pode ser agendada",
+  general: "Diagnóstico Estratégico 360º",
 };
 
 type ContactChannel = "whatsapp" | "email" | "ligacao" | "reuniao" | "anotacao" | "outro";
@@ -124,9 +125,11 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
 
   function contact(lead: Lead, kind: Message, channel: "whatsapp" | "email" = lead.phone ? "whatsapp" : "email") {
     const text = messageFor(lead, kind, origin, bookingUrl);
-    if (channel === "whatsapp" && lead.phone) {
-      const digits = lead.phone.replace(/\D/g, "");
+    if (channel === "whatsapp") {
+      const digits = (lead.phone ?? "").replace(/\D/g, "");
       const number = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+      // Sem telefone cadastrado, o WhatsApp abre com a mensagem pronta para você escolher o contato.
+      if (!number) toast.info("Este lead ainda não tem telefone cadastrado: escolha o contato no WhatsApp.");
       window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
     } else if (lead.email) {
       setEmailFor({ lead, subject: EMAIL_SUBJECT[kind], text });
@@ -135,8 +138,8 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
     logContact.mutate({ userId: lead.userId, date: todayISO(), channel: "whatsapp", note: `Mensagem de WhatsApp: ${followUpLabel(lead.stage).toLowerCase()}` });
   }
 
-  const messageKind = (stage: LeadStage): Message | null =>
-    stage === "signed_up" || stage === "started" ? "start" : stage === "answering" ? "finish" : stage === "initial_result" ? "payment" : stage === "report_sent" ? "released" : stage === "report_viewed" ? "contract" : stage === "plan_interest" || stage === "plan_checkout" ? "interest" : stage === "plan_paid" ? "session" : null;
+  const messageKind = (stage: LeadStage): Message =>
+    stage === "signed_up" || stage === "started" ? "start" : stage === "answering" ? "finish" : stage === "initial_result" ? "payment" : stage === "report_sent" ? "released" : stage === "report_viewed" ? "contract" : stage === "plan_interest" || stage === "plan_checkout" ? "interest" : stage === "plan_paid" ? "session" : "general";
 
   const openNote = (lead: Lead) => { setNoteFor(lead); setNoteDraft(""); setNoteDate(todayISO()); setNoteChannel("whatsapp"); setNoteNext(""); };
   const saveNote = () => {
@@ -200,15 +203,15 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
             </>}
             {lead.stage === "initial_result" && a && <ActionButton primary icon={Gift} disabled={busy} onClick={() => openCourtesy(lead)}>Liberar sem custo</ActionButton>}
             {(lead.stage === "session_booked" || lead.stage === "plan_paid") && lead.plan && <ActionButton primary icon={Sparkles} onClick={() => setLocation(`/admin/planejamento/${lead.plan!.id}`)}>Abrir planejamento</ActionButton>}
-            {kind && lead.phone && <ActionButton primary={lead.stage !== "initial_result"} icon={MessageCircle} onClick={() => contact(lead, kind, "whatsapp")}>{followUpLabel(lead.stage)}</ActionButton>}
-            {kind && lead.email && <ActionButton primary={!lead.phone && lead.stage !== "initial_result"} icon={Mail} onClick={() => contact(lead, kind, "email")}>{lead.phone ? "E-mail" : followUpLabel(lead.stage)}</ActionButton>}
+            <ActionButton primary={!["initial_result", "to_review"].includes(lead.stage)} icon={MessageCircle} onClick={() => contact(lead, kind, "whatsapp")}>{followUpLabel(lead.stage)}</ActionButton>
+            {lead.email && <ActionButton icon={Mail} onClick={() => contact(lead, kind, "email")}>E-mail</ActionButton>}
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button type="button" aria-label="Mais ações" className="flex h-9 w-9 items-center justify-center rounded-full border border-[#2a2622]/12 text-[#5f5650] hover:border-[#a65e3f]/50"><MoreHorizontal className="h-4 w-4" /></button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 <DropdownMenuItem onSelect={() => openNote(lead)}><NotebookPen className="mr-2 h-4 w-4" />Histórico e novo contato</DropdownMenuItem>
-                {kind && lead.phone && <DropdownMenuItem onSelect={() => contact(lead, kind, "whatsapp")}><MessageCircle className="mr-2 h-4 w-4" />Mensagem no WhatsApp</DropdownMenuItem>}
-                {kind && lead.email && <DropdownMenuItem onSelect={() => contact(lead, kind, "email")}><Mail className="mr-2 h-4 w-4" />Mensagem por e-mail</DropdownMenuItem>}
+                <DropdownMenuItem onSelect={() => contact(lead, kind, "whatsapp")}><MessageCircle className="mr-2 h-4 w-4" />Mensagem no WhatsApp</DropdownMenuItem>
+                {lead.email && <DropdownMenuItem onSelect={() => contact(lead, kind, "email")}><Mail className="mr-2 h-4 w-4" />Mensagem por e-mail</DropdownMenuItem>}
                 {a && a.status !== "draft" && <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => onShowAnswers(a.id)}><ListChecks className="mr-2 h-4 w-4" />Ver respostas</DropdownMenuItem>
@@ -313,6 +316,7 @@ function ActionButton({ children, icon: Icon, primary, disabled, onClick }: { ch
 }
 
 function followUpLabel(stage: LeadStage) {
+  if (stage === "to_review") return "WhatsApp";
   return stage === "signed_up" || stage === "started" ? "Convidar a começar" : stage === "answering" ? "Lembrar de terminar" : stage === "initial_result" ? "Fazer follow-up" : stage === "report_sent" ? "Avisar que está pronto" : stage === "report_viewed" ? "Convidar para o planejamento" : stage === "plan_interest" || stage === "plan_checkout" ? "Tirar dúvidas do planejamento" : "Lembrar de agendar a sessão";
 }
 
@@ -346,6 +350,7 @@ export function messageFor(lead: Pick<Lead, "name" | "assessment"> & { plan?: Le
     case "released": return `${hello}\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado: ${origin}/relatorio/${id}\n\nSugiro reservar um momento para ler com calma e assistir ao vídeo com a minha leitura. Conte comigo! 😘`;
     case "interest": return `${hello}\n\nVi que você deu uma olhada no Planejamento Estratégico Inteligente. Ficou alguma dúvida sobre os prazos, o que cada um inclui ou o pagamento? Posso te ajudar a escolher o que faz mais sentido para o momento do seu negócio. Se preferir, os detalhes estão na sua área: ${origin}/app\n\nConte comigo! 😘`;
     case "contract": return `${hello}\n\nVi que você já leu o relatório do seu Diagnóstico 360º. O próximo passo é transformar o diagnóstico em um plano: assim que você decide avançar, fazemos uma sessão de clareza para definir as metas e indicadores, priorizar os problemas e os projetos, e você recebe o plano de ação completo, com o roadmap para acompanhar. Os prazos e as condições estão na sua área: ${origin}/app\n\nSe quiser conversar antes, é só me chamar aqui. Conte comigo! 😘`;
+    case "general": return `${hello}\n\nPassando para saber como você está e se posso ajudar em algo sobre o seu Diagnóstico Estratégico 360º. Sua área: ${origin}/app\n\nConte comigo! 😘`;
     case "session": {
       const from = lead.plan?.paidAt ? sessionBookableFrom(lead.plan.paidAt) : null;
       const when = from && from.getTime() > Date.now() ? ` (horários a partir de ${fmtDate(from)})` : "";
