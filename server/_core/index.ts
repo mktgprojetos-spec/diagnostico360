@@ -4,6 +4,7 @@ import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerEmailAccessRoutes } from "../emailAccess";
+import { registerMarketingRoutes, startMarketingWorker } from "../marketing";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -23,6 +24,8 @@ async function startServer() {
   });
   registerOAuthRoutes(app);
   registerEmailAccessRoutes(app);
+  registerMarketingRoutes(app);
+  startMarketingWorker();
   // tRPC API
   app.use(
     "/api/trpc",

@@ -186,3 +186,59 @@ export const leadContacts = mysqlTable("lead_contacts", {
 }));
 
 export type LeadContact = typeof leadContacts.$inferSelect;
+
+/* E-mail marketing ------------------------------------------------------ */
+
+export const mktContacts = mysqlTable("mkt_contacts", {
+  id: int("id").autoincrement().primaryKey(),
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  name: varchar("name", { length: 180 }),
+  company: varchar("company", { length: 180 }),
+  phone: varchar("phone", { length: 40 }),
+  /** Etiquetas separadas por vírgula (ex.: "evento-dez,clientes-2025"). */
+  tags: varchar("tags", { length: 500 }).notNull().default(""),
+  /** clientes | inscritos | terceiros */
+  origin: varchar("origin", { length: 20 }).notNull().default("clientes"),
+  /** ativo | descadastrado | invalido */
+  status: varchar("status", { length: 20 }).notNull().default("ativo"),
+  unsubscribedAt: timestamp("unsubscribedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const mktCampaigns = mysqlTable("mkt_campaigns", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 180 }).notNull(),
+  subject: varchar("subject", { length: 200 }).notNull(),
+  body: text("body").notNull(),
+  /** JSON com o público: { tags?: string[]; origins?: string[]; notOpenedCampaignId?: number } */
+  audience: text("audience"),
+  /** rascunho | enviando | pausada | enviada */
+  status: varchar("status", { length: 20 }).notNull().default("rascunho"),
+  startedAt: timestamp("startedAt"),
+  finishedAt: timestamp("finishedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export const mktSends = mysqlTable("mkt_sends", {
+  id: int("id").autoincrement().primaryKey(),
+  campaignId: int("campaignId").notNull(),
+  contactId: int("contactId").notNull(),
+  token: varchar("token", { length: 40 }).notNull().unique(),
+  /** fila | enviando | enviado | erro */
+  status: varchar("status", { length: 20 }).notNull().default("fila"),
+  error: varchar("error", { length: 500 }),
+  sentAt: timestamp("sentAt"),
+  openedAt: timestamp("openedAt"),
+  openCount: int("openCount").notNull().default(0),
+  clickedAt: timestamp("clickedAt"),
+  clickCount: int("clickCount").notNull().default(0),
+  repliedAt: timestamp("repliedAt"),
+  unsubscribedAt: timestamp("unsubscribedAt"),
+  followUpNote: text("followUpNote"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({
+  campaignContact: uniqueIndex("mkt_sends_campaign_contact_unique").on(table.campaignId, table.contactId),
+  statusIdx: index("mkt_sends_status_idx").on(table.status, table.sentAt),
+}));

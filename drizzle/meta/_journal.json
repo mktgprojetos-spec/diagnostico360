@@ -120,6 +120,13 @@
       "when": 1797552000000,
       "tag": "0016_lead_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1797638400000,
+      "tag": "0017_email_marketing",
+      "breakpoints": true
     }
   ]
 }

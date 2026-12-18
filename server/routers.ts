@@ -9,6 +9,7 @@ import { TEST_CONTEXT, testAnswers } from "@shared/testFixture";
 import { markAssessmentPaid as markAssessmentPaidInDb } from "./db";
 import { sendResumeLink } from "./emailAccess";
 import { normalizeInstagram } from "@shared/instagram";
+import { marketingRouter } from "./marketing";
 import { FREE_USED_MESSAGE, newAssessmentRule } from "@shared/reassessment";
 import { addLeadContact, CONTACT_CHANNELS, listLeadContacts } from "./db";
 import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
@@ -56,6 +57,7 @@ function requireAssessmentOwner(userId: number, assessmentId: number) {
 }
 
 export const appRouter = router({
+  marketing: marketingRouter,
   system: router({
     health: publicProcedure.query(() => ({ status: "ok" as const })),
   }),

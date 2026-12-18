@@ -53,14 +53,14 @@ function describeError(error: unknown) {
 }
 
 /** Envia um e-mail. Nunca lança erro: retorna false se não estiver configurado ou se falhar. */
-export async function sendEmail(to: string, subject: string, html: string, text: string) {
+export async function sendEmail(to: string, subject: string, html: string, text: string, options: { headers?: Record<string, string> } = {}) {
   if (!isEmailConfigured()) {
     lastError = "SMTP não configurado (faltam SMTP_HOST, SMTP_USER, SMTP_PASS ou EMAIL_FROM).";
     console.warn("[Email] SMTP não configurado; e-mail não enviado:", subject);
     return false;
   }
   try {
-    await getTransporter().sendMail({ from: env.from, to, subject, html, text });
+    await getTransporter().sendMail({ from: env.from, to, subject, html, text, headers: options.headers });
     lastError = null;
     return true;
   } catch (error) {

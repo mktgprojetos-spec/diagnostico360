@@ -1,6 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import NotFound from "@/pages/NotFound";
 import AdminPage from "@/pages/AdminPage";
+import EmailMarketingPage from "./pages/EmailMarketingPage";
 import AdminLoginPage from "@/pages/AdminLoginPage";
 import AssessmentPage from "@/pages/AssessmentPage";
 import Dashboard from "@/pages/Dashboard";
@@ -28,6 +29,7 @@ function Router() {
       <Route path="/resultado/:id" component={ResultPage} />
       <Route path="/relatorio/:id" component={ReportPage} />
       <Route path="/admin" component={AdminPage} />
+      <Route path="/admin/email-marketing" component={EmailMarketingPage} />
       <Route path="/admin/planejamento/:id" component={PlanningWorkspace} />
       <Route path="/planejamento/:id" component={PlanningView} />
       <Route path="/admin-login" component={AdminLoginPage} />
