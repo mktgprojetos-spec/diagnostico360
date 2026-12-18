@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { assessmentAnswers, assessmentReviews, assessments, companies, InsertUser, leadContacts, planAiRuns, planSources, strategicPlans, stripeEvents, users } from "../drizzle/schema";
+import { assessmentAnswers, assessmentReviews, assessments, companies, InsertUser, leadContacts, mktContacts, planAiRuns, planSources, strategicPlans, stripeEvents, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -331,7 +331,7 @@ export async function getLeadData() {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const [userRows, companyRows, assessmentRows, planRows] = await Promise.all([
-    db.select({ id: users.id, email: users.email, name: users.name, role: users.role, createdAt: users.createdAt, lastSignedIn: users.lastSignedIn, marketingConsent: users.marketingConsent, adminNote: users.adminNote, lastContactAt: users.lastContactAt }).from(users).where(eq(users.role, "user")),
+    db.select({ id: users.id, email: users.email, name: users.name, role: users.role, createdAt: users.createdAt, lastSignedIn: users.lastSignedIn, marketingConsent: users.marketingConsent, adminNote: users.adminNote, lastContactAt: users.lastContactAt, diagnosticInviteSentAt: users.diagnosticInviteSentAt, emailOptOutAt: users.emailOptOutAt }).from(users).where(eq(users.role, "user")),
     db.select().from(companies),
     db.select({ id: assessments.id, userId: assessments.userId, status: assessments.status, paymentStatus: assessments.paymentStatus, stripePaymentIntentId: assessments.stripePaymentIntentId, paidAt: assessments.paidAt, currentStep: assessments.currentStep, overallScore: assessments.overallScore, isTest: assessments.isTest, submittedAt: assessments.submittedAt, resultViewedAt: assessments.resultViewedAt, reportEmailSentAt: assessments.reportEmailSentAt, reportViewedAt: assessments.reportViewedAt, createdAt: assessments.createdAt, updatedAt: assessments.updatedAt }).from(assessments),
     db.select({ id: strategicPlans.id, assessmentId: strategicPlans.assessmentId, status: strategicPlans.status, sessionScheduledFor: strategicPlans.sessionScheduledFor, sessionBookedAt: strategicPlans.sessionBookedAt, paymentStatus: strategicPlans.paymentStatus, paidAt: strategicPlans.paidAt, period: strategicPlans.period }).from(strategicPlans),
@@ -376,4 +376,53 @@ export async function deleteLeadCompletely(userId: number) {
   await db.delete(companies).where(eq(companies.userId, userId));
   await db.delete(users).where(eq(users.id, userId));
   return { deleted: true as const, email: user.email };
+}
+
+/** Dados mínimos para escolher quem recebe o convite automático do diagnóstico. */
+export async function getInviteData() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const [userRows, assessmentRows, companyRows] = await Promise.all([
+    db.select({ id: users.id, email: users.email, name: users.name, role: users.role, createdAt: users.createdAt, diagnosticInviteSentAt: users.diagnosticInviteSentAt, emailOptOutAt: users.emailOptOutAt }).from(users).where(and(eq(users.role, "user"), isNull(users.diagnosticInviteSentAt), isNull(users.emailOptOutAt), isNotNull(users.email))),
+    db.select({ id: assessments.id, userId: assessments.userId, status: assessments.status, paymentStatus: assessments.paymentStatus, isTest: assessments.isTest, createdAt: assessments.createdAt }).from(assessments),
+    db.select({ userId: companies.userId, responsibleName: companies.responsibleName }).from(companies),
+  ]);
+  // Quem se descadastrou pelo e-mail marketing também fica fora do convite.
+  const unsubscribed = await db.select({ email: mktContacts.email }).from(mktContacts).where(eq(mktContacts.status, "descadastrado"));
+  const blocked = new Set(unsubscribed.map(row => row.email.toLowerCase()));
+  return { userRows: userRows.filter(user => !blocked.has((user.email ?? "").toLowerCase())), assessmentRows, companyRows };
+}
+
+/** Marca o convite como enviado; devolve false se outro envio já tiver marcado (evita mandar duas vezes). */
+export async function claimDiagnosticInvite(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const result = await db.update(users).set({ diagnosticInviteSentAt: new Date(), updatedAt: sql`${users.updatedAt}` }).where(and(eq(users.id, userId), isNull(users.diagnosticInviteSentAt)));
+  const header = Array.isArray(result) ? result[0] : result;
+  return Number((header as { affectedRows?: number })?.affectedRows ?? 0) > 0;
+}
+
+/** Desfaz a marcação quando o envio falha, para tentar de novo na próxima rodada. */
+export async function releaseDiagnosticInvite(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ diagnosticInviteSentAt: null, updatedAt: sql`${users.updatedAt}` }).where(eq(users.id, userId));
+}
+
+/** "Não quero mais receber estes e-mails". */
+export async function setEmailOptOut(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const now = new Date();
+  await db.update(users).set({ emailOptOutAt: now, marketingConsent: false, marketingConsentAt: null, updatedAt: sql`${users.updatedAt}` }).where(and(eq(users.id, userId), isNull(users.emailOptOutAt)));
+  // Um descadastro vale para tudo: também tira a pessoa da lista do e-mail marketing.
+  const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  if (user?.email) await db.update(mktContacts).set({ status: "descadastrado", unsubscribedAt: now }).where(eq(mktContacts.email, user.email.toLowerCase()));
+}
+
+/** O descadastro feito pelo e-mail marketing também vale para os e-mails de relacionamento da plataforma. */
+export async function setEmailOptOutByEmail(email: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(users).set({ emailOptOutAt: new Date(), marketingConsent: false, marketingConsentAt: null, updatedAt: sql`${users.updatedAt}` }).where(and(eq(users.email, normalizeEmail(email)), isNull(users.emailOptOutAt)));
 }

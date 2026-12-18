@@ -215,3 +215,85 @@ export function sendLoginLinkEmail(input: { to: string; link: string; minutes: n
   const text = `Olá!\n\nPara acessar o seu Diagnóstico Estratégico 360º, abra este link (vale por ${input.minutes} minutos):\n${input.link}\n\nSe não foi você, ignore esta mensagem.`;
   return sendEmail(input.to, "Seu acesso ao Diagnóstico Estratégico 360º", html, text);
 }
+
+/**
+ * Convite para fazer (ou terminar) o diagnóstico inicial gratuito.
+ * Enviado uma única vez, automaticamente, para quem se cadastrou e ainda não enviou o diagnóstico.
+ * Regras de texto: sem preço, sem prometer vídeo, rodapé só com o link para deixar de receber.
+ */
+export function diagnosticInviteContent(input: { name?: string | null; link: string; unsubscribeUrl: string; hasDraft: boolean }) {
+  const first = firstNameOf(input.name);
+  const hello = `Olá${first ? `, ${escape(first)}` : ""}!`;
+  const subject = input.hasDraft ? "Seu diagnóstico está esperando por você" : "Seu negócio está travado? Descubra por onde começar";
+  const preheader = input.hasDraft
+    ? "Suas respostas estão salvas. Faltam poucos minutos para ver a sua prioridade nº 1."
+    : "Em cerca de 5 minutos, veja como está o seu negócio em 8 dimensões e qual é a sua prioridade nº 1.";
+  const cta = input.hasDraft ? "Continuar meu diagnóstico" : "Fazer meu diagnóstico inicial gratuito";
+  const font = "font-family:Arial,Helvetica,sans-serif";
+  const serif = "font-family:Georgia,'Times New Roman',serif";
+  const p = (html: string, extra = "") => `<tr><td style="padding:16px 40px 0 40px;${font};font-size:16px;line-height:26px;color:#3b3631;${extra}">${html}</td></tr>`;
+  const pains = [
+    "O dia termina cheio de tarefas feitas, mas sem a sensação de ter avançado.",
+    "Tudo passa por você, e qualquer pausa sua faz o negócio parar junto.",
+    "Você aparece nas redes e investe em divulgação, mas os resultados não acompanham.",
+    "As vendas dependem do improviso e fica difícil prever o próximo mês.",
+    "As decisões são tomadas na intuição, sem números que mostrem o que está funcionando.",
+  ];
+  const steps: [string, string, string][] = [
+    ["01", "Você responde", "24 perguntas objetivas sobre o momento real do seu negócio, em cerca de 5 minutos."],
+    ["02", "Você entende", "como está o seu negócio em 8 dimensões, da clareza estratégica aos indicadores, com uma nota de 0 a 100."],
+    ["03", "Você sabe por onde começar,", "com a dimensão que merece atenção primeiro e um próximo passo possível."],
+  ];
+  const intro = input.hasDraft
+    ? `<p style="margin:0 0 14px 0">Você começou o Diagnóstico Estratégico 360º e as suas respostas estão salvas. Faltam poucos minutos para ver o resultado.</p>
+<p style="margin:0 0 6px 0">Quem empreende costuma fazer de tudo um pouco, e o que faria o negócio crescer acaba ficando para depois. Talvez você se reconheça em algumas destas situações:</p>`
+    : `<p style="margin:0 0 14px 0">Quem empreende costuma fazer de tudo um pouco: atende, vende, resolve, cuida das redes e ainda tenta planejar. No meio de tantas demandas, o que faria o negócio crescer acaba ficando para depois.</p>
+<p style="margin:0 0 6px 0">Talvez você se reconheça em algumas destas situações:</p>`;
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(subject)}</title></head>
+<body style="margin:0;padding:0;background:#faf8f5">
+<div style="display:none;max-height:0;overflow:hidden">${escape(preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf8f5"><tr><td align="center" style="padding:28px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #e8e2dc;border-radius:20px">
+<tr><td style="padding:34px 40px 0 40px;${serif};font-size:20px;font-weight:bold;color:#a65e3f">Diagnóstico 360º</td></tr>
+<tr><td style="padding:18px 40px 0 40px;${serif};font-size:32px;line-height:40px;font-weight:bold;color:#2a2622">Você trabalha muito, mas sente que o seu negócio <span style="color:#a65e3f">não sai do lugar?</span></td></tr>
+${p(`<p style="margin:0 0 14px 0">${hello}</p>${intro}`, "padding-top:20px;")}
+<tr><td style="padding:8px 40px 0 40px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${pains.map(item => `<tr><td style="padding:12px 16px;background:#f8f4f0;border-radius:12px;${font};font-size:15px;line-height:22px;color:#2a2622"><span style="color:#a65e3f;font-weight:bold">&#9679;&nbsp;</span>${escape(item)}</td></tr><tr><td style="height:8px;font-size:0;line-height:0">&nbsp;</td></tr>`).join("")}</table></td></tr>
+${p(`<p style="margin:0 0 14px 0">Na maioria das vezes, o que falta é clareza sobre onde concentrar tempo, energia e investimento. Antes de contratar, investir em divulgação ou mudar tudo de uma vez, vale entender onde está o verdadeiro gargalo.</p><p style="margin:0">Foi para isso que criei o <strong style="color:#2a2622">Diagnóstico Estratégico 360º</strong>.</p>`)}
+<tr><td style="padding:22px 40px 0 40px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1e8e1;border-radius:16px">
+<tr><td colspan="2" style="padding:20px 22px 4px 22px;${font};font-size:12px;letter-spacing:3px;font-weight:bold;color:#a65e3f">COMO A FERRAMENTA AJUDA</td></tr>
+${steps.map(([n, strong, rest], i) => `<tr><td width="52" valign="top" style="padding:8px 0 ${i === 2 ? 18 : 8}px 22px;${serif};font-size:26px;font-weight:bold;color:#a65e3f">${n}</td><td valign="top" style="padding:10px 22px ${i === 2 ? 18 : 8}px 0;${font};font-size:15px;line-height:23px;color:#2a2622"><strong>${escape(strong)}</strong> ${escape(rest)}</td></tr>`).join("")}
+</table></td></tr>
+${p(`O resultado inicial sai na hora e é gratuito: você recebe o seu perfil, a nota geral, o mapa das 8 dimensões e a prioridade que merece a sua atenção agora.`, "padding-top:20px;")}
+<tr><td align="center" style="padding:28px 40px 6px 40px"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#a65e3f" style="border-radius:40px"><a href="${input.link}" target="_blank" style="display:inline-block;padding:16px 34px;${font};font-size:17px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:40px">${escape(cta)} &rarr;</a></td></tr></table></td></tr>
+<tr><td align="center" style="padding:4px 40px 0 40px;${font};font-size:13px;color:#706862">24 perguntas &middot; cerca de 5 minutos &middot; resultado na hora</td></tr>
+${p(`Se quiser aprofundar, o relatório completo traz a matriz de prioridades, recomendações por dimensão e a minha leitura do seu resultado, explicando por onde começar. Mas o primeiro passo é simples: entender onde o seu negócio está hoje.`, "padding-top:26px;font-size:15px;")}
+<tr><td style="padding:24px 40px 0 40px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#211e1b;border-radius:16px"><tr><td align="center" style="padding:24px 20px;${serif};font-size:22px;line-height:30px;font-weight:bold;color:#ffffff">Clareza para decidir,<br><span style="color:#d6967a">prioridade para agir.</span></td></tr></table></td></tr>
+<tr><td style="padding:24px 40px 32px 40px;${font};font-size:15px;line-height:24px;color:#3b3631"><p style="margin:0 0 12px 0">Um abraço,</p><p style="margin:0;${serif};font-size:19px;font-weight:bold;color:#2a2622">Taynara Campos</p><p style="margin:0;font-size:13px;color:#706862">Consultora em planejamento e gestão estratégica</p><p style="margin:10px 0 0 0;font-size:13px;color:#706862">Dúvidas? É só responder este e-mail.</p></td></tr>
+</table>
+<p style="${font};font-size:12px;color:#8c847d;margin:18px 0 0 0"><a href="${input.unsubscribeUrl}" style="color:#8c847d">Não quero mais receber estes e-mails</a></p>
+</td></tr></table></body></html>`;
+  const text = `${first ? `Olá, ${first}!` : "Olá!"}
+
+${input.hasDraft ? "Você começou o Diagnóstico Estratégico 360º e as suas respostas estão salvas. Faltam poucos minutos para ver o resultado.\n\n" : ""}Quem empreende costuma fazer de tudo um pouco, e o que faria o negócio crescer acaba ficando para depois. Talvez você se reconheça em algumas destas situações:
+
+${pains.map(item => `- ${item}`).join("\n")}
+
+Na maioria das vezes, o que falta é clareza sobre onde concentrar tempo, energia e investimento. Foi para isso que criei o Diagnóstico Estratégico 360º: 24 perguntas, cerca de 5 minutos e o resultado na hora, com a sua prioridade nº 1. O resultado inicial é gratuito.
+
+${cta}: ${input.link}
+
+Um abraço,
+Taynara Campos
+Consultora em planejamento e gestão estratégica
+
+Não quero mais receber estes e-mails: ${input.unsubscribeUrl}`;
+  return { subject, html, text };
+}
+
+export function sendDiagnosticInviteEmail(input: { to: string; name?: string | null; link: string; unsubscribeUrl: string; hasDraft: boolean }) {
+  const { subject, html, text } = diagnosticInviteContent(input);
+  return sendEmail(input.to, subject, html, text, { headers: {
+    "List-Unsubscribe": `<${input.unsubscribeUrl}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  } });
+}

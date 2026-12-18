@@ -125,12 +125,20 @@ function ContactsTab({ contacts, onDone }: { contacts: Contact[]; onDone: () => 
     onError: error => toast.error(error.message),
   });
   const setStatus = trpc.marketing.setContactStatus.useMutation({ onSuccess: onDone, onError: error => toast.error(error.message) });
+  const fromPlatform = trpc.marketing.importPlatformLeads.useMutation({
+    onSuccess: result => { onDone(); toast.success(result.total ? `${result.created} leads novos e ${result.updated} atualizados na lista.${result.skippedUnsubscribed ? ` ${result.skippedUnsubscribed} já tinham se descadastrado e continuam fora dos envios.` : ""}` : "Nenhum lead da plataforma para trazer."); },
+    onError: error => toast.error(error.message),
+  });
   const term = search.trim().toLowerCase();
   const visible = contacts.filter(contact => !term || [contact.email, contact.name, contact.company, contact.tags].some(value => value?.toLowerCase().includes(term))).slice(0, 300);
   const readFile = (file: File) => { const reader = new FileReader(); reader.onload = () => setCsv(String(reader.result ?? "")); reader.readAsText(file, "utf-8"); };
 
   return <section className="mt-5 grid gap-5 lg:grid-cols-[1fr_1.4fr]">
     <div className="rounded-[1.5rem] border border-[#2a2622]/10 bg-white p-5">
+      <p className="font-semibold">Leads da plataforma</p>
+      <p className="mt-1 text-sm leading-6 text-[#776e68]">Traz quem se cadastrou no diagnóstico, com as etiquetas <strong>plataforma</strong>, <strong>aceitou-receber</strong> ou <strong>sem-aceite</strong>, e a etapa: <strong>sem-diagnostico</strong>, <strong>resultado-gratuito</strong> ou <strong>relatorio-completo</strong>. Testes e quem pediu para sair ficam de fora. Pode clicar de novo sempre que quiser atualizar.</p>
+      <Button variant="outline" className="mt-3 rounded-full" disabled={fromPlatform.isPending} onClick={() => fromPlatform.mutate()}><Users className="mr-2 h-4 w-4" /> {fromPlatform.isPending ? "Trazendo leads…" : "Trazer leads da plataforma"}</Button>
+      <hr className="my-5 border-[#2a2622]/10" />
       <p className="font-semibold">Importar lista</p>
       <p className="mt-1 text-sm leading-6 text-[#776e68]">Envie um arquivo .csv (exportado do Excel, Google Planilhas ou outro sistema) ou cole a lista abaixo. Colunas reconhecidas: <strong>nome, e-mail, empresa, telefone</strong>. Também vale um e-mail por linha.</p>
       <input ref={fileRef} type="file" accept=".csv,.txt,text/csv,text/plain" className="hidden" onChange={event => { const file = event.target.files?.[0]; if (file) readFile(file); event.target.value = ""; }} />

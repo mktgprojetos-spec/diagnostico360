@@ -26,6 +26,7 @@ import { confirmAssessmentCheckout, confirmPlanCheckout, createAdjustmentCheckou
 import { checkCoupon, couponPaymentId, courtesyCode } from "./coupons";
 import { calculateDiagnostic } from "./diagnostic";
 import { startEmailAccess } from "./emailAccess";
+import { runDiagnosticInvites } from "./diagnosticInvite";
 import { appUrl, lastEmailError, sendFollowUpEmail, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
 import { PLAN_PERIODS, PLAN_TIERS, clientSafePlan, parsePlanData, planDataSchema, tierViolations, type PlanPeriod } from "@shared/planning";
@@ -312,6 +313,8 @@ export const appRouter = router({
           sector: company?.sector ?? null,
           size: company?.size ?? null,
           marketingConsent: user.marketingConsent,
+          diagnosticInviteSentAt: user.diagnosticInviteSentAt,
+          emailOptOutAt: user.emailOptOutAt,
           createdAt: user.createdAt,
           lastActivityAt: lastActivity ? new Date(lastActivity) : null,
           adminNote: user.adminNote,
@@ -371,6 +374,8 @@ export const appRouter = router({
       await addLeadContact({ userId: input.userId, contactedAt, channel: input.channel, note: input.note, nextFollowUpAt: input.nextFollowUpDate ? atNoon(input.nextFollowUpDate) : null });
       return { saved: true };
     }),
+    /** Envia agora os convites automáticos pendentes (o servidor também faz isso sozinho a cada hora). */
+    runDiagnosticInvites: adminProcedure.mutation(({ ctx }) => runDiagnosticInvites({ baseUrl: appUrl(ctx.req.get("origin")) })),
     testEmail: adminProcedure.input(z.object({ to: z.string().email().max(320) })).mutation(async ({ input }) => sendTestEmail(input.to)),
     saveReportEdits: adminProcedure.input(z.object({
       assessmentId: z.number().int().positive(),

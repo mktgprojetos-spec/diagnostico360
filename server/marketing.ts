@@ -4,9 +4,9 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { mktCampaigns, mktContacts, mktSends } from "../drizzle/schema";
-import { DEFAULT_DAILY_LIMIT, MKT_ORIGINS, normalizeTags, parseContactsCsv, renderCampaignEmail, sendingDays } from "@shared/marketing";
+import { DEFAULT_DAILY_LIMIT, MKT_ORIGINS, normalizeTags, parseContactsCsv, platformLeadContacts, renderCampaignEmail, sendingDays } from "@shared/marketing";
 import { adminProcedure, router } from "./_core/trpc";
-import { getDb } from "./db";
+import { getDb, getLeadData, setEmailOptOutByEmail } from "./db";
 import { appUrl, lastEmailError, sendEmail } from "./email";
 
 /* Regras ----------------------------------------------------------------- */
@@ -61,6 +61,7 @@ let workerRunning = false;
 let knownOrigin: string | null = null;
 const SITE_FALLBACK = "https://raiox360-lfbgosfs.manus.space";
 const BATCH = 20;
+const PLATFORM_STAGE_TAGS = ["aceitou-receber", "sem-aceite", "sem-diagnostico", "resultado-gratuito", "relatorio-completo"];
 
 export async function processMarketingQueue(origin?: string) {
   if (workerRunning) return { sent: 0 };
@@ -137,6 +138,8 @@ async function unsubscribe(token: string) {
   const now = new Date();
   await found.db.update(mktSends).set({ unsubscribedAt: now }).where(and(eq(mktSends.id, found.send.id), isNull(mktSends.unsubscribedAt)));
   await found.db.update(mktContacts).set({ status: "descadastrado", unsubscribedAt: now }).where(eq(mktContacts.id, found.send.contactId));
+  const [contact] = await found.db.select({ email: mktContacts.email }).from(mktContacts).where(eq(mktContacts.id, found.send.contactId)).limit(1);
+  if (contact?.email) await setEmailOptOutByEmail(contact.email).catch(() => undefined);
   return true;
 }
 
@@ -230,6 +233,40 @@ export const marketingRouter = router({
       }
     }
     return { created, updated, skippedUnsubscribed, invalid: parsed.invalid.length, invalidSample: parsed.invalid.slice(0, 5), duplicates: parsed.duplicates };
+  }),
+
+  /**
+   * Traz os leads da plataforma para a lista de disparo, com etiquetas por situação:
+   * "plataforma", "aceitou-receber" ou "sem-aceite", e "sem-diagnostico", "resultado-gratuito" ou "relatorio-completo".
+   * Não importa contas de teste nem quem pediu para não receber e-mails; não reativa quem se descadastrou.
+   */
+  importPlatformLeads: adminProcedure.mutation(async () => {
+    const db = await requireDb();
+    const { userRows, companyRows, assessmentRows } = await getLeadData();
+    const leads = platformLeadContacts(userRows, companyRows, assessmentRows);
+    if (leads.length === 0) return { created: 0, updated: 0, skippedUnsubscribed: 0, total: 0 };
+    const existing = await db.select().from(mktContacts).where(inArray(mktContacts.email, leads.map(lead => lead.email)));
+    const byEmail = new Map(existing.map(row => [row.email, row]));
+    let created = 0, updated = 0, skippedUnsubscribed = 0;
+    for (const lead of leads) {
+      const current = byEmail.get(lead.email);
+      if (current) {
+        if (current.status === "descadastrado") skippedUnsubscribed++;
+        // Atualiza as etiquetas de situação (troca a etapa antiga pela atual) e mantém as outras.
+        const keep = normalizeTags(current.tags).filter(tag => !PLATFORM_STAGE_TAGS.includes(tag));
+        await db.update(mktContacts).set({
+          name: current.name || lead.name || null,
+          company: current.company || lead.company || null,
+          phone: current.phone || lead.phone || null,
+          tags: normalizeTags([...keep, ...lead.tags]).join(","),
+        }).where(eq(mktContacts.id, current.id));
+        updated++;
+      } else {
+        await db.insert(mktContacts).values({ email: lead.email, name: lead.name || null, company: lead.company || null, phone: lead.phone || null, origin: lead.origin, tags: lead.tags.join(",") });
+        created++;
+      }
+    }
+    return { created, updated, skippedUnsubscribed, total: leads.length };
   }),
 
   setContactStatus: adminProcedure.input(z.object({ contactId: z.number().int().positive(), status: z.enum(["ativo", "descadastrado", "invalido"]) })).mutation(async ({ input }) => {

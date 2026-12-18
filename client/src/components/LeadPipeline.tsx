@@ -81,6 +81,15 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
   const [noteNext, setNoteNext] = useState("");
 
   const refresh = () => { utils.admin.leads.invalidate(); utils.admin.list.invalidate(); };
+  const invites = trpc.admin.runDiagnosticInvites.useMutation({
+    onSuccess: result => {
+      refresh();
+      if (result.skipped) toast.warning(`Convites não enviados: ${result.skipped}`);
+      else if (!result.eligible) toast.info("Nenhum convite pendente: todos os cadastros com mais de 24 horas já foram convidados ou já fizeram o diagnóstico.");
+      else toast.success(`${result.sent} convite(s) enviado(s)${result.failed ? `, ${result.failed} com falha` : ""}.`);
+    },
+    onError: error => toast.error(error.message),
+  });
   const logContact = trpc.admin.addLeadContact.useMutation({ onSuccess: () => { refresh(); utils.admin.leadContacts.invalidate(); }, onError: error => toast.error(error.message) });
   const history = trpc.admin.leadContacts.useQuery({ userId: noteFor?.userId ?? 0 }, { enabled: Boolean(noteFor) });
   const grant = trpc.admin.grantCoupon.useMutation({
@@ -159,6 +168,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
       <div><div className="flex items-center gap-3"><Users className="h-5 w-5 text-[#a65e3f]" /><h2 className="font-serif text-2xl">Acompanhamento de leads</h2></div><p className="mt-1 text-sm text-[#776e68]">Cada pessoa que deixou o e-mail, em que ponto parou e o próximo passo do seu follow-up.</p></div>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex h-9 items-center gap-2 rounded-full border border-[#2a2622]/12 px-3 text-sm"><Search className="h-4 w-4 text-[#a39a93]" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar nome, e-mail ou telefone" className="w-52 bg-transparent outline-none placeholder:text-[#a39a93]" /></label>
+        <button type="button" disabled={invites.isPending} onClick={() => invites.mutate()} title="O servidor envia sozinho a cada hora. Use para enviar agora." className="rounded-full border border-[#a65e3f]/30 px-3 py-1 text-xs font-semibold text-[#86472f] hover:bg-[#f3ece6] disabled:opacity-50">{invites.isPending ? "Enviando convites…" : "Enviar convites pendentes"}</button>
         <label className="flex items-center gap-2 text-xs text-[#776e68]"><input type="checkbox" checked={showTests} onChange={event => setShowTests(event.target.checked)} className="accent-[#a65e3f]" />Mostrar testes</label>
       </div>
     </div>
@@ -194,6 +204,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
             </div>
             <p className={`mt-1 text-xs ${late ? "font-semibold text-red-700" : "text-[#776e68]"}`}>{detailLine(lead, deadline, late, stalledDays)}</p>
             <p className="mt-2 text-xs text-[#776e68]"><span className="font-semibold text-[#5f5650]">Último contato:</span> {lead.lastContact ? <>{relative(lead.lastContact.contactedAt)} · {CHANNEL_LABEL[lead.lastContact.channel as ContactChannel] ?? lead.lastContact.channel}</> : "nenhum"}{lead.lastContact?.note && <> · <button type="button" onClick={() => openNote(lead)} className="italic underline-offset-2 hover:underline">“{lead.lastContact.note.length > 60 ? `${lead.lastContact.note.slice(0, 60)}…` : lead.lastContact.note}”</button></>}{lead.contactCount > 1 && <button type="button" onClick={() => openNote(lead)} className="ml-1 font-semibold text-[#a65e3f] underline-offset-2 hover:underline">ver {lead.contactCount} registros</button>}{lead.nextFollowUpAt && <span className={`ml-2 inline-block whitespace-nowrap rounded-full px-2 py-0.5 font-semibold ${new Date(lead.nextFollowUpAt).getTime() < Date.now() ? "bg-red-50 text-red-700" : "bg-[#f3ece6] text-[#86472f]"}`}>Próximo contato: {new Date(lead.nextFollowUpAt).toLocaleDateString("pt-BR")}</span>}</p>
+            {(lead.diagnosticInviteSentAt || lead.emailOptOutAt) && <p className="mt-1 text-xs text-[#776e68]">{lead.diagnosticInviteSentAt && <span>Convite automático enviado em {new Date(lead.diagnosticInviteSentAt).toLocaleDateString("pt-BR")}</span>}{lead.diagnosticInviteSentAt && lead.emailOptOutAt && " · "}{lead.emailOptOutAt && <span className="font-semibold text-red-700">Pediu para não receber e-mails ({new Date(lead.emailOptOutAt).toLocaleDateString("pt-BR")})</span>}</p>}
           </div>
 
           <div className="flex flex-wrap items-center gap-2 lg:justify-end">

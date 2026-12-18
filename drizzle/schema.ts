@@ -15,6 +15,10 @@ export const users = mysqlTable("users", {
   /** Acompanhamento do lead pela administradora. */
   adminNote: text("adminNote"),
   lastContactAt: timestamp("lastContactAt"),
+  /** Convite automático para fazer o diagnóstico (enviado uma única vez). */
+  diagnosticInviteSentAt: timestamp("diagnosticInviteSentAt"),
+  /** A pessoa pediu para não receber mais e-mails de relacionamento (link "não quero mais receber"). */
+  emailOptOutAt: timestamp("emailOptOutAt"),
 });
 
 export const companies = mysqlTable("companies", {

@@ -38,8 +38,9 @@ describe("montagem do e-mail", () => {
     expect(html).toContain("<li>item um</li><li>item dois</li>");
     expect(html).toContain('href="https://site/c?u=https%3A%2F%2Ftaynaracampos.com.br%2Fx"');
     expect(html).toContain('src="https://site/o.gif"');
-    expect(html).toContain("Descadastre-se");
-    expect(text).toContain("Descadastre-se: https://site/sair");
+    expect(html).toContain("Não quero mais receber estes e-mails");
+    expect(html).not.toContain("Você recebeu este e-mail");
+    expect(text).toContain("Não quero mais receber estes e-mails: https://site/sair");
   });
 });
 
@@ -49,5 +50,32 @@ describe("limite diário", () => {
     expect(sendingDays(600, 250, 0)).toBe(3);
     expect(sendingDays(600, 250, 250)).toBe(4);
     expect(sendingDays(0, 250, 0)).toBe(0);
+  });
+});
+
+import { platformLeadContacts } from "@shared/marketing";
+
+describe("platformLeadContacts", () => {
+  const updatedAt = new Date("2026-12-10T12:00:00Z");
+  it("separa por aceite e etapa, sem testes, admins nem quem pediu para sair", () => {
+    const users = [
+      { id: 1, email: "Ana@Exemplo.com", name: null, role: "user", marketingConsent: true, emailOptOutAt: null },
+      { id: 2, email: "bia@exemplo.com", name: "Bia", role: "user", marketingConsent: false, emailOptOutAt: null },
+      { id: 3, email: "teste@exemplo.com", name: null, role: "user", marketingConsent: true, emailOptOutAt: null },
+      { id: 4, email: "saiu@exemplo.com", name: null, role: "user", marketingConsent: true, emailOptOutAt: updatedAt },
+      { id: 5, email: "admin@exemplo.com", name: null, role: "admin", marketingConsent: true, emailOptOutAt: null },
+      { id: 6, email: "cris@exemplo.com", name: null, role: "user", marketingConsent: false, emailOptOutAt: null },
+    ];
+    const companies = [{ userId: 1, name: "Studio Ana", responsibleName: "Ana Souza", phone: "14999990000", updatedAt }];
+    const assessments = [
+      { userId: 1, status: "submitted", paymentStatus: "pending", isTest: false },
+      { userId: 3, status: "approved", paymentStatus: "paid", isTest: true },
+      { userId: 6, status: "approved", paymentStatus: "paid", isTest: false },
+    ];
+    const result = platformLeadContacts(users, companies, assessments);
+    expect(result.map(item => item.email)).toEqual(["ana@exemplo.com", "bia@exemplo.com", "cris@exemplo.com"]);
+    expect(result[0]).toMatchObject({ name: "Ana Souza", company: "Studio Ana", origin: "inscritos", tags: ["plataforma", "aceitou-receber", "resultado-gratuito"] });
+    expect(result[1]).toMatchObject({ origin: "clientes", tags: ["plataforma", "sem-aceite", "sem-diagnostico"] });
+    expect(result[2].tags).toContain("relatorio-completo");
   });
 });

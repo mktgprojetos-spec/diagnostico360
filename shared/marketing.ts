@@ -129,11 +129,11 @@ export function renderCampaignEmail(input: {
   }
   flush();
   const footer = input.unsubscribeUrl
-    ? `<p style="margin:28px 0 0;font-size:12px;color:#8a817a;line-height:1.5">Você recebeu este e-mail de Taynara Campos · contato@taynaracampos.com.br.<br>Não quer mais receber? <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#8a817a">Descadastre-se aqui</a>.</p>`
+    ? `<p style="margin:28px 0 0;font-size:12px;color:#8a817a;line-height:1.5"><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#8a817a">Não quero mais receber estes e-mails</a></p>`
     : "";
   const pixel = input.pixelUrl ? `<img src="${escapeHtml(input.pixelUrl)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">` : "";
   const html = `<!doctype html><html><body style="margin:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#2a2622;font-size:15px"><div style="max-width:580px;margin:0 auto;padding:28px 20px">${blocks.join("")}${footer}${pixel}</div></body></html>`;
-  const plain = `${text}${input.unsubscribeUrl ? `\n\n—\nNão quer mais receber? Descadastre-se: ${input.unsubscribeUrl}` : ""}`;
+  const plain = `${text}${input.unsubscribeUrl ? `\n\n—\nNão quero mais receber estes e-mails: ${input.unsubscribeUrl}` : ""}`;
   return { html, text: plain };
 }
 
@@ -142,4 +142,34 @@ export function sendingDays(total: number, dailyLimit: number, sentToday = 0) {
   if (total <= 0) return 0;
   const firstDay = Math.max(0, dailyLimit - sentToday);
   return 1 + Math.ceil(Math.max(0, total - firstDay) / dailyLimit);
+}
+
+type LeadUserRow = { id: number; email: string | null; name: string | null; role: string; marketingConsent: boolean; emailOptOutAt?: Date | string | null };
+type LeadCompanyRow = { userId: number; name: string | null; responsibleName: string | null; phone: string | null; updatedAt: Date | string };
+type LeadAssessmentRow = { userId: number; status: string; paymentStatus: string; isTest: boolean };
+export type PlatformLeadContact = { email: string; name?: string; company?: string; phone?: string; origin: MktOrigin; tags: string[] };
+
+/** Converte os leads da plataforma em contatos da lista de disparo (sem testes e sem quem pediu para sair). */
+export function platformLeadContacts(users: LeadUserRow[], companies: LeadCompanyRow[], assessments: LeadAssessmentRow[]): PlatformLeadContact[] {
+  const result: PlatformLeadContact[] = [];
+  const seen = new Set<string>();
+  for (const user of users) {
+    const email = (user.email ?? "").trim().toLowerCase();
+    if (user.role !== "user" || !EMAIL.test(email) || user.emailOptOutAt || seen.has(email)) continue;
+    const own = assessments.filter(item => item.userId === user.id);
+    if (own.length > 0 && own.every(item => item.isTest)) continue;
+    seen.add(email);
+    const real = own.filter(item => !item.isTest);
+    const stage = real.some(item => item.paymentStatus === "paid") ? "relatorio-completo" : real.some(item => item.status !== "draft") ? "resultado-gratuito" : "sem-diagnostico";
+    const company = companies.filter(item => item.userId === user.id).sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0];
+    result.push({
+      email,
+      name: (company?.responsibleName || user.name || "").trim().slice(0, 180) || undefined,
+      company: company?.name?.trim().slice(0, 180) || undefined,
+      phone: company?.phone?.trim().slice(0, 40) || undefined,
+      origin: user.marketingConsent ? "inscritos" : "clientes",
+      tags: ["plataforma", user.marketingConsent ? "aceitou-receber" : "sem-aceite", stage],
+    });
+  }
+  return result;
 }

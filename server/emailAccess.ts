@@ -4,7 +4,7 @@ import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { ENV } from "./_core/env";
 import { sdk } from "./_core/sdk";
-import { accountHasProtectedData, createEmailUser, getUserById, getUsersByEmail, normalizeEmail } from "./db";
+import { accountHasProtectedData, createEmailUser, getUserById, getUsersByEmail, normalizeEmail, setEmailOptOut } from "./db";
 import { appUrl, sendLoginLinkEmail, sendResumeLinkEmail } from "./email";
 
 /*
@@ -87,7 +87,50 @@ export async function startEmailAccess(req: Request, res: Response, currentUser:
   return { status: "check_email", email };
 }
 
+/** Link pessoal de acesso (entra direto na conta e abre `next`). */
+export async function personalAccessLink(baseUrl: string, userId: number, next: string, days: number) {
+  const token = await signLoginToken(userId, days * 24 * 60);
+  return `${baseUrl}/api/auth/email?token=${encodeURIComponent(token)}&next=${encodeURIComponent(safeNext(next))}`;
+}
+
+/** Link "não quero mais receber estes e-mails" (sem prazo de validade). */
+export async function optOutLink(baseUrl: string, userId: number) {
+  const token = await new SignJWT({ uid: userId, purpose: "email-optout", appId: ENV.appId })
+    .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+    .sign(secret());
+  return `${baseUrl}/api/email/sair?token=${encodeURIComponent(token)}`;
+}
+
+export async function readOptOutToken(token: string) {
+  const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+  if (payload.purpose !== "email-optout" || payload.appId !== ENV.appId || typeof payload.uid !== "number") throw new Error("Link inválido.");
+  return payload.uid;
+}
+
+const optOutPage = (title: string, message: string) => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title></head>
+<body style="margin:0;background:#faf8f5;font-family:Arial,Helvetica,sans-serif;color:#2a2622"><div style="max-width:520px;margin:0 auto;padding:64px 24px;text-align:center">
+<p style="font-family:Georgia,serif;font-size:20px;font-weight:bold;color:#a65e3f;margin:0 0 24px">Diagnóstico 360º</p>
+<h1 style="font-family:Georgia,serif;font-size:28px;line-height:1.3;margin:0 0 16px">${title}</h1>
+<p style="font-size:16px;line-height:1.6;color:#514943">${message}</p></div></body></html>`;
+
 export function registerEmailAccessRoutes(app: Express) {
+  // Descadastro: GET mostra a confirmação; POST atende o "cancelar inscrição" de um clique do Gmail/Outlook.
+  const handleOptOut = async (req: Request, res: Response) => {
+    try {
+      const token = String((req.query.token ?? (req.body as { token?: string } | undefined)?.token) ?? "");
+      const userId = await readOptOutToken(token);
+      await setEmailOptOut(userId);
+      if (req.method === "POST") return res.status(200).send("ok");
+      res.status(200).type("html").send(optOutPage("Pronto, você não vai mais receber estes e-mails.", "Se mudar de ideia, o Diagnóstico Estratégico 360º continua disponível no site. Obrigada pelo seu tempo."));
+    } catch (error) {
+      console.warn("[EmailOptOut] Link inválido", String(error));
+      if (req.method === "POST") return res.status(400).send("invalid");
+      res.status(400).type("html").send(optOutPage("Não conseguimos confirmar este link.", "Responda o último e-mail que você recebeu pedindo para sair da lista, que retiramos o seu contato manualmente."));
+    }
+  };
+  app.get("/api/email/sair", handleOptOut);
+  app.post("/api/email/sair", handleOptOut);
+
   app.get("/api/auth/email", async (req, res) => {
     const next = safeNext(typeof req.query.next === "string" ? req.query.next : undefined);
     try {
