@@ -79,3 +79,31 @@ describe("platformLeadContacts", () => {
     expect(result[2].tags).toContain("relatorio-completo");
   });
 });
+
+describe("modelo visual em HTML", () => {
+  const modelo = `<!doctype html><html><head><link href="https://fonts.googleapis.com/css2?family=Outfit" rel="stylesheet"><style>p{margin:0}</style></head><body><p>Olá, {{nome}}!</p><a href="https://diagnostico.taynaracampos.com.br">Fazer meu diagnóstico</a><a href="{{descadastro}}">Não quero mais receber estes e-mails</a></body></html>`;
+
+  it("reconhece o HTML e troca nome, links e descadastro", async () => {
+    const { renderCampaignEmail, isHtmlBody } = await import("@shared/marketing");
+    expect(isHtmlBody(modelo)).toBe(true);
+    expect(isHtmlBody("Olá, {{nome}}!")).toBe(false);
+    const { html, text } = renderCampaignEmail({ body: modelo, name: "ana <b>souza", trackLink: url => `https://t/${encodeURIComponent(url)}`, pixelUrl: "https://p/1.gif", unsubscribeUrl: "https://sair/x" });
+    expect(html).toContain("Olá, Ana!");
+    expect(html).toContain('href="https://t/https%3A%2F%2Fdiagnostico.taynaracampos.com.br"');
+    expect(html).toContain('href="https://fonts.googleapis.com/css2?family=Outfit"');
+    expect(html).toContain('href="https://sair/x"');
+    expect(html.match(/Não quero mais receber/g)?.length).toBe(1);
+    expect(html).toContain('<img src="https://p/1.gif"');
+    expect(html.indexOf("https://p/1.gif")).toBeLessThan(html.indexOf("</body>"));
+    expect(text).toContain("Olá, Ana!");
+    expect(text).not.toContain("p{margin");
+  });
+
+  it("sem nome some a vírgula e sem {{descadastro}} o link entra no fim", async () => {
+    const { renderCampaignEmail } = await import("@shared/marketing");
+    const { html, text } = renderCampaignEmail({ body: "<html><body><p>Olá, {{nome}}!</p></body></html>", name: null, unsubscribeUrl: "https://sair/y" });
+    expect(html).toContain("<p>Olá!</p>");
+    expect(html).toContain('href="https://sair/y"');
+    expect(text).toContain("Não quero mais receber estes e-mails: https://sair/y");
+  });
+});

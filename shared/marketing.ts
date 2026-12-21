@@ -109,6 +109,7 @@ export function renderCampaignEmail(input: {
   pixelUrl?: string;
   unsubscribeUrl?: string;
 }) {
+  if (isHtmlBody(input.body)) return renderHtmlCampaignEmail(input);
   const text = personalize(input.body, input.name);
   const track = input.trackLink ?? (url => url);
   const linkify = (value: string) => escapeHtml(value).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, url => `<a href="${escapeHtml(track(url.replace(/&amp;/g, "&")))}" style="color:#a65e3f">${url}</a>`);
@@ -134,6 +135,52 @@ export function renderCampaignEmail(input: {
   const pixel = input.pixelUrl ? `<img src="${escapeHtml(input.pixelUrl)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">` : "";
   const html = `<!doctype html><html><body style="margin:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;color:#2a2622;font-size:15px"><div style="max-width:580px;margin:0 auto;padding:28px 20px">${blocks.join("")}${footer}${pixel}</div></body></html>`;
   const plain = `${text}${input.unsubscribeUrl ? `\n\n—\nNão quero mais receber estes e-mails: ${input.unsubscribeUrl}` : ""}`;
+  return { html, text: plain };
+}
+
+/** A mensagem é um e-mail pronto em HTML (modelo visual) quando começa com uma tag. */
+export function isHtmlBody(body: string) {
+  return /^\s*</.test(body);
+}
+
+const UNSUBSCRIBE_PLACEHOLDER = /\{\{\s*(?:descadastro|unsubscribe)\s*\}\}/gi;
+
+/** Texto simples a partir do HTML, para a versão sem formatação do e-mail. */
+export function htmlToPlainText(html: string) {
+  return html
+    .replace(/<(head|style|script)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|tr|table)>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<a [^>]*href="(https?:[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, url: string, label: string) => `${label.replace(/<[^>]+>/g, "").trim()} (${url})`)
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .split("\n").map(line => line.replace(/[ \t]+/g, " ").trim()).join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * E-mail com o modelo visual colado em HTML. {{nome}} vira o primeiro nome,
+ * {{descadastro}} vira o link de descadastro (se o modelo não tiver, o link entra no fim)
+ * e os links do modelo passam pelo rastreio de clique.
+ */
+function renderHtmlCampaignEmail(input: { body: string; name?: string | null; trackLink?: (url: string) => string; pixelUrl?: string; unsubscribeUrl?: string }) {
+  const first = escapeHtml(firstNameFrom(input.name));
+  const track = input.trackLink ?? (url => url);
+  let html = first ? input.body.replace(/\{\{\s*nome\s*\}\}/gi, first) : input.body.replace(/,?\s*\{\{\s*nome\s*\}\}/gi, "");
+  html = html.replace(/href="(https?:\/\/[^"]+)"/gi, (match, url: string) => {
+    if (/fonts\.(googleapis|gstatic)\.com/i.test(url)) return match;
+    return `href="${escapeHtml(track(url.replace(/&amp;/g, "&")))}"`;
+  });
+  const unsubscribe = escapeHtml(input.unsubscribeUrl ?? "#");
+  const hasPlaceholder = UNSUBSCRIBE_PLACEHOLDER.test(html);
+  UNSUBSCRIBE_PLACEHOLDER.lastIndex = 0;
+  html = html.replace(UNSUBSCRIBE_PLACEHOLDER, unsubscribe);
+  const extra = `${!hasPlaceholder && input.unsubscribeUrl ? `<p style="margin:24px 0;text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:12px"><a href="${unsubscribe}" style="color:#8a817a">Não quero mais receber estes e-mails</a></p>` : ""}${input.pixelUrl ? `<img src="${escapeHtml(input.pixelUrl)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0">` : ""}`;
+  html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${extra}</body>`) : `${html}${extra}`;
+  const plainBody = htmlToPlainText(html).replace(/\s*\(#\)/g, "");
+  const plain = `${plainBody}${input.unsubscribeUrl && !hasPlaceholder ? `\n\n—\nNão quero mais receber estes e-mails: ${input.unsubscribeUrl}` : ""}`;
   return { html, text: plain };
 }
 

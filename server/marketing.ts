@@ -314,7 +314,7 @@ export const marketingRouter = router({
     return { saved: true };
   }),
 
-  saveCampaign: adminProcedure.input(z.object({ id: z.number().int().positive().optional(), name: z.string().trim().min(2).max(180), subject: z.string().trim().min(2).max(200), body: z.string().trim().min(10).max(20000), audience: audienceInput })).mutation(async ({ input }) => {
+  saveCampaign: adminProcedure.input(z.object({ id: z.number().int().positive().optional(), name: z.string().trim().min(2).max(180), subject: z.string().trim().min(2).max(200), body: z.string().trim().min(10).max(100000), audience: audienceInput })).mutation(async ({ input }) => {
     const db = await requireDb();
     const values = { name: input.name, subject: input.subject, body: input.body, audience: JSON.stringify(input.audience) };
     if (input.id) {
@@ -335,7 +335,7 @@ export const marketingRouter = router({
     return { count: contacts.length, days: sendingDays(contacts.length, dailyLimit(), today), dailyLimit: dailyLimit() };
   }),
 
-  sendTest: adminProcedure.input(z.object({ to: z.string().email(), subject: z.string().min(2).max(200), body: z.string().min(10).max(20000) })).mutation(async ({ input }) => {
+  sendTest: adminProcedure.input(z.object({ to: z.string().email(), subject: z.string().min(2).max(200), body: z.string().min(10).max(100000) })).mutation(async ({ input }) => {
     const { html, text } = renderCampaignEmail({ body: input.body, name: "Taynara" });
     const ok = await sendEmail(input.to, `[Teste] ${input.subject.replace(/\{\{\s*nome\s*\}\}/gi, "Taynara")}`, html, text);
     if (!ok) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `O teste não foi enviado: ${lastEmailError() ?? "erro desconhecido"}` });
