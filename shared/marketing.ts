@@ -154,7 +154,7 @@ export function htmlToPlainText(html: string) {
     .replace(/<li[^>]*>/gi, "• ")
     .replace(/<a [^>]*href="(https?:[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, url: string, label: string) => `${label.replace(/<[^>]+>/g, "").trim()} (${url})`)
     .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&#847;|&zwnj;|&#8203;|&shy;/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (_m, code: string) => String.fromCharCode(Number(code)))
     .split("\n").map(line => line.replace(/[ \t]+/g, " ").trim()).join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
