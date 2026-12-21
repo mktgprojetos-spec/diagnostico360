@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import { ArrowLeft, CheckCircle2, Mail, MailOpen, MessageCircle, MousePointerClick, Pause, Play, Plus, Reply, Send, ShieldAlert, Trash2, Upload, UserMinus, Users } from "lucide-react";
+import { ArrowLeft, CalendarClock, CheckCircle2, Mail, MailOpen, MessageCircle, MousePointerClick, Pause, Play, Plus, Reply, Send, ShieldAlert, Trash2, Upload, UserMinus, Users } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,14 +9,30 @@ import { MKT_ORIGIN_LABEL, MKT_ORIGINS, parseContactsCsv, renderCampaignEmail, t
 
 type Tab = "campanhas" | "contatos";
 type Audience = { tags?: string[]; origins?: MktOrigin[]; notOpenedCampaignId?: number };
-type Draft = { id?: number; name: string; subject: string; body: string; audience: Audience };
+type Draft = { id?: number; name: string; subject: string; body: string; audience: Audience; locked?: boolean };
 
 const EMPTY_DRAFT: Draft = { name: "", subject: "", body: "Olá, {{nome}}! Tudo bem?\n\n", audience: {} };
 const STATUS_LABEL: Record<string, { label: string; tone: string }> = {
   rascunho: { label: "Rascunho", tone: "bg-[#ece7e2] text-[#5f5650]" },
+  agendada: { label: "Agendada", tone: "bg-[#e1e8f0] text-[#2f4a66]" },
   enviando: { label: "Enviando", tone: "bg-[#f6e7c8] text-[#7a5a14]" },
   pausada: { label: "Pausada", tone: "bg-[#ece7e2] text-[#5f5650]" },
   enviada: { label: "Enviada", tone: "bg-[#e3ebe1] text-[#4a6346]" },
+};
+/** Data e hora no horário de Brasília, ex.: "ter., 22/12 às 09:00". */
+const whenLabel = (value: Date | string) => {
+  const date = new Date(value);
+  const day = date.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit" });
+  const time = date.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  return `${day} às ${time}`;
+};
+/** Valor padrão do campo de agendamento: amanhã às 9h (horário do computador). */
+const defaultScheduleInput = () => {
+  const date = new Date();
+  date.setDate(date.getDate() + 1);
+  date.setHours(9, 0, 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T09:00`;
 };
 const pct = (value: number, total: number) => (total ? `${Math.round((value / total) * 100)}%` : "—");
 
@@ -57,15 +73,20 @@ export default function EmailMarketingPage() {
           const status = STATUS_LABEL[campaign.status] ?? STATUS_LABEL.rascunho;
           return <article key={campaign.id} className="rounded-[1.5rem] border border-[#2a2622]/10 bg-white p-5">
             <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span><p className="truncate font-semibold">{campaign.name}</p></div><p className="mt-1 truncate text-sm text-[#776e68]">Assunto: {campaign.subject}</p></div>
+              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${status.tone}`}>{status.label}</span><p className="truncate font-semibold">{campaign.name}</p></div><p className="mt-1 truncate text-sm text-[#776e68]">Assunto: {campaign.subject}</p>
+                {campaign.status === "agendada" && campaign.scheduledAt && <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-[#2f4a66]"><CalendarClock className="h-4 w-4" /> Começa a sair {whenLabel(campaign.scheduledAt)} (horário de Brasília)</p>}
+                {campaign.status === "rascunho" && campaign.scheduledAt && new Date(campaign.scheduledAt).getTime() < Date.now() && <p className="mt-1 text-sm font-semibold text-red-700">O agendamento de {whenLabel(campaign.scheduledAt)} não saiu: não havia nenhum contato ativo no público. Confira o público e agende de novo.</p>}
+                {campaign.startedAt && campaign.scheduledAt && campaign.status !== "rascunho" && campaign.status !== "agendada" && <p className="mt-1 text-xs text-[#776e68]">Agendada para {whenLabel(campaign.scheduledAt)}</p>}
+              </div>
               <div className="flex flex-wrap gap-2">
                 {campaign.status === "rascunho" && <><Button variant="outline" className="rounded-full" onClick={() => setDraft({ id: campaign.id, name: campaign.name, subject: campaign.subject, body: campaign.body, audience: campaign.audience as Audience })}>Editar e enviar</Button><DeleteDraft id={campaign.id} onDone={refresh} /></>}
-                {campaign.status !== "rascunho" && <Button variant="outline" className="rounded-full" onClick={() => setOpenCampaign(campaign.id)}>Ver contatos e follow-up</Button>}
+                {campaign.status === "agendada" && <><Button variant="outline" className="rounded-full" onClick={() => setDraft({ id: campaign.id, name: campaign.name, subject: campaign.subject, body: campaign.body, audience: campaign.audience as Audience, locked: true })}>Ver campanha</Button><Unschedule id={campaign.id} onDone={refresh} /></>}
+                {campaign.status !== "rascunho" && campaign.status !== "agendada" && <Button variant="outline" className="rounded-full" onClick={() => setOpenCampaign(campaign.id)}>Ver contatos e follow-up</Button>}
                 {(campaign.status === "enviando" || campaign.status === "pausada") && <PauseButton id={campaign.id} paused={campaign.status === "pausada"} onDone={refresh} />}
                 {campaign.status === "enviada" && <Button variant="outline" className="rounded-full" onClick={() => setDraft({ name: `${campaign.name} · reenvio para quem não abriu`, subject: campaign.subject, body: campaign.body, audience: { notOpenedCampaignId: campaign.id } })}>Reenviar para quem não abriu</Button>}
               </div>
             </div>
-            {campaign.status !== "rascunho" && <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-7">
+            {campaign.status !== "rascunho" && campaign.status !== "agendada" && <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3 lg:grid-cols-7">
               <Metric label="Na fila" value={s.queued} />
               <Metric label="Enviados" value={s.sent} />
               <Metric label="Abriram" value={s.opened} rate={pct(s.opened, s.sent)} />
@@ -103,6 +124,10 @@ function Empty({ text }: { text: string }) { return <div className="rounded-[1.5
 function DeleteDraft({ id, onDone }: { id: number; onDone: () => void }) {
   const remove = trpc.marketing.deleteDraft.useMutation({ onSuccess: () => { onDone(); toast.success("Rascunho excluído."); } });
   return <Button variant="ghost" className="rounded-full text-red-700" disabled={remove.isPending} onClick={() => { if (window.confirm("Excluir este rascunho?")) remove.mutate({ id }); }}><Trash2 className="h-4 w-4" /></Button>;
+}
+function Unschedule({ id, onDone }: { id: number; onDone: () => void }) {
+  const cancel = trpc.marketing.unschedule.useMutation({ onSuccess: () => { onDone(); toast.success("Agendamento cancelado. A campanha voltou para rascunho e pode ser editada."); }, onError: error => toast.error(error.message) });
+  return <Button variant="ghost" className="rounded-full text-red-700" disabled={cancel.isPending} onClick={() => { if (window.confirm("Cancelar o agendamento? A campanha volta para rascunho.")) cancel.mutate({ id }); }}>Cancelar agendamento</Button>;
 }
 function PauseButton({ id, paused, onDone }: { id: number; paused: boolean; onDone: () => void }) {
   const set = trpc.marketing.setPaused.useMutation({ onSuccess: () => { onDone(); toast.success(paused ? "Envio retomado." : "Envio pausado."); }, onError: error => toast.error(error.message) });
@@ -169,6 +194,12 @@ function CampaignEditor({ draft: initial, tags, campaigns, dailyLimit, sentToday
   const [draft, setDraft] = useState<Draft>(initial);
   const [testTo, setTestTo] = useState("mkt.gprojetos@gmail.com");
   const [confirming, setConfirming] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [scheduleInput, setScheduleInput] = useState(defaultScheduleInput);
+  const schedule = trpc.marketing.schedule.useMutation({ onError: error => toast.error(error.message) });
+  const scheduleDate = scheduleInput ? new Date(scheduleInput) : null;
+  const scheduleValid = Boolean(scheduleDate && !Number.isNaN(scheduleDate.getTime()) && scheduleDate.getTime() > Date.now() + 60_000);
+  const locked = Boolean(initial.locked);
   const count = trpc.marketing.audienceCount.useQuery(draft.audience);
   const save = trpc.marketing.saveCampaign.useMutation({ onError: error => toast.error(error.message) });
   const start = trpc.marketing.start.useMutation({ onError: error => toast.error(error.message) });
@@ -185,9 +216,17 @@ function CampaignEditor({ draft: initial, tags, campaigns, dailyLimit, sentToday
     onDone();
   };
 
+  const doSchedule = async () => {
+    if (!scheduleDate) return;
+    const id = await saveDraft();
+    const result = await schedule.mutateAsync({ id, scheduledAt: scheduleDate.toISOString() });
+    toast.success(`Campanha agendada para ${whenLabel(result.scheduledAt)}.${result.contactsNow ? ` Hoje o público tem ${result.contactsNow} contatos; a lista é conferida de novo na hora do envio.` : " O público está vazio agora: importe a lista antes do horário, senão o envio não sai."}`);
+    onDone();
+  };
+
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-5xl">
-      <DialogHeader><DialogTitle>{draft.id ? "Editar campanha" : "Nova campanha"}</DialogTitle><DialogDescription>Escreva o e-mail, escolha o público, mande um teste para você e inicie o envio.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{locked ? "Campanha agendada" : draft.id ? "Editar campanha" : "Nova campanha"}</DialogTitle><DialogDescription>Escreva o e-mail, escolha o público, mande um teste para você e envie agora ou agende o dia e a hora.</DialogDescription></DialogHeader>
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-3">
           <label className="block text-sm"><span className="font-semibold">Nome interno</span><input value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="Ex.: Convite diagnóstico · dezembro" className="mt-1 h-10 w-full rounded-xl border border-[#2a2622]/15 px-3" /></label>
@@ -211,10 +250,24 @@ function CampaignEditor({ draft: initial, tags, campaigns, dailyLimit, sentToday
           <div className="mt-3 flex gap-2"><input value={testTo} onChange={event => setTestTo(event.target.value)} className="h-10 flex-1 rounded-full border border-[#2a2622]/15 px-4 text-sm" /><Button variant="outline" className="rounded-full" disabled={!valid || test.isPending} onClick={() => test.mutate({ to: testTo, subject: draft.subject, body: draft.body })}>{test.isPending ? "Enviando…" : "Enviar teste"}</Button></div>
         </div>
       </div>
-      <DialogFooter className="gap-2 sm:justify-between">
+      {locked ? <DialogFooter><p className="mr-auto text-sm text-[#5f5650]">Campanha agendada. Para mudar o texto, o público ou o horário, cancele o agendamento.</p><Button variant="outline" className="rounded-full" onClick={onClose}>Fechar</Button></DialogFooter> : <DialogFooter className="gap-2 sm:justify-between">
         <Button variant="outline" className="rounded-full" disabled={!valid || save.isPending} onClick={async () => { await saveDraft(); toast.success("Rascunho salvo."); onDone(); }}>Salvar rascunho</Button>
-        <Button className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]" disabled={!valid || !count.data?.count || start.isPending} onClick={() => setConfirming(true)}><Send className="mr-2 h-4 w-4" /> Iniciar envio</Button>
-      </DialogFooter>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" className="rounded-full border-[#2f4a66]/40 text-[#2f4a66]" disabled={!valid || save.isPending} onClick={() => setScheduling(true)}><CalendarClock className="mr-2 h-4 w-4" /> Agendar envio</Button>
+          <Button className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]" disabled={!valid || !count.data?.count || start.isPending} onClick={() => setConfirming(true)}><Send className="mr-2 h-4 w-4" /> Enviar agora</Button>
+        </div>
+      </DialogFooter>}
+      <Dialog open={scheduling} onOpenChange={setScheduling}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Agendar o envio</DialogTitle><DialogDescription className="leading-6">Escolha o dia e a hora em que a campanha começa a sair. Os e-mails saem em lotes a partir desse horário, até {dailyLimit} por dia. O público é conferido de novo na hora: contatos importados até lá também recebem.</DialogDescription></DialogHeader>
+          <label className="block text-sm"><span className="font-semibold">Dia e hora (horário de Brasília)</span><input type="datetime-local" value={scheduleInput} onChange={event => setScheduleInput(event.target.value)} className="mt-1 h-11 w-full rounded-xl border border-[#2a2622]/15 px-3" /></label>
+          <div className="flex flex-wrap gap-2 text-xs">{[["Amanhã 9h", 1], ["Em 2 dias 9h", 2], ["Em 1 semana 9h", 7]].map(([label, days]) => <button key={String(label)} type="button" className="rounded-full border border-[#2a2622]/15 px-3 py-1 font-semibold text-[#5f5650]" onClick={() => { const date = new Date(); date.setDate(date.getDate() + Number(days)); const pad = (n: number) => String(n).padStart(2, "0"); setScheduleInput(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T09:00`); }}>{label}</button>)}</div>
+          {scheduleDate && scheduleValid && <p className="text-sm">Começa a sair <strong>{whenLabel(scheduleDate)}</strong>. Público hoje: <strong>{count.data?.count ?? "…"} contatos</strong>.</p>}
+          {scheduleInput && !scheduleValid && <p className="text-sm text-red-700">Escolha um horário no futuro.</p>}
+          {count.data && count.data.count === 0 && <p className="rounded-xl bg-[#f6e7c8] p-3 text-xs leading-5 text-[#7a5a14]">O público está vazio agora. Tudo bem agendar, mas importe a lista antes do horário; se continuar vazio, a campanha volta para rascunho e nada é enviado.</p>}
+          <DialogFooter><Button variant="outline" className="rounded-full" onClick={() => setScheduling(false)}>Cancelar</Button><Button className="rounded-full bg-[#2f4a66] text-white hover:bg-[#243a51]" disabled={!scheduleValid || schedule.isPending || save.isPending} onClick={() => void doSchedule()}>{schedule.isPending ? "Agendando…" : "Confirmar agendamento"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
           <DialogHeader><DialogTitle>Enviar “{draft.subject.replace(/\{\{\s*nome\s*\}\}/gi, "…")}”?</DialogTitle><DialogDescription className="leading-6">Vai para <strong>{count.data?.count ?? 0} contatos</strong>, em lotes, {count.data?.days === 1 ? "ainda hoje" : `ao longo de cerca de ${count.data?.days ?? 1} dias`} (até {dailyLimit} por dia; hoje já saíram {sentToday}). Depois de iniciar, não dá para editar o texto, só pausar.</DialogDescription></DialogHeader>

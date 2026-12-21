@@ -217,8 +217,10 @@ export const mktCampaigns = mysqlTable("mkt_campaigns", {
   body: text("body").notNull(),
   /** JSON com o público: { tags?: string[]; origins?: string[]; notOpenedCampaignId?: number } */
   audience: text("audience"),
-  /** rascunho | enviando | pausada | enviada */
+  /** rascunho | agendada | enviando | pausada | enviada */
   status: varchar("status", { length: 20 }).notNull().default("rascunho"),
+  /** Quando a campanha agendada começa a sair. Fica gravado depois do início como registro do agendamento. */
+  scheduledAt: timestamp("scheduledAt"),
   startedAt: timestamp("startedAt"),
   finishedAt: timestamp("finishedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

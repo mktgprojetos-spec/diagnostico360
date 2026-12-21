@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Express, Request } from "express";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { mktCampaigns, mktContacts, mktSends } from "../drizzle/schema";
 import { DEFAULT_DAILY_LIMIT, MKT_ORIGINS, normalizeTags, parseContactsCsv, platformLeadContacts, renderCampaignEmail, sendingDays } from "@shared/marketing";
@@ -63,6 +63,44 @@ const SITE_FALLBACK = "https://raiox360-lfbgosfs.manus.space";
 const BATCH = 20;
 const PLATFORM_STAGE_TAGS = ["aceitou-receber", "sem-aceite", "sem-diagnostico", "resultado-gratuito", "relatorio-completo"];
 
+/** Cria a fila de envio de uma campanha a partir do público (calculado na hora de começar). */
+async function queueCampaign(campaignId: number, audience: Audience) {
+  const db = await requireDb();
+  const contacts = await audienceContacts(audience);
+  for (let i = 0; i < contacts.length; i += 500) {
+    await db.insert(mktSends).values(contacts.slice(i, i + 500).map(contact => ({ campaignId, contactId: contact.id, token: randomBytes(15).toString("base64url") })));
+  }
+  return contacts.length;
+}
+
+/**
+ * Começa as campanhas agendadas cujo horário já chegou.
+ * O público é calculado só agora, então listas importadas depois do agendamento também entram.
+ * Se o público estiver vazio, a campanha volta para rascunho (o painel avisa que o agendamento não saiu).
+ */
+export async function startDueScheduledCampaigns(now = new Date()) {
+  const db = await getDb();
+  if (!db) return { started: 0 };
+  const due = await db.select().from(mktCampaigns).where(and(eq(mktCampaigns.status, "agendada"), lte(mktCampaigns.scheduledAt, now)));
+  let started = 0;
+  for (const campaign of due) {
+    // Reserva a campanha para não iniciar duas vezes.
+    const claim = await db.update(mktCampaigns).set({ status: "enviando", startedAt: now }).where(and(eq(mktCampaigns.id, campaign.id), eq(mktCampaigns.status, "agendada")));
+    if (((claim as unknown as [{ affectedRows?: number }])[0]?.affectedRows ?? 1) === 0) continue;
+    try {
+      const queued = await queueCampaign(campaign.id, parseAudience(campaign.audience));
+      if (queued === 0) {
+        await db.update(mktCampaigns).set({ status: "rascunho", startedAt: null }).where(eq(mktCampaigns.id, campaign.id));
+        console.warn(`[Marketing] Campanha agendada ${campaign.id} não saiu: nenhum contato ativo no público.`);
+      } else started++;
+    } catch (error) {
+      await db.update(mktCampaigns).set({ status: "agendada", startedAt: null }).where(eq(mktCampaigns.id, campaign.id)).catch(() => undefined);
+      console.error(`[Marketing] Falha ao iniciar a campanha agendada ${campaign.id}:`, error);
+    }
+  }
+  return { started };
+}
+
 export async function processMarketingQueue(origin?: string) {
   if (workerRunning) return { sent: 0 };
   workerRunning = true;
@@ -71,6 +109,7 @@ export async function processMarketingQueue(origin?: string) {
     const db = await getDb();
     if (!db) return { sent };
     if (origin) knownOrigin = origin;
+    await startDueScheduledCampaigns();
     const base = appUrl(knownOrigin) || SITE_FALLBACK;
     const room = Math.min(BATCH, dailyLimit() - (await sentToday()));
     if (room <= 0) return { sent };
@@ -281,6 +320,7 @@ export const marketingRouter = router({
     if (input.id) {
       const [current] = await db.select().from(mktCampaigns).where(eq(mktCampaigns.id, input.id)).limit(1);
       if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Campanha não encontrada." });
+      if (current.status === "agendada") throw new TRPCError({ code: "BAD_REQUEST", message: "Esta campanha está agendada. Cancele o agendamento para editar." });
       if (current.status !== "rascunho") throw new TRPCError({ code: "BAD_REQUEST", message: "Esta campanha já começou a ser enviada e não pode mais ser editada. Duplique para fazer outra." });
       await db.update(mktCampaigns).set(values).where(eq(mktCampaigns.id, input.id));
       return { id: input.id };
@@ -309,12 +349,34 @@ export const marketingRouter = router({
     if (campaign.status !== "rascunho") throw new TRPCError({ code: "BAD_REQUEST", message: "Esta campanha já foi iniciada." });
     const contacts = await audienceContacts(parseAudience(campaign.audience));
     if (contacts.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Nenhum contato ativo neste público." });
-    for (let i = 0; i < contacts.length; i += 500) {
-      await db.insert(mktSends).values(contacts.slice(i, i + 500).map(contact => ({ campaignId: campaign.id, contactId: contact.id, token: randomBytes(15).toString("base64url") })));
-    }
+    await queueCampaign(campaign.id, parseAudience(campaign.audience));
     await db.update(mktCampaigns).set({ status: "enviando", startedAt: new Date() }).where(eq(mktCampaigns.id, campaign.id));
     void processMarketingQueue((ctx.req as Request).get("origin"));
     return { queued: contacts.length };
+  }),
+
+  /** Agenda o início do envio. A campanha sai sozinha no horário (a fila confere a cada 2 minutos). */
+  schedule: adminProcedure.input(z.object({ id: z.number().int().positive(), scheduledAt: z.string().datetime() })).mutation(async ({ input, ctx }) => {
+    const db = await requireDb();
+    const when = new Date(input.scheduledAt);
+    const now = Date.now();
+    if (when.getTime() < now + 60_000) throw new TRPCError({ code: "BAD_REQUEST", message: "Escolha um horário pelo menos alguns minutos no futuro." });
+    if (when.getTime() > now + 366 * 86_400_000) throw new TRPCError({ code: "BAD_REQUEST", message: "Agende para, no máximo, daqui a um ano." });
+    const [campaign] = await db.select().from(mktCampaigns).where(eq(mktCampaigns.id, input.id)).limit(1);
+    if (!campaign) throw new TRPCError({ code: "NOT_FOUND", message: "Campanha não encontrada." });
+    if (campaign.status !== "rascunho") throw new TRPCError({ code: "BAD_REQUEST", message: "Só dá para agendar uma campanha que ainda é rascunho." });
+    await db.update(mktCampaigns).set({ status: "agendada", scheduledAt: when }).where(and(eq(mktCampaigns.id, campaign.id), eq(mktCampaigns.status, "rascunho")));
+    const ctxOrigin = (ctx.req as Request).get("origin");
+    if (ctxOrigin) knownOrigin = ctxOrigin;
+    const contacts = await audienceContacts(parseAudience(campaign.audience));
+    return { scheduledAt: when, contactsNow: contacts.length };
+  }),
+
+  /** Cancela o agendamento: a campanha volta a ser rascunho e pode ser editada. */
+  unschedule: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input }) => {
+    const db = await requireDb();
+    await db.update(mktCampaigns).set({ status: "rascunho", scheduledAt: null }).where(and(eq(mktCampaigns.id, input.id), eq(mktCampaigns.status, "agendada")));
+    return { saved: true };
   }),
 
   setPaused: adminProcedure.input(z.object({ id: z.number().int().positive(), paused: z.boolean() })).mutation(async ({ input, ctx }) => {
@@ -326,7 +388,7 @@ export const marketingRouter = router({
 
   deleteDraft: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input }) => {
     const db = await requireDb();
-    await db.delete(mktCampaigns).where(and(eq(mktCampaigns.id, input.id), eq(mktCampaigns.status, "rascunho")));
+    await db.delete(mktCampaigns).where(and(eq(mktCampaigns.id, input.id), inArray(mktCampaigns.status, ["rascunho"])));
     return { deleted: true };
   }),
 
