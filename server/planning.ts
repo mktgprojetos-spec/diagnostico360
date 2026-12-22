@@ -268,11 +268,20 @@ export async function organizeSources(planId: number, sourceIds: number[]) {
 
   const response = await runLLM(planId, "organizar_sessao", prompt, insightJsonSchema) as InsightResponse;
   const sourceId = selected.length === 1 ? selected[0].id : undefined;
-  const insights: Insight[] = (response.insights ?? [])
-    .filter(item => (INSIGHT_TYPES as readonly string[]).includes(item.type) && item.text)
+  // Tipos vindos com acento, maiúscula ou espaço ("Contradição", "necessidade oculta") são aceitos em vez de descartados.
+  const normalizeType = (value: unknown) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const insights: Insight[] = (Array.isArray(response?.insights) ? response.insights : [])
+    .map(item => ({ ...item, type: normalizeType(item?.type) }))
+    .filter(item => (INSIGHT_TYPES as readonly string[]).includes(item.type) && typeof item.text === "string" && item.text.trim())
     .slice(0, 40)
     .map(item => ({ id: newId(), type: item.type as Insight["type"], text: item.text.slice(0, 4000), evidence: (item.evidence ?? "").slice(0, 4000), sourceId, status: "pendente" as const }));
-  const questions: SessionQuestion[] = (response.questions ?? []).slice(0, 10).map(item => ({ id: newId(), text: item.text.slice(0, 4000), purpose: (item.purpose ?? "").slice(0, 300), linkedTo: "ia", status: "pendente" as const, answer: "", fromAI: true }));
+  const questions: SessionQuestion[] = (Array.isArray(response?.questions) ? response.questions : []).filter(item => typeof item?.text === "string" && item.text.trim()).slice(0, 10).map(item => ({ id: newId(), text: item.text.slice(0, 4000), purpose: (item.purpose ?? "").slice(0, 300), linkedTo: "ia", status: "pendente" as const, answer: "", fromAI: true }));
+
+  // Resposta vazia não pode passar como sucesso: os materiais continuam como não processados e a tela mostra o erro com a opção de tentar de novo.
+  if (!insights.length && !questions.length) {
+    console.warn(`[Planejamento] organizar_sessao do plano ${planId} voltou sem insights nem perguntas.`);
+    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "A IA não devolveu insights desta vez. Nada foi alterado no planejamento. Clique em “Organizar com IA” de novo; se repetir, selecione menos materiais por vez." });
+  }
 
   const database = await db();
   for (const source of selected) await database.update(planSources).set({ processedAt: new Date() }).where(eq(planSources.id, source.id));

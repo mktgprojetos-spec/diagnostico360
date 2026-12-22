@@ -75,7 +75,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
   } else {
     if (statusQuery.isLoading) return loading;
     if (statusQuery.data?.paymentStatus !== "paid") return <Redirect to={`/resultado/${id}`} />;
-    if (!approved) return <ReviewPending assessmentId={id} paidAt={statusQuery.data?.paidAt} />;
+    if (!approved) return <ReviewPending assessmentId={id} paidAt={statusQuery.data?.paidAt} releasedByCoupon={statusQuery.data?.releasedByCoupon} />;
     if (query.isLoading) return loading;
     if (query.isError || !query.data) return <div className="flex min-h-screen items-center justify-center bg-[#faf8f5] p-6">Relatório indisponível.</div>;
     data = query.data;

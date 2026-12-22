@@ -116,7 +116,7 @@ export function SessionTab({ data, update, readOnly, planId, sources, refetch, r
           )}
           <div>
             <div className="flex items-center justify-between"><Label>Materiais ({sources.length})</Label>
-              {!readOnly && <PrimaryButton disabled={!selected.length || organize.isPending} onClick={() => organize.mutate({ planId, sourceIds: selected })}>{organize.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} Organizar com IA {selected.length ? `(${selected.length})` : ""}</PrimaryButton>}
+              {!readOnly && <PrimaryButton disabled={!selected.length || organize.isPending} onClick={() => organize.mutate({ planId, sourceIds: selected })}>{organize.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} {organize.isPending ? "Organizando… pode levar até 2 minutos" : `Organizar com IA ${selected.length ? `(${selected.length})` : ""}`}</PrimaryButton>}
             </div>
             {!sources.length ? <Empty>Nenhum material ainda.</Empty> : (
               <ul className="mt-2 space-y-2">

@@ -171,7 +171,7 @@ export function SwotTab({ data, update, readOnly }: TabProps) {
 /* GUT -------------------------------------------------------------------------------------- */
 
 const G_LABELS = ["Sem gravidade", "Pouco grave", "Grave", "Muito grave", "Extremamente grave"];
-const U_LABELS = ["Pode esperar", "Pouco urgente", "Urgente, merece atenção breve", "Muito urgente", "Ação imediata"];
+const U_LABELS = ["Pode esperar", "Pouco urgente", "Urgente, merece atenção em breve", "Muito urgente", "Ação imediata"];
 const T_LABELS = ["Não vai piorar", "Piora a longo prazo", "Piora a médio prazo", "Piora a curto prazo", "Piora rapidamente"];
 const severity = (score: number): { label: string; tone: Tone } => score >= 64 ? { label: "Crítico", tone: "red" } : score >= 27 ? { label: "Alto", tone: "amber" } : { label: "Moderado", tone: "gray" };
 
@@ -250,12 +250,13 @@ export function GutChart({ ranked, open, onPick }: { ranked: ReturnType<typeof r
   const cy = (g: number) => pad.t + (5.5 - g) * cell.h;
   const seen = new Map<string, number>();
   const zones: Array<{ label: string; hint: string; tone: Tone; x: number; y: number; w: number; h: number }> = [
-    { label: "Atacar já", hint: "grave e urgente", tone: "red", x: pad.l + 2 * cell.w, y: pad.t, w: 3 * cell.w, h: 3 * cell.h },
-    { label: "Planejar", hint: "grave, pode esperar um pouco", tone: "amber", x: pad.l, y: pad.t, w: 2 * cell.w, h: 3 * cell.h },
-    { label: "Resolver rápido", hint: "urgente, mas menos grave", tone: "blue", x: pad.l + 2 * cell.w, y: pad.t + 3 * cell.h, w: 3 * cell.w, h: 2 * cell.h },
-    { label: "Acompanhar", hint: "nem grave nem urgente", tone: "gray", x: pad.l, y: pad.t + 3 * cell.h, w: 2 * cell.w, h: 2 * cell.h },
+    // "Atacar já" só para gravidade e urgência altas (4 ou 5); nota 3 em tudo (27) fica em "Acompanhar".
+    { label: "Atacar já", hint: "muito grave e muito urgente", tone: "red", x: pad.l + 3 * cell.w, y: pad.t, w: 2 * cell.w, h: 2 * cell.h },
+    { label: "Planejar", hint: "muito grave, pode esperar um pouco", tone: "amber", x: pad.l, y: pad.t, w: 3 * cell.w, h: 2 * cell.h },
+    { label: "Resolver rápido", hint: "muito urgente, menos grave", tone: "blue", x: pad.l + 3 * cell.w, y: pad.t + 2 * cell.h, w: 2 * cell.w, h: 3 * cell.h },
+    { label: "Acompanhar", hint: "gravidade e urgência moderadas", tone: "gray", x: pad.l, y: pad.t + 2 * cell.h, w: 3 * cell.w, h: 3 * cell.h },
   ];
-  const zoneOf = (g: number, u: number) => zones[g >= 3 ? (u >= 3 ? 0 : 1) : (u >= 3 ? 2 : 3)];
+  const zoneOf = (g: number, u: number) => zones[g >= 4 ? (u >= 4 ? 0 : 1) : (u >= 4 ? 2 : 3)];
   return (
     <div className="grid items-center gap-5 rounded-[1.5rem] border border-[#2a2622]/10 p-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Gráfico da GUT: gravidade por urgência; bolhas maiores pioram mais rápido">

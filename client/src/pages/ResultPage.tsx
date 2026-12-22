@@ -39,7 +39,7 @@ export default function ResultPage({ params }: { params: { id: string } }) {
   if (paymentQuery.isLoading) return <Loading />;
   if (paymentQuery.isError) return <ErrorState />;
   if (paymentQuery.data?.paymentStatus !== "paid") return <PaymentGate assessmentId={id} preview={previewQuery.data} onCheckout={() => { checkoutWindow.current = window.open("about:blank", "_blank"); checkout.mutate({ assessmentId: id, couponCode: coupon?.code }); }} pending={checkout.isPending} processing={paymentPending} couponPrice={coupon?.priceInCents ?? null} couponCode={coupon?.code ?? null} couponPending={applyCoupon.isPending} onApplyCoupon={code => applyCoupon.mutate({ assessmentId: id, code }, { onSuccess: result => { if (!result.paid) setCoupon({ code, priceInCents: result.priceInCents }); } })} onConfirmFree={() => coupon && applyCoupon.mutate({ assessmentId: id, code: coupon.code, confirm: true })} onRemoveCoupon={() => setCoupon(null)} />;
-  if (paymentQuery.data?.status !== "approved") return <ReviewPending assessmentId={id} paidAt={paymentQuery.data?.paidAt} />;
+  if (paymentQuery.data?.status !== "approved") return <ReviewPending assessmentId={id} paidAt={paymentQuery.data?.paidAt} releasedByCoupon={paymentQuery.data?.releasedByCoupon} />;
   if (query.isLoading) return <Loading />;
   if (query.isError || !query.data) return <ErrorState />;
   const { result, assessment } = query.data;
@@ -55,10 +55,10 @@ function ContactOptIn() {
   const [done, setDone] = useState(false);
   const save = trpc.company.contact.useMutation({ onSuccess: () => { setDone(true); company.refetch(); }, onError: error => toast.error(error.message) });
   if (company.isLoading || !company.data) return null;
-  if (done || (company.data.phone && company.data.responsibleName)) return <p className="mt-6 rounded-2xl bg-[#e6efe6] p-4 text-sm text-[#3d6b45]">Pronto! Vou te avisar pelo WhatsApp quando o relatório completo estiver liberado.</p>;
+  if (done || (company.data.phone && company.data.responsibleName)) return <p className="mt-6 rounded-2xl bg-[#e6efe6] p-4 text-sm text-[#3d6b45]">Pronto! Seus dados de contato estão salvos. Se você contratar o relatório completo, te aviso pelo WhatsApp quando ele for liberado.</p>;
   return <form onSubmit={event => { event.preventDefault(); save.mutate({ responsibleName: name || undefined, phone: phone || undefined, marketingConsent: consent }); }} className="mt-6 rounded-[1.5rem] border border-[#2a2622]/10 bg-white p-5">
     <p className="font-semibold">Quer receber um aviso no WhatsApp?</p>
-    <p className="mt-1 text-sm leading-6 text-[#776e68]">Te aviso quando o relatório completo estiver pronto. É opcional.</p>
+    <p className="mt-1 text-sm leading-6 text-[#776e68]">Se você contratar o relatório completo, te aviso quando ele for liberado. É opcional.</p>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
       {!company.data.responsibleName && <input value={name} onChange={event => setName(event.target.value)} placeholder="Seu nome" aria-label="Seu nome" className="h-11 rounded-full border border-[#2a2622]/15 px-4 text-sm outline-none focus:border-[#a65e3f]" />}
       <input value={phone} onChange={event => setPhone(event.target.value)} inputMode="tel" placeholder="WhatsApp com DDD" aria-label="WhatsApp com DDD" className="h-11 rounded-full border border-[#2a2622]/15 px-4 text-sm outline-none focus:border-[#a65e3f]" />
@@ -92,11 +92,10 @@ function PaymentGate({ assessmentId, preview, onCheckout, pending, processing, o
     "O que tratar em cada uma das 8 dimensões: leitura, por onde começar, ações e sinal de avanço",
     "Perguntas estratégicas para decidir os próximos passos",
     "Revisão especializada: um especialista confere cada recomendação antes da liberação, em até 72h",
-    "Leitura especializada do seu diagnóstico em vídeo, salva na sua área",
   ];
 
   const offer = <div className="rounded-2xl border border-[#a65e3f]/20 bg-[#f1e8e1] p-5">
-    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#a65e3f]">Relatório completo + leitura especializada em vídeo</p>
+    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#a65e3f]">Relatório completo com revisão especializada</p>
     <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">{couponPrice !== null && <span className="text-lg text-[#776e68] line-through">R$ 497</span>}<span className="font-serif text-4xl text-[#a65e3f]">{priceLabel}</span><span className="text-sm text-[#776e68]">no Pix ou em até 3x sem juros no cartão</span></div>
     {processing && <p className="mt-4 rounded-xl bg-white/70 p-3 text-sm leading-6 text-[#514943]">Seu pagamento está em processamento. Se você escolheu Pix, conclua o pagamento no app do seu banco. Esta página se atualiza sozinha assim que o Mercado Pago confirmar.</p>}
     {couponPrice !== null && couponCode && <div className="mt-4 rounded-xl border border-[#a65e3f]/25 bg-white p-4 text-sm">

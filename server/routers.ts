@@ -175,7 +175,8 @@ export const appRouter = router({
     }),
     paymentStatus: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
       const assessment = await requireAssessmentOwner(ctx.user.id, input.id);
-      return { paymentStatus: assessment.paymentStatus, status: assessment.status, paidAt: assessment.paidAt };
+      const coupon = assessment.stripePaymentIntentId?.startsWith("cupom:") ? assessment.stripePaymentIntentId.slice(6) : null;
+      return { paymentStatus: assessment.paymentStatus, status: assessment.status, paidAt: assessment.paidAt, releasedByCoupon: coupon };
     }),
     confirmPayment: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), paymentId: z.string().regex(/^\d{1,30}$/) })).mutation(async ({ ctx, input }) => {
       await requireAssessmentOwner(ctx.user.id, input.assessmentId);
@@ -292,9 +293,15 @@ export const appRouter = router({
       const { userRows, companyRows, assessmentRows, planRows, contactRows } = await getLeadData();
       const { lastByUser } = await journeySummary(null);
       const ms = (value: Date | string | null | undefined) => (value ? new Date(value).getTime() : 0);
-      return userRows.map(user => {
+      // Contas de clientes viram um lead cada. Diagnósticos feitos pela administradora (testes) entram um por linha,
+      // marcados como teste, para que todo relatório em revisão possa ser aprovado pela fila.
+      const entries = userRows.flatMap(user => {
+        const all = assessmentRows.filter(item => item.userId === user.id).sort((a, b) => ms(b.createdAt) - ms(a.createdAt) || b.id - a.id);
+        if (user.role === "admin") return all.filter(item => item.status !== "draft").map(item => ({ user, own: [item], forceTest: true }));
+        return [{ user, own: all, forceTest: false }];
+      });
+      return entries.map(({ user, own, forceTest }) => {
         const company = companyRows.filter(item => item.userId === user.id).sort((a, b) => ms(b.updatedAt) - ms(a.updatedAt))[0] ?? null;
-        const own = assessmentRows.filter(item => item.userId === user.id).sort((a, b) => ms(b.createdAt) - ms(a.createdAt) || b.id - a.id);
         // O diagnóstico que representa o lead: o mais avançado entre os mais recentes (um rascunho novo não esconde um relatório já liberado).
         const rank = (item: (typeof own)[number]) => item.status === "approved" ? 3 : item.paymentStatus === "paid" ? 2 : item.status !== "draft" ? 1 : 0;
         const assessment = [...own].sort((a, b) => rank(b) - rank(a) || ms(b.createdAt) - ms(a.createdAt))[0] ?? null;
@@ -305,6 +312,8 @@ export const appRouter = router({
         const stage = leadStageOf({ hasCompany: Boolean(company), assessment, sessionBooked: Boolean(plan?.sessionBookedAt), planPaid: plan?.paymentStatus === "paid", planInterest: Boolean(planInterestAt), planCheckout: Boolean(planCheckoutAt) });
         const lastActivity = Math.max(ms(user.createdAt), ms(user.lastSignedIn), ms(company?.updatedAt), ms(assessment?.updatedAt), ms(assessment?.resultViewedAt), ms(assessment?.reportViewedAt), ms(plan?.sessionBookedAt), ms(planInterestAt), ms(planCheckoutAt));
         return {
+          key: forceTest && assessment ? `${user.id}-${assessment.id}` : String(user.id),
+          isAdminAccount: user.role === "admin",
           userId: user.id,
           email: user.email,
           name: company?.responsibleName?.trim() || user.name?.trim() || null,
@@ -326,7 +335,7 @@ export const appRouter = router({
             return { contactCount: own.length, lastContact: last && { contactedAt: last.contactedAt, channel: last.channel, note: last.note }, nextFollowUpAt: next };
           })(),
           stage,
-          isTest: own.length > 0 && own.every(item => item.isTest),
+          isTest: forceTest || (own.length > 0 && own.every(item => item.isTest)),
           assessmentCount: own.length,
           assessment: assessment && {
             id: assessment.id, status: assessment.status, paymentStatus: assessment.paymentStatus, courtesy: assessment.stripePaymentIntentId?.startsWith("cupom:") ? assessment.stripePaymentIntentId.slice(6) : null,

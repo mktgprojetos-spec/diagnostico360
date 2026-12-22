@@ -320,8 +320,8 @@ export const marketingRouter = router({
     if (input.id) {
       const [current] = await db.select().from(mktCampaigns).where(eq(mktCampaigns.id, input.id)).limit(1);
       if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Campanha não encontrada." });
-      if (current.status === "agendada") throw new TRPCError({ code: "BAD_REQUEST", message: "Esta campanha está agendada. Cancele o agendamento para editar." });
-      if (current.status !== "rascunho") throw new TRPCError({ code: "BAD_REQUEST", message: "Esta campanha já começou a ser enviada e não pode mais ser editada. Duplique para fazer outra." });
+      // Agendada continua editável: o texto e o público são lidos de novo na hora em que o envio começa.
+      if (current.status !== "rascunho" && current.status !== "agendada") throw new TRPCError({ code: "BAD_REQUEST", message: "Esta campanha já começou a ser enviada e não pode mais ser editada. Duplique para fazer outra." });
       await db.update(mktCampaigns).set(values).where(eq(mktCampaigns.id, input.id));
       return { id: input.id };
     }

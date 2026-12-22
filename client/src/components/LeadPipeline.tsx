@@ -115,7 +115,8 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
   const busy = grant.isPending || approve.isPending;
 
   const all = leads.data ?? [];
-  const pool = all.filter(lead => showTests || !lead.isTest);
+  // Testes ficam escondidos, menos os que aguardam análise: todo relatório em revisão precisa poder ser aprovado.
+  const pool = all.filter(lead => showTests || !lead.isTest || lead.stage === "to_review");
   const counts = useMemo(() => {
     const result: Record<string, number> = {};
     for (const lead of pool) result[lead.stage] = (result[lead.stage] ?? 0) + 1;
@@ -168,7 +169,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
       <div><div className="flex items-center gap-3"><Users className="h-5 w-5 text-[#a65e3f]" /><h2 className="font-serif text-2xl">Acompanhamento de leads</h2></div><p className="mt-1 text-sm text-[#776e68]">Cada pessoa que deixou o e-mail, em que ponto parou e o próximo passo do seu follow-up.</p></div>
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex h-9 items-center gap-2 rounded-full border border-[#2a2622]/12 px-3 text-sm"><Search className="h-4 w-4 text-[#a39a93]" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar nome, e-mail ou telefone" className="w-52 bg-transparent outline-none placeholder:text-[#a39a93]" /></label>
-        <button type="button" disabled={invites.isPending} onClick={() => invites.mutate()} title="O servidor envia sozinho a cada hora. Use para enviar agora." className="rounded-full border border-[#a65e3f]/30 px-3 py-1 text-xs font-semibold text-[#86472f] hover:bg-[#f3ece6] disabled:opacity-50">{invites.isPending ? "Enviando convites…" : "Enviar convites pendentes"}</button>
+        <button type="button" disabled={invites.isPending} onClick={() => { if (window.confirm("Enviar agora o convite do diagnóstico para todos os leads que ainda não receberam? (quem se descadastrou fica de fora; o servidor já faz isso sozinho a cada hora)")) invites.mutate(); }} title="O servidor envia sozinho a cada hora. Use para enviar agora." className="rounded-full border border-[#a65e3f]/30 px-3 py-1 text-xs font-semibold text-[#86472f] hover:bg-[#f3ece6] disabled:opacity-50">{invites.isPending ? "Enviando convites…" : "Enviar convites pendentes"}</button>
         <label className="flex items-center gap-2 text-xs text-[#776e68]"><input type="checkbox" checked={showTests} onChange={event => setShowTests(event.target.checked)} className="accent-[#a65e3f]" />Mostrar testes</label>
       </div>
     </div>
@@ -190,7 +191,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
         const deadline = a?.paidAt ? new Date(new Date(a.paidAt).getTime() + REVIEW_SLA_HOURS * 3600000) : null;
         const late = lead.stage === "to_review" && deadline !== null && Date.now() > deadline.getTime();
         const stalledDays = daysSince(lead.lastActivityAt);
-        return <li key={lead.userId} className="grid gap-4 py-5 lg:grid-cols-[1.2fr_1.3fr_auto] lg:items-center">
+        return <li key={lead.key} className="grid gap-4 py-5 lg:grid-cols-[1.2fr_1.3fr_auto] lg:items-center">
           <div className="min-w-0">
             <p className="truncate font-semibold">{lead.name || lead.email || "Sem nome"}{lead.isTest && <span className="ml-2 rounded-full bg-[#eadfd6] px-2 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-[#a65e3f]">Teste</span>}</p>
             <p className="truncate text-xs text-[#776e68]">{[lead.companyName, lead.sector].filter(Boolean).join(" · ") || "Empresa não informada"}</p>
@@ -232,7 +233,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
                 {a && a.status === "approved" && <DropdownMenuItem disabled={openPlan.isPending} onSelect={() => lead.plan ? setLocation(`/admin/planejamento/${lead.plan.id}`) : openPlan.mutate({ assessmentId: a.id })}><Sparkles className="mr-2 h-4 w-4" />{lead.plan ? "Abrir planejamento" : "Iniciar planejamento"}</DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 {a && <DropdownMenuItem onSelect={() => setTest.mutate({ assessmentId: a.id, isTest: !a.isTest })}>{a.isTest ? "Desmarcar teste" : "Marcar como teste"}</DropdownMenuItem>}
-                <DropdownMenuItem className="text-red-700 focus:text-red-700" onSelect={() => { setDeleteFor(lead); setDeleteTyped(""); }}>Excluir lead</DropdownMenuItem>
+                {!lead.isAdminAccount && <DropdownMenuItem className="text-red-700 focus:text-red-700" onSelect={() => { setDeleteFor(lead); setDeleteTyped(""); }}>Excluir lead</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -356,9 +357,9 @@ export function messageFor(lead: Pick<Lead, "name" | "assessment"> & { plan?: Le
   switch (kind) {
     case "start": return `${hello}\n\nVi que você se cadastrou no Diagnóstico Estratégico 360º. Em uns 5 minutos você descobre o que está travando o seu negócio e já recebe as prioridades para agir primeiro: ${origin}/entrar\n\nQualquer dúvida, é só me chamar. Conte comigo! 😘`;
     case "finish": return `${hello}\n\nVi que você começou o seu Diagnóstico Estratégico 360º e parou no meio. Falta pouco, e o resultado inicial sai na hora: ${origin}/entrar\n\nQualquer dúvida, é só me chamar. Conte comigo! 😘`;
-    case "payment": return `${hello}\n\nVi que você concluiu o seu Diagnóstico Estratégico 360º 👏 O resultado inicial está na sua área: ${origin}/resultado/${id}\n\nNo relatório completo eu confiro cada recomendação e gravo a leitura em vídeo do seu diagnóstico. Se ficou alguma dúvida antes de seguir, me chama aqui. Conte comigo! 😘`;
-    case "courtesy": return `${hello}\n\nLiberei para você, sem custo, o relatório completo do seu Diagnóstico Estratégico 360º 🎁 Agora eu confiro cada recomendação e gravo a leitura em vídeo. Em até ${REVIEW_SLA_HOURS}h te aviso que está pronto, e você acessa por aqui: ${origin}/relatorio/${id}\n\nConte comigo! 😘`;
-    case "released": return `${hello}\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado: ${origin}/relatorio/${id}\n\nSugiro reservar um momento para ler com calma e assistir ao vídeo com a minha leitura. Conte comigo! 😘`;
+    case "payment": return `${hello}\n\nVi que você concluiu o seu Diagnóstico Estratégico 360º 👏 O resultado inicial está na sua área: ${origin}/resultado/${id}\n\nNo relatório completo eu confiro cada recomendação. Se ficou alguma dúvida antes de seguir, me chama aqui. Conte comigo! 😘`;
+    case "courtesy": return `${hello}\n\nLiberei para você, sem custo, o relatório completo do seu Diagnóstico Estratégico 360º 🎁 Agora eu confiro cada recomendação. Em até ${REVIEW_SLA_HOURS}h te aviso que está pronto, e você acessa por aqui: ${origin}/relatorio/${id}\n\nConte comigo! 😘`;
+    case "released": return `${hello}\n\nA revisão do seu Diagnóstico Estratégico 360º foi concluída e o relatório final já está liberado: ${origin}/relatorio/${id}\n\nSugiro reservar um momento para ler com calma. Conte comigo! 😘`;
     case "interest": return `${hello}\n\nVi que você deu uma olhada no Planejamento Estratégico Inteligente. Ficou alguma dúvida sobre os prazos, o que cada um inclui ou o pagamento? Posso te ajudar a escolher o que faz mais sentido para o momento do seu negócio. Se preferir, os detalhes estão na sua área: ${origin}/app\n\nConte comigo! 😘`;
     case "contract": return `${hello}\n\nVi que você já leu o relatório do seu Diagnóstico 360º. O próximo passo é transformar o diagnóstico em um plano: assim que você decide avançar, fazemos uma sessão de clareza para definir as metas e indicadores, priorizar os problemas e os projetos, e você recebe o plano de ação completo, com o roadmap para acompanhar. Os prazos e as condições estão na sua área: ${origin}/app\n\nSe quiser conversar antes, é só me chamar aqui. Conte comigo! 😘`;
     case "general": return `${hello}\n\nPassando para saber como você está e se posso ajudar em algo sobre o seu Diagnóstico Estratégico 360º. Sua área: ${origin}/app\n\nConte comigo! 😘`;
