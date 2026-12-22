@@ -3,7 +3,8 @@ import type { Express, Request } from "express";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
-import { mktCampaigns, mktContacts, mktSends } from "../drizzle/schema";
+import { assessments, mktCampaigns, mktContacts, mktSends, users } from "../drizzle/schema";
+import { buildJourney, type JourneyPlatform } from "@shared/marketingJourney";
 import { DEFAULT_DAILY_LIMIT, MKT_ORIGINS, normalizeTags, parseContactsCsv, platformLeadContacts, renderCampaignEmail, sendingDays } from "@shared/marketing";
 import { adminProcedure, router } from "./_core/trpc";
 import { getDb, getLeadData, setEmailOptOutByEmail } from "./db";
@@ -245,6 +246,31 @@ export const marketingRouter = router({
       sentToday: today,
       campaigns: campaigns.map(campaign => ({ ...campaign, audience: parseAudience(campaign.audience), stats: byCampaign.get(campaign.id) ?? { total: 0, queued: 0, sent: 0, failed: 0, opened: 0, clicked: 0, replied: 0, unsubscribed: 0 } })),
     };
+  }),
+
+  /** Acompanhamento: funil, listas, dia a dia e a jornada de cada contato (com o que fez na ferramenta). */
+  journey: adminProcedure.input(z.object({ campaignId: z.number().int().positive().nullable().optional() })).query(async ({ input }) => {
+    const db = await requireDb();
+    const [contacts, campaigns, sends] = await Promise.all([
+      db.select().from(mktContacts),
+      db.select({ id: mktCampaigns.id, name: mktCampaigns.name, status: mktCampaigns.status, startedAt: mktCampaigns.startedAt }).from(mktCampaigns).orderBy(desc(mktCampaigns.createdAt)),
+      input.campaignId ? db.select().from(mktSends).where(eq(mktSends.campaignId, input.campaignId)) : db.select().from(mktSends),
+    ]);
+    const emailById = new Map(contacts.map(c => [c.id, c.email.toLowerCase()]));
+    const emails = Array.from(new Set(sends.map(send => emailById.get(send.contactId)).filter((e): e is string => Boolean(e))));
+    const platform: JourneyPlatform[] = [];
+    for (let i = 0; i < emails.length; i += 500) {
+      const chunk = emails.slice(i, i + 500);
+      const found = await db.select({ id: users.id, email: users.email, createdAt: users.createdAt }).from(users).where(inArray(sql`lower(${users.email})`, chunk));
+      if (!found.length) continue;
+      const tests = await db.select({ userId: assessments.userId, submittedAt: assessments.submittedAt, paidAt: assessments.paidAt, paymentStatus: assessments.paymentStatus }).from(assessments).where(inArray(assessments.userId, found.map(u => u.id)));
+      for (const user of found) {
+        const mine = tests.filter(t => t.userId === user.id);
+        const first = (values: (Date | null)[]) => values.filter((v): v is Date => Boolean(v)).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+        platform.push({ email: user.email ?? "", signedUpAt: user.createdAt, diagnosticAt: first(mine.map(t => t.submittedAt)), paidAt: first(mine.filter(t => t.paymentStatus === "paid").map(t => t.paidAt)) });
+      }
+    }
+    return { campaigns, ...buildJourney({ contacts, sends, campaigns, platform, campaignId: input.campaignId ?? null }) };
   }),
 
   importContacts: adminProcedure.input(z.object({ csv: z.string().min(3).max(2_000_000), origin: z.enum(MKT_ORIGINS), tags: z.string().max(300).optional() })).mutation(async ({ input }) => {

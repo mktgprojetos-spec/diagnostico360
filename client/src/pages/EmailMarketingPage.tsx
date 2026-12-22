@@ -5,9 +5,10 @@ import { ArrowLeft, CalendarClock, CheckCircle2, Mail, MailOpen, MessageCircle, 
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { JourneyTab } from "./MarketingJourneyTab";
 import { MKT_ORIGIN_LABEL, MKT_ORIGINS, parseContactsCsv, renderCampaignEmail, type MktOrigin } from "@shared/marketing";
 
-type Tab = "campanhas" | "contatos";
+type Tab = "campanhas" | "acompanhamento" | "contatos";
 type Audience = { tags?: string[]; origins?: MktOrigin[]; notOpenedCampaignId?: number };
 type Draft = { id?: number; name: string; subject: string; body: string; audience: Audience; locked?: boolean };
 
@@ -63,7 +64,7 @@ export default function EmailMarketingPage() {
       </div>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 rounded-full border border-[#2a2622]/10 bg-white p-1">{(["campanhas", "contatos"] as Tab[]).map(item => <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-full px-5 py-2 text-sm font-semibold capitalize ${tab === item ? "bg-[#2a2622] text-white" : "text-[#5f5650]"}`}>{item}</button>)}</div>
+        <div className="flex gap-1 rounded-full border border-[#2a2622]/10 bg-white p-1">{(["campanhas", "acompanhamento", "contatos"] as Tab[]).map(item => <button key={item} type="button" onClick={() => setTab(item)} className={`rounded-full px-5 py-2 text-sm font-semibold capitalize ${tab === item ? "bg-[#2a2622] text-white" : "text-[#5f5650]"}`}>{item}</button>)}</div>
         {tab === "campanhas" && <Button onClick={() => setDraft({ ...EMPTY_DRAFT })} className="rounded-full bg-[#a65e3f] text-white hover:bg-[#86472f]"><Plus className="mr-2 h-4 w-4" /> Nova campanha</Button>}
       </div>
 
@@ -98,6 +99,8 @@ export default function EmailMarketingPage() {
           </article>;
         })}
       </section>}
+
+      {tab === "acompanhamento" && <JourneyTab />}
 
       {tab === "contatos" && data && <ContactsTab contacts={data.contacts} onDone={refresh} />}
     </main>
