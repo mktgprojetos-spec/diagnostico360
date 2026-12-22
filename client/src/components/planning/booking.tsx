@@ -97,7 +97,7 @@ function ContractStep({ data }: { data: StepData<"contratar"> }) {
       </div>
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <button type="button" disabled={!period || !accepted || checkout.isPending} onClick={() => period && checkout.mutate({ assessmentId: data.assessmentId, period, acceptTerms: true })} className={primary}>{checkout.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{checkout.isPending ? "Abrindo pagamento…" : "Contratar e pagar"} <ArrowRight className="h-4 w-4" /></button>
-        <span className="text-xs text-[#776e68]">{!period ? "Escolha um prazo." : !accepted ? "Aceite as condições." : "Pix ou 3x sem juros, pelo Mercado Pago."}</span>
+        <span className="text-xs text-[#776e68]">{!period ? "Escolha um prazo." : !accepted ? "Aceite as condições." : "Pix ou cartão em até 3x sem juros, pelo Mercado Pago."}</span>
       </div>
       <p className="mt-3 text-xs text-[#9b8f87]">Os resultados dependem da execução das ações.</p>
       <CreditNote credit={data.credit} />

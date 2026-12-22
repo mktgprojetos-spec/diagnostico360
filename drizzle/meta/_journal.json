@@ -141,6 +141,13 @@
       "when": 1797811200000,
       "tag": "0019_campaign_schedule",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1797897600000,
+      "tag": "0020_coupons",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import { markAssessmentPaid as markAssessmentPaidInDb } from "./db";
 import { sendResumeLink } from "./emailAccess";
 import { normalizeInstagram } from "@shared/instagram";
 import { marketingRouter } from "./marketing";
+import { checkCouponNow, settingsRouter } from "./couponStore";
 import { FREE_USED_MESSAGE, newAssessmentRule } from "@shared/reassessment";
 import { addLeadContact, CONTACT_CHANNELS, listLeadContacts } from "./db";
 import { deleteLeadCompletely, getLeadData, markAssessmentViewed, markReportEmailSent, recordCourtesyOnReleased, setLeadFollowUp } from "./db";
@@ -23,11 +24,11 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { assessments, companies, users } from "../drizzle/schema";
 import { desc, eq } from "drizzle-orm";
 import { confirmAssessmentCheckout, confirmPlanCheckout, createAdjustmentCheckout, createAssessmentCheckout, createPlanCheckout, markAssessmentPaid } from "./mercadopago";
-import { checkCoupon, couponPaymentId, courtesyCode } from "./coupons";
+import { couponPaymentId, courtesyCode } from "./coupons";
 import { calculateDiagnostic } from "./diagnostic";
 import { startEmailAccess } from "./emailAccess";
 import { runDiagnosticInvites } from "./diagnosticInvite";
-import { appUrl, lastEmailError, sendFollowUpEmail, sendReportReleasedEmail, sendTestEmail } from "./email";
+import { appUrl, linkUrl, lastEmailError, sendFollowUpEmail, sendReportReleasedEmail, sendTestEmail } from "./email";
 import { ADMIN_COOKIE_NAME, ADMIN_COOKIE_OPTIONS, createAdminSession, verifyAdminCredentials } from "./adminAuth";
 import { PLAN_PERIODS, PLAN_TIERS, clientSafePlan, parsePlanData, planDataSchema, tierViolations, type PlanPeriod } from "@shared/planning";
 import { bookableFrom, clarityBookingUrl, clientJourney, concludeSession, markAdjustmentPaid, openUpgrade, recordTermsAccepted, respondAdjustment, settleAdjustment, reviewItemsFor, planQuote, planQuotes, recordBooking, getPlanByAssessment, isTestPlan, markPlanPaid, reopenSession, planningClientEnabled, addSource, aiUsage, deleteSource, draftExecutiveSummary, getPlanById, listPlans, listPublishedPlansForUser, listSources, loadDiagnostic, openOrCreatePlan, organizeSources, savePlanData, setPlanStatus, updateActionStatus, suggestQuestions, toClientPlan } from "./planning";
@@ -59,6 +60,7 @@ function requireAssessmentOwner(userId: number, assessmentId: number) {
 
 export const appRouter = router({
   marketing: marketingRouter,
+  settings: settingsRouter,
   system: router({
     health: publicProcedure.query(() => ({ status: "ok" as const })),
   }),
@@ -186,7 +188,7 @@ export const appRouter = router({
     applyCoupon: protectedProcedure.input(z.object({ assessmentId: z.number().int().positive(), code: z.string().min(2).max(40), confirm: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
       const assessment = await requireAssessmentOwner(ctx.user.id, input.assessmentId);
       if (assessment.status === "draft") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Finalize o preenchimento do diagnóstico antes de usar o cupom." });
-      const check = checkCoupon(input.code);
+      const check = await checkCouponNow(input.code);
       if (!check.ok) throw new TRPCError({ code: "BAD_REQUEST", message: check.message });
       if (assessment.paymentStatus === "paid") return { paid: true as const, percentOff: check.coupon.percentOff, priceInCents: 0 };
       if (check.priceInCents === 0) {
@@ -203,7 +205,7 @@ export const appRouter = router({
       if (assessment.paymentStatus === "paid") return { paid: true as const, url: null };
       let priceInCents: number | undefined;
       if (input.couponCode) {
-        const check = checkCoupon(input.couponCode);
+        const check = await checkCouponNow(input.couponCode);
         if (!check.ok) throw new TRPCError({ code: "BAD_REQUEST", message: check.message });
         if (check.priceInCents === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "Este cupom zera o valor: use o botão Aplicar cupom." });
         priceInCents = check.priceInCents;
@@ -384,7 +386,7 @@ export const appRouter = router({
       return { saved: true };
     }),
     /** Envia agora os convites automáticos pendentes (o servidor também faz isso sozinho a cada hora). */
-    runDiagnosticInvites: adminProcedure.mutation(({ ctx }) => runDiagnosticInvites({ baseUrl: appUrl(ctx.req.get("origin")) })),
+    runDiagnosticInvites: adminProcedure.mutation(() => runDiagnosticInvites({ baseUrl: linkUrl() })),
     testEmail: adminProcedure.input(z.object({ to: z.string().email().max(320) })).mutation(async ({ input }) => sendTestEmail(input.to)),
     saveReportEdits: adminProcedure.input(z.object({
       assessmentId: z.number().int().positive(),
@@ -457,7 +459,7 @@ export const appRouter = router({
       const company = await getCompanyById(before.companyId);
       const owner = await getUserById(before.userId);
       const emailTo = company?.email || owner?.email || null;
-      const emailSent = emailTo ? await sendReportReleasedEmail({ to: emailTo, responsibleName: company?.responsibleName ?? owner?.name, assessmentId: before.id, hasVideo: Boolean(parseReportEdits(before.reportEdits).videoUrl), baseUrl: appUrl(ctx.req.get("origin")) }) : false;
+      const emailSent = emailTo ? await sendReportReleasedEmail({ to: emailTo, responsibleName: company?.responsibleName ?? owner?.name, assessmentId: before.id, hasVideo: Boolean(parseReportEdits(before.reportEdits).videoUrl), baseUrl: linkUrl() }) : false;
       if (emailSent) await markReportEmailSent(before.id);
       return { approved: true, emailSent, emailTo, emailError: emailSent ? null : lastEmailError() };
     }),

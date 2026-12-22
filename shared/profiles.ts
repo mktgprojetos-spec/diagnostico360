@@ -40,6 +40,18 @@ export const PROFILES: Record<string, Profile> = {
 
 type Dim = { id: string; score: number | null };
 
+/**
+ * Momento do negócio pela nota geral. O nome do perfil vem da dimensão mais frágil; o momento diferencia
+ * notas gerais distantes com o mesmo perfil (ex.: 33 e 50 com "Decide no escuro").
+ */
+export function profileStage(overallScore: number | null) {
+  if (overallScore === null) return null;
+  if (overallScore < 40) return "Base em construção";
+  if (overallScore < 60) return "Em organização";
+  if (overallScore < 75) return "Quase estruturado";
+  return "Estruturado";
+}
+
 export function getProfile(overallScore: number | null, dimensions: Dim[]): Profile {
   const scored = dimensions.filter(item => item.score !== null) as { id: string; score: number }[];
   if (scored.length === 0) return PROFILES.balanced;

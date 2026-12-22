@@ -19,6 +19,7 @@ export function ObjectivesTab({ data, update, readOnly, diagnostic, period }: Ta
   return (
     <div className="space-y-5">
       <Section eyebrow="Direção" title="Contexto estratégico" description="Missão e visão orientam a escolha dos objetivos. O horizonte define o tamanho do roadmap.">
+        <div className="mb-4 max-w-md"><Label>Nome da empresa no plano e no relatório</Label><TextField value={data.context.displayName} onChange={displayName => update(d => ({ ...d, context: { ...d.context, displayName } }))} placeholder="Ex.: nome fantasia. Vazio usa o nome do cadastro" readOnly={readOnly} /></div>
         <div className="grid gap-4 md:grid-cols-2">
           <div><Label>Missão (por que a empresa existe)</Label><AreaField value={data.context.mission} onChange={mission => update(d => ({ ...d, context: { ...d.context, mission } }))} readOnly={readOnly} /></div>
           <div><Label>Visão (onde quer chegar no horizonte)</Label><AreaField value={data.context.vision} onChange={vision => update(d => ({ ...d, context: { ...d.context, vision } }))} readOnly={readOnly} /></div>

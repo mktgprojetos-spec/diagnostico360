@@ -11,7 +11,7 @@ import { ClientDataCard } from "@/components/ClientDataCard";
 import { SpecialistVideo } from "@/components/SpecialistVideo";
 import { ShareResult } from "@/components/ShareResult";
 import { GaugeChart, LevelChip, PillarBar, RadarChart } from "@/components/ScoreCharts";
-import { LEVELS, PILLARS, getCentralPattern, getPriorityMeta, getProfile, levelFor, pillarScore } from "@shared/profiles";
+import { LEVELS, PILLARS, getCentralPattern, getPriorityMeta, getProfile, levelFor, pillarScore, profileStage } from "@shared/profiles";
 import { EditableText, toLines } from "@/components/EditableText";
 import { DEFAULT_STRATEGIC_QUESTIONS, bandFor, contentFor, parseReportEdits, type ReportEdits } from "@shared/reportContent";
 import { getDiagnosticDimensions, questionText } from "@shared/diagnostic";
@@ -156,7 +156,7 @@ export default function ReportPage({ params }: { params: { id: string } }) {
           <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Diagnóstico Estratégico 360º</p><h1 className="mt-4 font-serif text-4xl tracking-[-0.03em] sm:text-5xl">Relatório de diagnóstico</h1></div>
           <div className="text-right text-sm text-[#776e68]"><p className="!text-right">Concluído em</p><p className="!text-right font-semibold text-[#2a2622]">{new Date(assessment.submittedAt ?? assessment.updatedAt).toLocaleDateString("pt-BR")}</p></div>
         </div>
-        <div className="mt-10 text-center"><span className="rounded-full border border-[#2a2622]/10 bg-[#faf8f5] px-4 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#776e68]">Seu perfil</span>{T("profileName", profile.name, text => <h2 className="mt-4 font-serif text-4xl tracking-[-0.02em] sm:text-5xl" style={{ color: LEVELS[levelFor(result.overallScore)].text }}>{text}</h2>, { rows: 1 })}</div>
+        <div className="mt-10 text-center"><span className="rounded-full border border-[#2a2622]/10 bg-[#faf8f5] px-4 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-[#776e68]">Seu perfil</span>{T("profileName", profile.name, text => <h2 className="mt-4 font-serif text-4xl tracking-[-0.02em] sm:text-5xl" style={{ color: LEVELS[levelFor(result.overallScore)].text }}>{text}</h2>, { rows: 1 })}{profileStage(result.overallScore) && <p className="mt-2 text-sm font-semibold uppercase tracking-[0.16em] text-[#776e68]">Momento: {profileStage(result.overallScore)} · {result.overallScore}/100</p>}</div>
         <div className="mt-8 grid gap-5 md:grid-cols-[.9fr_1.1fr]">
           <div className="break-inside-avoid rounded-[1.5rem] border border-[#2a2622]/10 p-6"><p className="font-semibold">Índice geral</p><div className="mt-3 flex justify-center"><GaugeChart score={result.overallScore} /></div>{T("profileSummary", profile.summary, text => <RichText text={text} className="mt-3 leading-7 text-[#514943]" />)}<div className="mt-4 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-[#faf8f5] px-3 py-1 text-[#776e68]">Confiança {String(result.confidenceLabel).toLowerCase()}</span><span className="rounded-full bg-[#faf8f5] px-3 py-1 text-[#776e68]">{result.completionPercent}% respondido</span></div></div>
           <div className="break-inside-avoid rounded-[1.5rem] border border-[#2a2622]/10 p-6"><p className="font-semibold">Seu negócio em 8 dimensões</p><div className="mt-2"><RadarChart dimensions={dimensions} /></div></div>

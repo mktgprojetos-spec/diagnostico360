@@ -9,7 +9,7 @@ import { trpc } from "@/lib/trpc";
 import { ReviewPending } from "@/components/ReviewPending";
 import { GaugeChart, RadarChart } from "@/components/ScoreCharts";
 import { ShareResult } from "@/components/ShareResult";
-import { LEVELS, getProfile, levelFor } from "@shared/profiles";
+import { LEVELS, getProfile, levelFor, profileStage } from "@shared/profiles";
 import { useEffect, useRef, useState } from "react";
 
 export default function ResultPage({ params }: { params: { id: string } }) {
@@ -119,6 +119,7 @@ function PaymentGate({ assessmentId, preview, onCheckout, pending, processing, o
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#a65e3f]">Resultado inicial · gratuito</p>
         <p className="mt-6 text-sm font-semibold uppercase tracking-[0.18em] text-[#776e68]">Seu perfil</p>
         <h1 className="mt-2 max-w-xl font-serif text-5xl tracking-[-0.04em] sm:text-6xl" style={{ color: LEVELS[levelFor(score)].text }}>{profile?.name ?? "Calculando…"}</h1>
+        {profile && profileStage(score) && <p className="mt-2 text-sm font-semibold uppercase tracking-[0.16em] text-[#776e68]">Momento: {profileStage(score)}</p>}
         {profile && <p className="mt-5 max-w-xl text-justify text-lg leading-8 [hyphens:auto] text-[#514943]">{profile.summary}</p>}
         <p className="mt-4 max-w-xl text-sm leading-6 text-[#776e68]">Abaixo está a sua prioridade nº 1 e o primeiro passo para começar. O relatório completo mostra o que tratar em cada dimensão, com ações pensadas para a sua realidade.</p>
         <ShareResult assessmentId={assessmentId} />

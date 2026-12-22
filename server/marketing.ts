@@ -7,7 +7,7 @@ import { mktCampaigns, mktContacts, mktSends } from "../drizzle/schema";
 import { DEFAULT_DAILY_LIMIT, MKT_ORIGINS, normalizeTags, parseContactsCsv, platformLeadContacts, renderCampaignEmail, sendingDays } from "@shared/marketing";
 import { adminProcedure, router } from "./_core/trpc";
 import { getDb, getLeadData, setEmailOptOutByEmail } from "./db";
-import { appUrl, lastEmailError, sendEmail } from "./email";
+import { appUrl, linkUrl, lastEmailError, sendEmail } from "./email";
 
 /* Regras ----------------------------------------------------------------- */
 
@@ -134,9 +134,10 @@ export async function processMarketingQueue(origin?: string) {
         const { html, text } = renderCampaignEmail({
           body: campaign.body,
           name: contact.name,
-          trackLink: url => `${base}/api/mkt/c/${send.token}?u=${encodeURIComponent(url)}`,
-          pixelUrl: `${base}/api/mkt/o/${send.token}.gif`,
-          unsubscribeUrl,
+          trackLink: url => `${linkUrl()}/api/mkt/c/${send.token}?u=${encodeURIComponent(url)}`,
+          pixelUrl: `${linkUrl()}/api/mkt/o/${send.token}.gif`,
+          // Rodapé com o endereço da marca; o cabeçalho de descadastro de um clique (POST) usa o endereço direto.
+          unsubscribeUrl: `${linkUrl()}/api/mkt/sair/${send.token}`,
         });
         const subject = campaign.subject.replace(/\{\{\s*nome\s*\}\}/gi, (contact.name ?? "").split(" ")[0] || "").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
         const ok = await sendEmail(contact.email, subject, html, text, { headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });

@@ -5,7 +5,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { ENV } from "./_core/env";
 import { sdk } from "./_core/sdk";
 import { accountHasProtectedData, createEmailUser, getUserById, getUsersByEmail, normalizeEmail, setEmailOptOut } from "./db";
-import { appUrl, sendLoginLinkEmail, sendResumeLinkEmail } from "./email";
+import { appUrl, sendLoginLinkEmail, sendResumeLinkEmail, linkUrl } from "./email";
 
 /*
  * Acesso por e-mail, sem login do Manus.
@@ -78,7 +78,7 @@ export async function startEmailAccess(req: Request, res: Response, currentUser:
   // Mais de uma conta com o mesmo e-mail (ex.: login antigo pelo Manus): entra na mais antiga.
   const target = existing[0];
   const token = await signLoginToken(target.id);
-  const link = `${appUrl(req.get("origin"))}/api/auth/email?token=${encodeURIComponent(token)}&next=${encodeURIComponent(safeNext(next))}`;
+  const link = `${linkUrl()}/api/auth/email?token=${encodeURIComponent(token)}&next=${encodeURIComponent(safeNext(next))}`;
   const sent = await sendLoginLinkEmail({ to: email, link, minutes: LINK_MINUTES });
   if (!sent) {
     lastSent.delete(email);
@@ -154,7 +154,7 @@ export async function sendResumeLink(req: Request, user: { id: number; email: st
   if (!user.email) return { sent: false as const, email: null };
   const token = await signLoginToken(user.id, RESUME_LINK_DAYS * 24 * 60);
   const next = `/diagnostico?id=${assessmentId}`;
-  const link = `${appUrl(req.get("origin"))}/api/auth/email?token=${encodeURIComponent(token)}&next=${encodeURIComponent(safeNext(next))}`;
+  const link = `${linkUrl()}/api/auth/email?token=${encodeURIComponent(token)}&next=${encodeURIComponent(safeNext(next))}`;
   const sent = await sendResumeLinkEmail({ to: user.email, link, days: RESUME_LINK_DAYS, name: user.name });
   return { sent, email: user.email };
 }

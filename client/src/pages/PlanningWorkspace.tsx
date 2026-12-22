@@ -185,7 +185,7 @@ export default function PlanningWorkspace() {
           </div>
         </div>
       </header>
-      {released && <div className="mx-auto max-w-[90rem] px-4 pt-5 lg:px-8"><WorkspaceStepper data={data} period={period} alerts={alerts} currentTab={currentTab} onNavigate={go} /></div>}
+      {released && <div className="mx-auto max-w-[90rem] px-4 pt-5 lg:px-8"><WorkspaceStepper data={data} period={period} alerts={alerts} currentTab={currentTab} onNavigate={go} published={plan.status === "published"} /></div>}
       <div className="mx-auto grid max-w-[90rem] gap-6 px-4 py-6 lg:grid-cols-[15rem_1fr] lg:px-8">
         <nav className="print:hidden lg:sticky lg:top-20 lg:self-start" aria-label="Etapas do planejamento">
           <div className="flex gap-2 overflow-x-auto pb-2 lg:block lg:space-y-4 lg:overflow-visible">
@@ -202,7 +202,7 @@ export default function PlanningWorkspace() {
             ))}
           </div>
         </nav>
-        <main className="min-w-0">{currentTab !== "contratacao" && (plan.paymentStatus !== "paid" || plan.stage === "contratacao") && <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#f8eee8] px-4 py-3 text-sm"><span>{plan.paymentStatus !== "paid" ? "Aguardando a contratação: a sessão de clareza acontece depois do pagamento." : "Sugestão de prazo aguardando a resposta do cliente."}</span><GhostButton onClick={() => go("contratacao")}>Ver contratação</GhostButton></div>}{isLocked(currentItem) && currentItem?.tool ? <LockedTool title={currentItem.label} minimum={minimumTierFor(currentItem.tool)} guide={currentItem.tool} /> : content[currentTab] ?? content[fallbackTab]}</main>
+        <main className="min-w-0">{currentTab !== "contratacao" && (plan.paymentStatus !== "paid" || plan.stage === "contratacao") && <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#f8eee8] px-4 py-3 text-sm"><span>{plan.paymentStatus !== "paid" ? "Aguardando a contratação: a sessão de clareza acontece depois do pagamento." : "Sugestão de prazo aguardando a resposta do cliente."}</span><GhostButton onClick={() => go("contratacao")}>Ver contratação</GhostButton></div>}{isLocked(currentItem) && currentItem?.tool ? <LockedTool title={currentItem.label} minimum={minimumTierFor(currentItem.tool)} guide={currentItem.tool} upgradeAmountInCents={query.data.adjustmentPreview?.[minimumTierFor(currentItem.tool)] ?? null} /> : content[currentTab] ?? content[fallbackTab]}</main>
       </div>
     </div>
   );

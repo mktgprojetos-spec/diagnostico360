@@ -171,6 +171,9 @@ export function PlanCalendar({ data, onStatus, readOnly, planId, companyName }: 
   const label = raw.charAt(0).toUpperCase() + raw.slice(1);
   const selected = items.find(i => i.action.id === picked) ?? null;
   const inMonth = items.filter(i => i.date.startsWith(month));
+  // Etapas que começam neste mês (com prazo em outro mês ou em outro dia) também aparecem no calendário, no dia do início.
+  const startsAt = (it: (typeof items)[number]) => it.action.start && it.action.start !== it.date ? it.action.start : null;
+  const startingInMonth = items.filter(i => startsAt(i)?.startsWith(month));
   const track = trpc.journey.track.useMutation();
 
   return (
@@ -190,7 +193,7 @@ export function PlanCalendar({ data, onStatus, readOnly, planId, companyName }: 
       <div className="mt-1 grid grid-cols-7 gap-1">
         {cells.map((date, i) => {
           if (!date) return <span key={i} className="min-h-[5.5rem] rounded-xl bg-[#faf8f5]/50" />;
-          const list = items.filter(it => it.date === date);
+          const list = [...items.filter(it => it.date === date).map(it => ({ ...it, isStart: false })), ...items.filter(it => startsAt(it) === date).map(it => ({ ...it, isStart: true }))];
           const isToday = date === today;
           const weekend = i % 7 >= 5;
           return (
@@ -201,10 +204,10 @@ export function PlanCalendar({ data, onStatus, readOnly, planId, companyName }: 
                   const done = it.action.status === "concluida";
                   const color = colorOf(it.project.id);
                   return (
-                    <button key={it.action.id} type="button" onClick={() => setPicked(picked === it.action.id ? null : it.action.id)} title={it.action.what}
+                    <button key={`${it.action.id}-${it.isStart ? "inicio" : "prazo"}`} type="button" onClick={() => setPicked(picked === it.action.id ? null : it.action.id)} title={it.action.what}
                       className={`flex w-full items-center gap-1 truncate rounded-md px-1.5 py-1 text-left text-[10px] font-semibold leading-tight transition ${picked === it.action.id ? "ring-2 ring-[#2a2622]" : ""}`}
                       style={{ background: done ? "#EAF4EE" : it.late ? "#FBEDEB" : `${color}22`, color: done ? "#2F6B4F" : it.late ? "#B3443A" : "#2a2622", borderLeft: `3px solid ${done ? "#2F6B4F" : it.late ? "#B3443A" : color}` }}>
-                      {done && <Check className="h-3 w-3 shrink-0" />}<span className="truncate">{it.action.what}</span>
+                      {done && <Check className="h-3 w-3 shrink-0" />}<span className="truncate">{it.isStart ? "Início: " : ""}{it.action.what}</span>
                     </button>
                   );
                 })}
@@ -229,7 +232,7 @@ export function PlanCalendar({ data, onStatus, readOnly, planId, companyName }: 
         </div>
       ) : (
         <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6b625c]">
-          <span>{inMonth.length ? `${inMonth.length} prazo(s) neste mês. Toque numa etapa para ${onStatus && !readOnly ? "ver e concluir" : "ver os detalhes"}.` : "Nenhum prazo neste mês."}</span>
+          <span>{inMonth.length || startingInMonth.length ? `${[inMonth.length ? `${inMonth.length} prazo(s)` : "", startingInMonth.length ? `${startingInMonth.length} início(s)` : ""].filter(Boolean).join(" e ")} neste mês. Toque numa etapa para ${onStatus && !readOnly ? "ver e concluir" : "ver os detalhes"}.` : "Nenhuma etapa começa ou vence neste mês."}</span>
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#2F6B4F]" /> concluída</span>
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#B3443A]" /> atrasada</span>
         </p>

@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { sdk } from "./_core/sdk";
 import { claimDiagnosticInvite, getInviteData, releaseDiagnosticInvite } from "./db";
-import { appUrl, isEmailConfigured, sendDiagnosticInviteEmail } from "./email";
+import { appUrl, linkUrl, isEmailConfigured, sendDiagnosticInviteEmail } from "./email";
 import { optOutLink, personalAccessLink } from "./emailAccess";
 
 /*
@@ -40,7 +40,7 @@ let running = false;
 export async function runDiagnosticInvites(options: { baseUrl?: string; now?: Date; limit?: number } = {}) {
   const summary = { eligible: 0, sent: 0, failed: 0, skipped: null as string | null };
   if (running) return { ...summary, skipped: "Já existe um envio em andamento." };
-  const baseUrl = (options.baseUrl || appUrl()).replace(/\/$/, "");
+  const baseUrl = (options.baseUrl || linkUrl()).replace(/\/$/, "");
   if (!baseUrl) return { ...summary, skipped: "PUBLIC_APP_URL não configurado." };
   if (!isEmailConfigured()) return { ...summary, skipped: "SMTP não configurado." };
   if (process.env.DIAGNOSTIC_INVITES_ENABLED === "false") return { ...summary, skipped: "Convites desligados (DIAGNOSTIC_INVITES_ENABLED=false)." };
@@ -97,7 +97,7 @@ export function registerDiagnosticInviteRoutes(app: Express) {
     try {
       const user = await sdk.authenticateRequest(req);
       if (!user.isCron && user.role !== "admin") return res.status(403).json({ error: "forbidden" });
-      res.json(await runDiagnosticInvites({ baseUrl: appUrl(req.get("origin")) }));
+      res.json(await runDiagnosticInvites({ baseUrl: linkUrl() }));
     } catch {
       res.status(403).json({ error: "forbidden" });
     }

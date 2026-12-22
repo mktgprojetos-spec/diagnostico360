@@ -5,8 +5,9 @@ import { PRICE_IN_CENTS } from "@shared/product";
  * percentOff = 100 libera o diagnóstico sem passar pelo Mercado Pago (valor zerado).
  * expiresAt é o último instante válido, no horário de Brasília.
  */
-export type Coupon = { code: string; percentOff: number; expiresAt: Date; label: string };
+export type Coupon = { code: string; percentOff: number; expiresAt: Date | null; label: string; maxUses?: number | null; active?: boolean };
 
+/** Cupons de origem (antes da tela de Configurações). Um cupom salvo no banco com o mesmo código substitui o daqui. */
 export const COUPONS: Coupon[] = [
   // CMEC100 encerrado em 02/12/2026: quem digitar recebe "Este cupom expirou".
   { code: "CMEC100", percentOff: 100, expiresAt: new Date("2026-12-02T23:59:59-03:00"), label: "Cupom CMEC100 (100%)" },
@@ -21,19 +22,34 @@ export function normalizeCouponCode(code: string) {
   return code.trim().toUpperCase();
 }
 
-export function checkCoupon(rawCode: string, now: Date = new Date()): CouponCheck {
-  const code = normalizeCouponCode(rawCode);
-  const coupon = COUPONS.find(item => item.code === code);
-  if (!coupon) return { ok: false, message: "Cupom inválido." };
-  if (now.getTime() > coupon.expiresAt.getTime()) return { ok: false, message: "Este cupom expirou." };
+export const couponLabel = (code: string, percentOff: number) => `Cupom ${code} (${percentOff}%)`;
+
+/** Junta os cupons de origem com os salvos na tela de Configurações (os salvos valem mais). */
+export function mergeCoupons(saved: Array<{ code: string; percentOff: number; expiresAt: Date | null; maxUses: number | null; active: boolean }>): Coupon[] {
+  const byCode = new Map<string, Coupon>(COUPONS.map(item => [item.code, { ...item, active: true, maxUses: null }]));
+  for (const row of saved) byCode.set(row.code, { code: row.code, percentOff: row.percentOff, expiresAt: row.expiresAt, maxUses: row.maxUses, active: row.active, label: couponLabel(row.code, row.percentOff) });
+  return [...byCode.values()];
+}
+
+/** Regra de validade de um cupom: ativo, dentro do prazo e abaixo do limite de usos. */
+export function evaluateCoupon(coupon: Coupon | null | undefined, now: Date = new Date(), uses = 0): CouponCheck {
+  if (!coupon || coupon.active === false) return { ok: false, message: "Cupom inválido." };
+  if (coupon.expiresAt && now.getTime() > coupon.expiresAt.getTime()) return { ok: false, message: "Este cupom expirou." };
+  if (coupon.maxUses != null && uses >= coupon.maxUses) return { ok: false, message: "Este cupom atingiu o limite de usos." };
   const priceInCents = Math.max(0, Math.round(PRICE_IN_CENTS * (1 - coupon.percentOff / 100)));
   return { ok: true, coupon, priceInCents };
 }
 
-/** Cupom pelo código, sem checar validade. Usado só pela administradora para liberar cortesias. */
-export function findCoupon(rawCode: string) {
+/** Versão só com os cupons de origem (testes e uso sem banco). */
+export function checkCoupon(rawCode: string, now: Date = new Date()): CouponCheck {
   const code = normalizeCouponCode(rawCode);
-  return COUPONS.find(item => item.code === code) ?? null;
+  return evaluateCoupon(COUPONS.find(item => item.code === code), now);
+}
+
+/** Cupom pelo código, sem checar validade. Usado só pela administradora para liberar cortesias. */
+export function findCoupon(rawCode: string, list: Coupon[] = COUPONS) {
+  const code = normalizeCouponCode(rawCode);
+  return list.find(item => item.code === code) ?? null;
 }
 
 /** Identificador gravado no lugar do ID de pagamento quando o diagnóstico é liberado por cupom. */

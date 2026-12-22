@@ -78,6 +78,15 @@ export async function sendTestEmail(to: string) {
   return { ok, error: ok ? null : lastError, config };
 }
 
+/**
+ * Endereço com a marca para os links que a cliente recebe (e-mails, convites, campanhas).
+ * diagnostico.taynaracampos.com.br redireciona (302) para a hospedagem mantendo caminho e parâmetros.
+ * Webhooks e retornos de pagamento continuam no endereço direto, porque o redirecionamento transforma POST em GET.
+ */
+export function linkUrl() {
+  return (process.env.PUBLIC_LINK_URL || "https://diagnostico.taynaracampos.com.br").replace(/\/$/, "");
+}
+
 export function appUrl(fallbackOrigin?: string | null) {
   return env.appUrl || (fallbackOrigin ?? "").replace(/\/$/, "");
 }

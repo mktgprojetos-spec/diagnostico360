@@ -6,9 +6,9 @@ import { ArrowRight, Check } from "lucide-react";
  * Faixa de etapas da área de trabalho: Escuta → Direção → Análise → Decisão → Execução,
  * cada uma com progresso e pendências, e a próxima ação sempre à vista.
  */
-export function WorkspaceStepper({ data, period, alerts, currentTab, onNavigate }: { data: PlanData; period: PlanPeriod | null; alerts: Array<{ tab: string; level: string; text: string }>; currentTab: string; onNavigate: (tab: string) => void }) {
+export function WorkspaceStepper({ data, period, alerts, currentTab, onNavigate, published = false }: { data: PlanData; period: PlanPeriod | null; alerts: Array<{ tab: string; level: string; text: string }>; currentTab: string; onNavigate: (tab: string) => void; published?: boolean }) {
   const stages = stageProgress(data, period, alerts);
-  const next = nextBestAction(data, period, alerts);
+  const next = nextBestAction(data, period, alerts, published);
   return (
     <div className="grid gap-3 print:hidden xl:grid-cols-[1fr_20rem]">
       <nav aria-label="Etapas do planejamento" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">

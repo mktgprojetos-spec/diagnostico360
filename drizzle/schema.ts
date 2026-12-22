@@ -248,3 +248,15 @@ export const mktSends = mysqlTable("mkt_sends", {
   campaignContact: uniqueIndex("mkt_sends_campaign_contact_unique").on(table.campaignId, table.contactId),
   statusIdx: index("mkt_sends_status_idx").on(table.status, table.sentAt),
 }));
+
+/** Cupons de desconto do diagnóstico, gerenciados pela tela de Configurações. Datas em UTC (fim do dia em Brasília). */
+export const coupons = mysqlTable("coupons", {
+  id: int("id").autoincrement().primaryKey(),
+  code: varchar("code", { length: 40 }).notNull().unique(),
+  percentOff: int("percentOff").notNull(),
+  expiresAt: timestamp("expiresAt"),
+  maxUses: int("maxUses"),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});

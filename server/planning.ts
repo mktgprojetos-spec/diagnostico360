@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { assessmentReviews, planAiRuns, planSources, strategicPlans, type PlanSource, type StrategicPlan } from "../drizzle/schema";
 import { INSIGHT_TYPES, PLAN_TIERS, PRODUCT2_NAME, formatBRL, newId, parsePlanData, planDataSchema, quoteAllPeriods, reviewForPrompt, quotePlanPrice, seedPlanFromDiagnostic, type Insight, type PlanData, type PlanPeriod, type SessionQuestion } from "@shared/planning";
 import { getAnswers, getAssessmentById, getAssessmentsForUser, getCompanyById, getDb, getUserById } from "./db";
@@ -422,7 +422,7 @@ export async function markPlanPaid(planId: number, period: PlanPeriod, paymentId
   const paidAt = new Date();
   const [result] = await database.update(strategicPlans)
     .set({ period, priceInCents: amountInCents ?? tier.priceInCents, paymentStatus: "paid", paymentId: paymentId.slice(0, 80), paidAt, stage })
-    .where(and(eq(strategicPlans.id, planId), eq(strategicPlans.paymentStatus, "pending")));
+    .where(and(eq(strategicPlans.id, planId), ne(strategicPlans.paymentStatus, "paid")));
   const first = ((result as { affectedRows?: number }).affectedRows ?? 0) > 0;
   if (first && before && !paymentId.startsWith("teste")) await recordJourneyEvent(before.userId, "planejamento_pago", { assessmentId: before.assessmentId, planId, source: period });
   if (first && !paymentId.startsWith("teste")) {

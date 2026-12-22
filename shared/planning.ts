@@ -227,6 +227,8 @@ export type ReviewEntry = z.infer<typeof reviewEntrySchema>;
 export const planDataSchema = z.object({
   method: z.string().default(PLAN_METHOD_VERSION),
   context: z.object({
+    /** Nome de exibição da empresa no plano e no relatório (ex.: nome fantasia). Vazio = nome do cadastro, sem caixa alta e sem "LTDA/ME". */
+    displayName: z.string().max(180).default(""),
     mission: longText.default(""),
     vision: longText.default(""),
     horizonMonths: z.number().int().min(3).max(36).default(12),
@@ -1056,6 +1058,21 @@ export function unapproveInitiative(plan: PlanData, initiativeId: string, status
 }
 
 /* Roadmap ---------------------------------------------------------- */
+
+/** Nome da empresa para mostrar ao cliente: o nome de exibição, ou o do cadastro sem caixa alta e sem a natureza jurídica. */
+export function companyDisplayName(registered: string | null | undefined, displayName?: string | null) {
+  const chosen = (displayName ?? "").trim();
+  if (chosen) return chosen;
+  let name = (registered ?? "").trim();
+  if (!name) return null;
+  name = name.replace(/[\s,.-]+(LTDA|ME|EPP|EIRELI|S\/?A|MEI|SLU)\.?$/i, "").trim();
+  const letters = name.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  if (letters && letters === letters.toUpperCase()) {
+    const small = new Set(["de", "da", "do", "das", "dos", "e"]);
+    name = name.toLowerCase().split(/\s+/).map((word, i) => i > 0 && small.has(word) ? word : word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  }
+  return name;
+}
 
 export function roadmapMonths(startDate: string, horizonMonths: number) {
   const base = startDate ? new Date(`${startDate}T00:00:00Z`) : new Date();

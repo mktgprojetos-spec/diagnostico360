@@ -230,13 +230,17 @@ export function ContractTab({ data, plan, bookingConfigured, bookableFrom, adjus
 }
 
 /** Tela para ferramentas fora do prazo contratado. */
-export function LockedTool({ title, minimum, guide }: { title: string; minimum: PlanPeriod; guide?: GuideKey }) {
+export function LockedTool({ title, minimum, guide, upgradeAmountInCents }: { title: string; minimum: PlanPeriod; guide?: GuideKey; upgradeAmountInCents?: number | null }) {
+  // Upgrade cobra só a diferença (preço do novo prazo − valor já pago), não o preço cheio do novo plano.
+  const price = typeof upgradeAmountInCents === "number"
+    ? upgradeAmountInCents > 0 ? `a diferença é de ${formatBRL(upgradeAmountInCents / 100)}, descontando o que já foi pago` : "o valor já pago cobre esse prazo"
+    : null;
   return (
     <Section eyebrow="Não incluso neste prazo" title={guide ? TOOL_GUIDE[guide].name : title}>
       {guide && <p className="mb-4 text-sm leading-6 text-[#4a433e]"><strong>{TOOL_GUIDE[guide].question}</strong> {TOOL_GUIDE[guide].howToRead} <span className="text-[#776e68]">Método: {TOOL_GUIDE[guide].technical}.</span></p>}
       <div className="flex items-start gap-3 rounded-2xl bg-[#faf8f5] p-5 text-sm leading-6 text-[#4a433e]">
         <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#a65e3f]" />
-        <p>Esta ferramenta faz parte do plano <strong>{PLAN_TIERS[minimum].label}</strong> ou superior ({formatBRL(PLAN_TIERS[minimum].priceInCents / 100)}). Para incluí-la, é preciso contratar um prazo maior.</p>
+        <p>Esta ferramenta faz parte do plano <strong>{PLAN_TIERS[minimum].label}</strong> ou superior. Para incluí-la, é preciso passar para um prazo maior{price ? <>: {price}</> : null}.</p>
       </div>
     </Section>
   );

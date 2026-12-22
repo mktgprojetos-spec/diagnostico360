@@ -1,5 +1,5 @@
 import {
-  reviewSummary, ANSOFF_LABELS, BCG_LABELS, PLAN_TIERS, PHASE3_VISIBLE_TO_CLIENT, TOOL_GUIDE, executionLabel, tierAllows, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PRODUCT2_NAME, SERVICE_MENU,
+  reviewSummary, companyDisplayName, ANSOFF_LABELS, BCG_LABELS, PLAN_TIERS, PHASE3_VISIBLE_TO_CLIENT, TOOL_GUIDE, executionLabel, tierAllows, CONTENT_QUADRANTS, FUNNEL_STAGES, GE_LABELS, INSIGHT_LABELS, ISHIKAWA_CATEGORIES, OPPORTUNITY_QUADRANTS, PRODUCT2_NAME, SERVICE_MENU,
   ansoffStrategy, bcgQuadrant, planEndDate, computeRfm, contentCoverage, formatBRL, geEvaluation, opportunityQuadrant, rankProblems, riskLevel,
   type Action, type AnsoffStrategy, type BcgQuadrant, type DiagnosticInput, type GeStrategy, type GuideKey, type OpportunityQuadrant, type PlanData, type PlanPeriod, type PlanTool, type RfmSegmentId, type SwotItem,
 } from "@shared/planning";
@@ -103,7 +103,7 @@ export function PlanReport({ data, diagnostic, companyName, sector, period, plan
     <article className="mx-auto max-w-5xl overflow-hidden bg-white text-[#2a2622] print:max-w-none">
       <header className="bg-[#2a2622] px-8 py-12 text-[#faf8f5] sm:px-12 print:bg-white print:text-[#2a2622]">
         <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#e8b9a3] print:text-[#a65e3f]">{PRODUCT2_NAME}{period ? ` · Plano ${PLAN_TIERS[period].label}` : ""}{data.context.startDate ? ` · ${fmtDate(data.context.startDate)} a ${fmtDate(planEndDate(data.context))}` : ""}</p>
-        <h1 className="mt-4 font-serif text-5xl tracking-[-0.04em]">{companyName ?? "Empresa"}</h1>
+        <h1 className="mt-4 font-serif text-5xl tracking-[-0.04em]">{companyDisplayName(companyName, data.context.displayName) ?? "Empresa"}</h1>
         {lead && <p className="mt-4 max-w-2xl text-lg leading-8 opacity-90">{lead}</p>}
         <p className="mt-3 text-sm opacity-70">{sector ? `${sector} · ` : ""}Horizonte de {data.context.horizonMonths} meses · emitido em {new Date().toLocaleDateString("pt-BR")}</p>
         <nav aria-label="Índice do relatório" className="mt-6 flex flex-wrap gap-2 print:hidden">

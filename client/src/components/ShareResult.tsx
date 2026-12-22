@@ -12,7 +12,7 @@ export function ShareResult({ assessmentId, compact = false }: { assessmentId: n
   const [copied, setCopied] = useState(false);
   const share = trpc.assessment.share.useMutation({
     onSuccess: async ({ token }) => {
-      const link = `${window.location.origin}/r/${token}`;
+      const link = `https://diagnostico.taynaracampos.com.br/r/${token}`;
       setUrl(link);
       const text = "Fiz o Diagnóstico Estratégico 360º e descobri o que está travando o meu negócio. Faça o seu:";
       if (navigator.share) { try { await navigator.share({ title: "Diagnóstico Estratégico 360º", text, url: link }); return; } catch { /* a pessoa cancelou: mostra as opções abaixo */ } }

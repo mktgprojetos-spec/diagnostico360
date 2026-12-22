@@ -309,7 +309,7 @@ export function stageProgress(plan: PlanData, period: PlanPeriod | null | undefi
 }
 
 /** A próxima coisa a fazer no plano, com a aba onde se resolve. */
-export function nextBestAction(plan: PlanData, period: PlanPeriod | null | undefined, alerts: Array<{ tab: string; level: string; text: string }>) {
+export function nextBestAction(plan: PlanData, period: PlanPeriod | null | undefined, alerts: Array<{ tab: string; level: string; text: string }>, published = false) {
   const decision = pendingDecisions(plan, period)[0];
   if (decision) {
     const navigate = decision.choices.find(c => c.navigate)?.navigate;
@@ -317,6 +317,8 @@ export function nextBestAction(plan: PlanData, period: PlanPeriod | null | undef
   }
   const alert = alerts.find(a => a.level === "alto") ?? alerts.find(a => a.level === "medio");
   if (alert) return { title: alert.text, why: "É o que hoje impede o plano de ficar completo.", tab: alert.tab, cta: "Resolver" };
+  // Depois de publicado, a próxima ação é acompanhar a execução, não publicar de novo.
+  if (published) return { title: "Plano publicado. Acompanhe a execução das ações", why: "O cliente já vê o plano na Minha área.", tab: "acao", cta: "Ver o plano de ação" };
   return { title: "Revisar o relatório e publicar", why: "Tudo decidido. Falta conferir o relatório do cliente.", tab: "relatorio", cta: "Abrir o relatório" };
 }
 

@@ -54,10 +54,12 @@ type Confirm = { kind: "approve"; lead: Lead } | null;
 export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswers: (assessmentId: number) => void; filter: LeadFilter; onFilter: (filter: LeadFilter) => void }) {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
-  const leads = trpc.admin.leads.useQuery(undefined, { refetchInterval: 60000, refetchOnWindowFocus: true });
+  const leads = trpc.admin.leads.useQuery(undefined, { refetchInterval: 60000, refetchOnWindowFocus: true, staleTime: 30000 });
   const booking = trpc.planning.bookingUrl.useQuery(undefined, { retry: false, staleTime: 3600000 });
   const [showTests, setShowTests] = useState(false);
   const [search, setSearch] = useState("");
+  // Lista longa em páginas de 30: abre rápido e o botão "Mostrar mais" carrega o resto.
+  const [limit, setLimit] = useState(30);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [courtesyFor, setCourtesyFor] = useState<Lead | null>(null);
   const [courtesyInput, setCourtesyInput] = useState("");
@@ -130,7 +132,8 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
     .filter(lead => !filter?.userId || lead.userId === filter.userId)
     .filter(lead => !term || [lead.name, lead.email, lead.companyName, lead.phone].some(value => value?.toLowerCase().includes(term)));
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  // Links das mensagens com o endereço da marca (redireciona para a plataforma mantendo o caminho).
+  const origin = "https://diagnostico.taynaracampos.com.br";
   const bookingUrl = booking.data ?? BOOKING_FALLBACK;
 
   function contact(lead: Lead, kind: Message, channel: "whatsapp" | "email" = lead.phone ? "whatsapp" : "email") {
@@ -168,7 +171,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
     <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
       <div><div className="flex items-center gap-3"><Users className="h-5 w-5 text-[#a65e3f]" /><h2 className="font-serif text-2xl">Acompanhamento de leads</h2></div><p className="mt-1 text-sm text-[#776e68]">Cada pessoa que deixou o e-mail, em que ponto parou e o próximo passo do seu follow-up.</p></div>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex h-9 items-center gap-2 rounded-full border border-[#2a2622]/12 px-3 text-sm"><Search className="h-4 w-4 text-[#a39a93]" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar nome, e-mail ou telefone" className="w-52 bg-transparent outline-none placeholder:text-[#a39a93]" /></label>
+        <label className="flex h-9 items-center gap-2 rounded-full border border-[#2a2622]/12 px-3 text-sm"><Search className="h-4 w-4 text-[#a39a93]" /><input value={search} onChange={event => { setSearch(event.target.value); setLimit(30); }} placeholder="Buscar nome, e-mail, empresa ou telefone" className="w-52 bg-transparent outline-none placeholder:text-[#a39a93]" /></label>
         <button type="button" disabled={invites.isPending} onClick={() => { if (window.confirm("Enviar agora o convite do diagnóstico para todos os leads que ainda não receberam? (quem se descadastrou fica de fora; o servidor já faz isso sozinho a cada hora)")) invites.mutate(); }} title="O servidor envia sozinho a cada hora. Use para enviar agora." className="rounded-full border border-[#a65e3f]/30 px-3 py-1 text-xs font-semibold text-[#86472f] hover:bg-[#f3ece6] disabled:opacity-50">{invites.isPending ? "Enviando convites…" : "Enviar convites pendentes"}</button>
         <label className="flex items-center gap-2 text-xs text-[#776e68]"><input type="checkbox" checked={showTests} onChange={event => setShowTests(event.target.checked)} className="accent-[#a65e3f]" />Mostrar testes</label>
       </div>
@@ -185,7 +188,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
     {filter?.stages?.length === 1 && !filter.userId && <p className="mt-3 text-xs text-[#776e68]">Próximo passo: {LEAD_STAGE_INFO[filter.stages[0]].next}</p>}
 
     {leads.isLoading ? <p className="mt-8 text-sm text-[#776e68]">Carregando leads…</p> : visible.length === 0 ? <div className="mt-7 rounded-2xl bg-[#faf8f5] p-8 text-center text-sm text-[#776e68]">Nenhum lead com esse filtro.</div> : <ul className="mt-6 divide-y divide-[#2a2622]/10">
-      {visible.map(lead => {
+      {visible.slice(0, limit).map(lead => {
         const a = lead.assessment;
         const kind = messageKind(lead.stage);
         const deadline = a?.paidAt ? new Date(new Date(a.paidAt).getTime() + REVIEW_SLA_HOURS * 3600000) : null;
@@ -193,7 +196,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
         const stalledDays = daysSince(lead.lastActivityAt);
         return <li key={lead.key} className="grid gap-4 py-5 lg:grid-cols-[1.2fr_1.3fr_auto] lg:items-center">
           <div className="min-w-0">
-            <p className="truncate font-semibold">{lead.name || lead.email || "Sem nome"}{lead.isTest && <span className="ml-2 rounded-full bg-[#eadfd6] px-2 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-[#a65e3f]">Teste</span>}</p>
+            <p className="truncate font-semibold">{lead.name || <span className="italic text-[#776e68]">Nome não informado</span>}{lead.isTest && <span className="ml-2 rounded-full bg-[#eadfd6] px-2 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-[#a65e3f]">Teste</span>}</p>
             <p className="truncate text-xs text-[#776e68]">{[lead.companyName, lead.sector].filter(Boolean).join(" · ") || "Empresa não informada"}</p>
             <p className="mt-1 truncate text-xs text-[#a39a93]">{[lead.email, lead.phone].filter(Boolean).join(" · ")}</p>
           </div>
@@ -240,6 +243,7 @@ export function LeadPipeline({ onShowAnswers, filter, onFilter }: { onShowAnswer
         </li>;
       })}
     </ul>}
+    {visible.length > limit && <div className="mt-4 text-center"><button type="button" onClick={() => setLimit(current => current + 30)} className="rounded-full border border-[#2a2622]/15 px-4 py-2 text-sm font-semibold hover:bg-[#f1e8e1]">Mostrar mais ({visible.length - limit} restantes)</button></div>}
 
     <AlertDialog open={confirm !== null} onOpenChange={open => { if (!open) setConfirm(null); }}>
       <AlertDialogContent>
